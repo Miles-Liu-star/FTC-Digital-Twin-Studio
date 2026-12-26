@@ -30,7 +30,7 @@ public final class RuntimeTest {
     private void init(String id) throws Exception {
         send("init", "\"className\":\"" + id + "\"", "INIT");
         near(0, frame.get("time").getAsDouble());
-        check(devices().size() == 16, "expected 8 motors, 7 servos and IMU");
+        check(devices().size() == 17, "expected 8 motors, 7 servos, IMU and Pinpoint");
     }
 
     private void step(String fields) throws Exception { send("step", fields, "RUNNING"); }
@@ -119,7 +119,7 @@ public final class RuntimeTest {
     private void go() throws Exception {
         init(GO);
         telemetry("初始化完成");
-        telemetry("Pinpoint: 未找到");
+        telemetry("Pinpoint: 已启用");
         for (var pair : devices().entrySet()) {
             var device = pair.getValue().getAsJsonObject();
             if (device.has("position")) check(device.get("position").isJsonNull(), pair.getKey() + " moved in init");
@@ -132,7 +132,7 @@ public final class RuntimeTest {
         step(drive);
         step(drive);
         telemetry("4650 /");
-        telemetry("Pinpoint : 未配置");
+        telemetry("Pinpoint : READY");
         near(0.8, read("intake", "power"));
         near(0.78, read("bigblocker", "position"));
         near(0.76, read("cz1", "position"));

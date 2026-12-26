@@ -4,11 +4,10 @@
 
 在 Studio 目录双击 **Studio.cmd**。本机默认选择 25787 BioBuzz，找不到对应目录时会打开随附的单电机示例。也可点 **切换项目** 选择含有 TeamCode 的工程根目录。只运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
 
-1. 选择 **go**，点 **初始化**。舵机显示横线表示尚未收到位置指令。此时点 **单步** 会执行一次 init_loop。
-2. 点 **启动**，按住 **W** 观察四轮功率和编码器，按住 **R** 观察吸球，按 **Z** 切换铲子。点击界面上的手柄按键也可以操作。
+1. 在 **输入设置** 选择输入模式，观察两个 Gamepad 的输入来源。选择 OpMode，点 **初始化**。此时点 **单步** 会执行一次 init_loop。
+2. 点 **启动**。仅键盘模式中按 **W** 可看到左摇杆 Y 变为 +1，按 **J** 可看到 A 亮起。用 **Ctrl + Shift + F** 切换键盘归属。完整说明见[三模式手柄指南](gamepads.md)。
 3. 点 **暂停** 后，按住按键并点 **单步**，每步推进 20 毫秒。编码器反映上一个时间段内的运动，当前功率作用于下一个时间段。
 4. 点 **停止** 后可 **导出回放**。重新初始化、切换工程或重新加载前请先保存。下一次初始化会重新编译选中的源码。
-5. 也可以选择 **ShovelCheck - cz2**。启动后按 **Z** 切换 0.30 和 0.65，二号手柄的 **3 / 4 / 2** 分别对应 0.50、0.65 和 0.30。
 
 这里的电机响应采用合成测试参数，IMU 静止，Pinpoint 未接入。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
 
@@ -24,7 +23,7 @@ The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. I
 .\Studio.cmd -Mode Build -Jdk "C:\Program Files\Android\Android Studio\jbr" -AndroidSdk "C:\Android\Sdk"
 ~~~
 
-Builds use local Gradle artifacts by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** opts into fetching only the missing, pinned artifacts from Maven Central. Studio checks SHA-256 before use. Close the desktop app before a forced rebuild of its executable. All build outputs live under **.build/**. Launch through Studio.cmd so the process receives the Java executable, classpath, project and profile.
+Builds use local Gradle artifacts and the SDL3 cache by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** fetches the pinned Java artifacts from Maven Central and the Windows SDL3 release from GitHub. Studio checks SHA-256 before use. Close the desktop app before a forced rebuild of its executable. All build outputs live under **.build/**. Launch through Studio.cmd so the process receives the Java executable, classpath, project and profiles.
 
 | Local dependency | Purpose |
 | --- | --- |
@@ -32,19 +31,11 @@ Builds use local Gradle artifacts by default. If packages are missing, **.\Studi
 | Android platform android.jar | Type definitions for loading the SDK on a JVM |
 | ASM 9.8 | Build the local SDK overlay |
 | Gson 2.11.0 | Profile validation and JSON messages |
+| SDL3 3.2.28 x64 | Physical gamepad discovery, normalization and Guide detection |
 
 ## Controls
 
-| Virtual input | Gamepad 1 | Gamepad 2 |
-| --- | --- | --- |
-| Left stick and turn | W A S D and Q E, left Shift scales to 40% | — |
-| A B X Y | Z X C V | 1 2 3 4 |
-| LT RT | F R | I O |
-| LB RB | G T | K L |
-| Back, Guide, Start | U J H | — |
-| D-pad | — | Arrow keys |
-
-These are keyboard and mouse controls. Use JSON inputs for continuous analog values. The gamepad Start key is separate from the Studio lifecycle control. The dashboard samples the simulation at a lower rate than the control loop. A slow PC can advance slower than wall time.
+See the [gamepad guide](gamepads.md) for all key bindings, device assignment, controller limitations, screenshots and tests. **Enter** sends the gamepad Start button. The separate Studio **启动** button starts the OpMode. The monitor shows live inputs even while simulation time is paused. A slow PC can advance slower than wall time.
 
 ## Reproduce a run
 

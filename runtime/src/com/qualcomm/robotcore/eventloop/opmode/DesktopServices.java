@@ -7,6 +7,8 @@ import org.firstinspires.ftc.robotcore.internal.opmode.OpModeServices;
 
 import java.util.ArrayList;
 import java.util.List;
+import studio.DesktopPlatform;
+import java.util.concurrent.TimeUnit;
 
 /** Same package for the SDK's package-private service binding and start hook. */
 public final class DesktopServices implements OpModeServices {
@@ -20,6 +22,42 @@ public final class DesktopServices implements OpModeServices {
         mode.gamepad2 = new Gamepad();
         // SDK tests elapsed time with a strict >. Allow init and start to transmit at time zero.
         mode.telemetry.setMsTransmissionInterval(-1);
+    }
+
+    private DesktopPlatform.Worker worker;
+
+    public void initLinear(LinearOpMode mode) {
+        mode.internalInit();
+        worker = (DesktopPlatform.Worker) mode.executorService;
+    }
+
+    public void iterate(LinearOpMode mode, Gamepad one, Gamepad two) {
+        mode.newGamepadDataAvailable(one, two);
+        mode.internalOnEventLoopIteration();
+    }
+
+    public boolean finished(LinearOpMode mode) {
+        worker.check();
+        mode.internalThrowOpModeExceptionIfPresent();
+        return mode.opModeThreadFinished || stopping;
+    }
+
+    public String thread() { return worker == null ? "NOT_APPLICABLE" : worker.status(); }
+
+    public void stopLinear(LinearOpMode mode) {
+        if (worker == null) return;
+        mode.internalStop();
+        try {
+            if (!worker.awaitTermination(500, TimeUnit.MILLISECONDS))
+                throw new IllegalStateException("OpMode executor did not terminate");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while stopping OpMode", e);
+        }
+        worker.check();
+        // Pedro wraps interrupted initialization sleeps when STOP arrives before START.
+        if (mode.exception != null && mode.exception.getCause() instanceof InterruptedException) return;
+        mode.internalThrowOpModeExceptionIfPresent();
     }
 
     public void start(OpMode mode) { mode.internalStart(); }

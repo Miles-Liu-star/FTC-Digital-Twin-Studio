@@ -3,10 +3,8 @@ package studio;
 import com.google.gson.JsonObject;
 import com.qualcomm.robotcore.eventloop.opmode.DesktopServices;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl.ForceStopException;
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.Servo;
 import studio.hardware.VirtualHardware;
 
 import java.io.IOException;
@@ -38,10 +36,17 @@ final class Session implements AutoCloseable {
             case "init" -> init(required(request, "className"));
             case "start" -> {
                 require(state == State.INIT, command);
-                services.start(mode);
-                applyInput(request);
-                state = State.RUNNING;
-                callback(mode::start);
+                if (mode instanceof LinearOpMode linear) {
+                    if (services.finished(linear)) { close(); break; }
+                    applyInput(request);
+                    state = State.RUNNING;
+                    services.start(mode);
+                } else {
+                    services.start(mode);
+                    applyInput(request);
+                    state = State.RUNNING;
+                    callback(mode::start);
+                }
             }
             case "step" -> {
                 require(active(), command);
@@ -49,8 +54,13 @@ final class Session implements AutoCloseable {
                 hardware.advance(DesktopPlatform.STEP_NS / 1e9);
                 DesktopPlatform.advance();
                 tick++;
-                applyInput(request);
-                callback(state == State.INIT ? mode::init_loop : mode::loop);
+                if (mode instanceof LinearOpMode linear) {
+                    services.iterate(linear, Gamepads.sample(request, "gamepad1"), Gamepads.sample(request, "gamepad2"));
+                    if (services.finished(linear)) close();
+                } else {
+                    applyInput(request);
+                    callback(state == State.INIT ? mode::init_loop : mode::loop);
+                }
             }
             case "stop" -> {
                 require(active() || state == State.STOPPED, command);
@@ -87,16 +97,11 @@ final class Session implements AutoCloseable {
         OpMode.blackboard.clear();
         mode = project.load(id);
         hardware = new VirtualHardware(config);
-        var map = new HardwareMap(null, null);
-        hardware.devices().forEach((name, device) -> {
-            if (device instanceof DcMotor motor) map.dcMotor.put(name, motor);
-            else if (device instanceof Servo servo) map.servo.put(name, servo);
-            else map.put(name, device);
-        });
-        services = new DesktopServices(mode, map);
+        services = new DesktopServices(mode, hardware.hardwareMap());
         state = State.INIT;
         mode.resetRuntime();
-        callback(mode::init);
+        if (mode instanceof LinearOpMode linear) services.initLinear(linear);
+        else callback(mode::init);
     }
 
     private void applyInput(JsonObject request) {
@@ -119,15 +124,22 @@ final class Session implements AutoCloseable {
     private Map<String, Object> snapshot() {
         var data = new LinkedHashMap<String, Object>();
         data.put("state", state);
+        data.put("linear", mode instanceof LinearOpMode);
+        data.put("diagnostics", Map.of("thread", services.thread()));
         data.put("tick", tick);
         data.put("time", DesktopPlatform.nanoTime() / 1e9);
         data.put("telemetry", services.telemetry());
         data.put("hardware", hardware.snapshot());
+        data.put("pose", hardware.pose());
         return data;
     }
 
     /** Avoid invoking further user callbacks after an exception. */
     void abort() {
+        if (active() && mode instanceof LinearOpMode linear) {
+            try { services.stopLinear(linear); }
+            catch (RuntimeException | LinkageError ignored) { /* already reported by caller */ }
+        }
         if (hardware != null) hardware.stop();
         state = State.IDLE;
         mode = null;
@@ -140,8 +152,11 @@ final class Session implements AutoCloseable {
         state = State.STOPPED;
         try {
             mode.time = mode.getRuntime();
-            mode.stop();
-            mode.telemetry.update();
+            if (mode instanceof LinearOpMode linear) services.stopLinear(linear);
+            else {
+                mode.stop();
+                mode.telemetry.update();
+            }
         } finally {
             hardware.stop();
         }

@@ -16,10 +16,10 @@ final class VirtualServo extends VirtualDevice implements Servo {
 
     VirtualServo(String name) { super(name); }
 
-    @Override public void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
-    @Override public Direction getDirection() { return direction; }
+    @Override public synchronized void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
+    @Override public synchronized Direction getDirection() { return direction; }
 
-    @Override public void scaleRange(double low, double high) {
+    @Override public synchronized void scaleRange(double low, double high) {
         low = clip(low, 0, 1);
         high = clip(high, 0, 1);
         if (low >= high) throw new IllegalArgumentException("Servo low limit must be less than high");
@@ -27,23 +27,23 @@ final class VirtualServo extends VirtualDevice implements Servo {
         max = high;
     }
 
-    @Override public void setPosition(double position) {
+    @Override public synchronized void setPosition(double position) {
         double value = clip(position, 0, 1);
         output = min + (max - min) * (direction == Direction.REVERSE ? 1 - value : value);
     }
 
-    @Override public double getPosition() {
+    @Override public synchronized double getPosition() {
         if (Double.isNaN(output)) return Double.NaN;
         double value = (output - min) / (max - min);
         return clip(direction == Direction.REVERSE ? 1 - value : value, 0, 1);
     }
 
-    @Override public void resetDeviceConfigurationForOpMode() {
+    @Override public synchronized void resetDeviceConfigurationForOpMode() {
         direction = Direction.FORWARD;
         scaleRange(0, 1);
     }
 
-    @Override Map<String, Object> snapshot() {
+    @Override public synchronized Map<String, Object> snapshot() {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("type", "servo");
         state.put("position", Double.isNaN(output) ? null : getPosition());
@@ -52,6 +52,6 @@ final class VirtualServo extends VirtualDevice implements Servo {
         return state;
     }
 
-    @Override public ServoController getController() { throw unsupported("a servo controller"); }
-    @Override public int getPortNumber() { throw unsupported("physical ports"); }
+    @Override public synchronized ServoController getController() { throw unsupported("a servo controller"); }
+    @Override public synchronized int getPortNumber() { return portNumber(); }
 }

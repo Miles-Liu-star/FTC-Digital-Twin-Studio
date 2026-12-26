@@ -1,8 +1,9 @@
 param(
-    [ValidateSet('Desktop', 'Build', 'List', 'Serve', 'Replay', 'Test')]
+    [ValidateSet('Desktop', 'Build', 'List', 'Serve', 'Replay', 'Test', 'InputTest')]
     [string]$Mode = 'Desktop',
     [string]$Project = $env:FTC_PROJECT,
     [string]$Config = "$PSScriptRoot\config\biobuzz.json",
+    [string]$InputConfig = "$PSScriptRoot\config\input.json",
     [string]$Replay = "$PSScriptRoot\examples\go.jsonl",
     [string]$Jdk = $env:JAVA_HOME,
     [string]$AndroidSdk = $env:ANDROID_HOME,
@@ -95,6 +96,37 @@ function Invoke-StudioJava {
     if ($LASTEXITCODE -ne 0) { throw "Studio JVM exited with code $LASTEXITCODE" }
 }
 
+function Install-StudioSdl {
+    $archive = "$build\dependencies\SDL3-3.2.28-win32-x64.zip"
+    $library = "$build\SDL3.dll"
+    $digest = '55F17C87B32E07EF46365D604131C063014E4E47CE58DA9EC061720DDFB90D82'
+    if ((Test-Path -LiteralPath $library) -and (Get-StudioDigest ([IO.File]::OpenRead($library))) -eq $digest) { return }
+    if (!(Test-Path -LiteralPath $archive) -and $Fetch) {
+        $url = 'https://github.com/libsdl-org/SDL/releases/download/release-3.2.28/SDL3-3.2.28-win32-x64.zip'
+        Invoke-WebRequest -Uri $url -UseBasicParsing -OutFile "$archive.part"
+        $archive += '.part'
+    }
+    if (!(Test-Path -LiteralPath $archive)) {
+        $message = 'Missing SDL3. Use Studio.cmd -Mode Build -Fetch to install the pinned Windows x64 gamepad library.'
+        if ($Mode -eq 'Desktop' -and !(Test-Path -LiteralPath $library)) { Write-Warning $message; return }
+        throw $message
+    }
+    if ((Get-StudioDigest ([IO.File]::OpenRead($archive))) -ne 'FB620C8A98F66AC46A9C9A4EA486C53EAE82C5BBE1625CF55E87FD96E7A00D04') {
+        throw "Unexpected SHA-256 for $archive"
+    }
+    if ($archive.EndsWith('.part')) {
+        $destination = $archive.Substring(0, $archive.Length - 5)
+        Move-Item -LiteralPath $archive -Destination $destination
+        $archive = $destination
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('SDL3.dll'), $library, $true)
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('LICENSE.txt'), "$build\SDL3-LICENSE.txt", $true)
+    } finally { $zip.Dispose() }
+}
+
 function Test-StudioBuild($target, $inputs) {
     if ($Mode -eq 'Build' -or $Fetch -or !(Test-Path -LiteralPath $target)) { return $false }
     $stamp = (Get-Item -LiteralPath $target).LastWriteTimeUtc
@@ -108,7 +140,7 @@ function Build-StudioRuntime {
     $sources = @(Get-ChildItem runtime\src -Filter '*.java' -File -Recurse | ForEach-Object FullName)
     $stamp = "$build\runtime.ok"
     $complete = $true
-    foreach ($artifact in 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
+    foreach ($artifact in 'classes\com\qualcomm\robotcore\eventloop\opmode\OpModeInternal.class', 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
                            'classes\studio\Main.class', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpMode.class') {
         if (!(Test-Path -LiteralPath "$build\$artifact")) { $complete = $false }
     }
@@ -138,6 +170,7 @@ if (!$Project) {
 }
 $Project = (Resolve-Path -LiteralPath $Project).Path
 $Config = (Resolve-Path -LiteralPath $Config).Path
+if ($Mode -in 'Desktop','Test','InputTest') { $InputConfig = (Resolve-Path -LiteralPath $InputConfig).Path }
 if ($Mode -eq 'Replay') { $Replay = (Resolve-Path -LiteralPath $Replay).Path }
 $build = Join-Path $PSScriptRoot '.build'
 $cache = $env:GRADLE_USER_HOME
@@ -154,28 +187,66 @@ try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $OutputEncoding = [Console]::OutputEncoding
     Build-StudioRuntime
+    # Optional, pinned desktop classpath for projects importing Pedro 3.0.2.
+    # Use the exact artifacts already resolved by the robot project.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    foreach ($dep in @(
+        @{Name='core'; Kind='jar'; Hash='6920F9BAB25B72FA0347C9D6D452D33784DED36849F3D34CE095C5C1421AD06E'},
+        @{Name='revhub'; Kind='aar'; Hash='E1C00EB5AA2E767B7045811070045E06AC14363475BCDB09E0AD1CEE24CE723E'}
+    )) {
+        $filename = "$($dep.Name)-3.0.2.$($dep.Kind)"
+        $cached = Get-ChildItem -LiteralPath "$cache\com.pedropathing\$($dep.Name)\3.0.2" -File -Recurse -Filter $filename -ErrorAction SilentlyContinue
+        if ($cached -or (Test-Path -LiteralPath "$build\dependencies\$filename")) {
+            Install-StudioDependency 'com.pedropathing' $dep.Name '3.0.2' $dep.Kind $dep.Hash
+        } else {
+            [Console]::Error.WriteLine("Pedro unavailable: put $filename in .build/dependencies or resolve the robot Gradle dependencies.")
+        }
+    }
+    if ($Mode -in 'Desktop','Build','Test','InputTest') { Install-StudioSdl }
     if ($Mode -in 'Desktop','Build') {
         $uiSources = (Get-ChildItem desktop -File).FullName
-        if (!(Test-StudioBuild "$build\Studio.exe" $uiSources)) { & "$PSScriptRoot\desktop\build.ps1" }
+        # A running WPF window locks its executable. Keep it running and use another slot.
+        $index = 0
+        while ($true) {
+            $desktopName = if ($index -eq 0) { 'Studio.exe' } else { "Studio-$index.exe" }
+            $desktopPath = Join-Path $build $desktopName
+            if (Test-StudioBuild $desktopPath $uiSources) { break }
+            if (Test-Path -LiteralPath $desktopPath) {
+                try { [IO.File]::Open($desktopPath, 'Open', 'ReadWrite', 'None').Dispose() }
+                catch [IO.IOException] {
+                    if (++$index -gt 8) { throw }
+                    continue
+                }
+            }
+            & "$PSScriptRoot\desktop\build.ps1" -DesktopName $desktopName
+            break
+        }
     }
     switch ($Mode) {
-        'Build' { Write-Host "Built $build\Studio.exe" }
+        'Build' { Write-Host "Built $desktopPath" }
         'Desktop' {
-            $params = @($java, $classpath, $Project, $Config) | ForEach-Object { '"' + $_ + '"' }
-            Start-Process -FilePath "$build\Studio.exe" -WorkingDirectory $PSScriptRoot -ArgumentList $params
+            $params = @($java, $classpath, $Project, $Config, $InputConfig) | ForEach-Object { '"' + $_ + '"' }
+            Start-Process -FilePath $desktopPath -WorkingDirectory $PSScriptRoot -ArgumentList $params
         }
         'List'   { Invoke-StudioJava studio.Main list $Project $Config }
         'Serve'  { Invoke-StudioJava studio.Main serve $Project $Config }
         'Replay' { Invoke-StudioJava studio.Main replay $Project $Config $Replay }
-        'Test' {
+        { $_ -in 'Test','InputTest' } {
             $tests = (Get-ChildItem runtime\test -Filter '*.java' -File -Recurse).FullName
             & $javac --release 17 -encoding UTF-8 -cp $classpath -d "$build\tests" $tests
             if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
             $classpath += ";$build\tests"
+            & "$PSScriptRoot\desktop\build.ps1" -InputTest
+            & "$build\InputTest.exe" $InputConfig "$build\input-check"
+            if ($LASTEXITCODE -ne 0) { throw 'Gamepad input tests failed.' }
+            Invoke-StudioJava studio.GamepadTest $Config "$build\input-check\frames.jsonl"
+            if ($Mode -eq 'InputTest') { break }
+            Invoke-StudioJava studio.LinearTest $Config
+            Invoke-StudioJava studio.hardware.RegistryTest
             Invoke-StudioJava studio.hardware.HardwareTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
-            & "$build\StudioSmoke.exe" $java $classpath $Project $Config
+            & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig
             if ($LASTEXITCODE -ne 0) { throw 'WPF smoke test failed.' }
             Invoke-StudioJava studio.Main replay $Project $Config "$build\desktop-check\last.jsonl" | Out-Null
             Write-Host 'PASS WPF recording replayed with matching hardware and telemetry'

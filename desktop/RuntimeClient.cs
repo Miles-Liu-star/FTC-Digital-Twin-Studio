@@ -36,6 +36,7 @@ namespace Studio
     internal sealed class Reply
     {
         public string state { get; set; }
+        public bool linear { get; set; }
         public string error { get; set; }
         public Mode[] opModes { get; set; }
         public long tick { get; set; }
@@ -120,17 +121,18 @@ namespace Studio
         public Task<Reply> Send(string command, object body)
         {
             return Task.Run(delegate {
-                if (command == "init") Recording = new ReplayBuffer();
                 var request = json.Serialize(body);
                 input.WriteLine(request);
                 var line = output.ReadLine();
                 if (line == null) {
                     lock (errors) throw new IOException("Java 进程已断开。\n" + errors);
                 }
-                if (command != "list") Recording.Append(request, line);
                 var reply = json.Deserialize<Reply>(line);
                 if (reply == null || String.IsNullOrEmpty(reply.state))
                     throw new InvalidDataException("Java 进程未返回有效状态。");
+                // Wall-clock LinearOpMode thread scheduling is not deterministic.
+                if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
+                if (command != "list" && Recording != null) Recording.Append(request, line);
                 return reply;
             });
         }

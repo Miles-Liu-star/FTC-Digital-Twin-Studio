@@ -21,7 +21,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     private RunMode mode = RunMode.RUN_WITHOUT_ENCODER;
     private ZeroPowerBehavior zero = ZeroPowerBehavior.FLOAT;
     private boolean enabled = true;
-    private double shaftPower, velocity, ticks;
+    private double shaftPower, velocity, ticks, travel;
     private int target, tolerance;
 
     VirtualMotor(String name, VirtualHardware.Bench bench, Double ticksPerRevolution) {
@@ -30,7 +30,9 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         this.ticksPerRevolution = ticksPerRevolution;
     }
 
-    @Override void advance(double seconds) {
+    @Override public synchronized void advance(double seconds) {
+        travel = 0;
+        double before = ticks;
         if (seconds == 0 || mode == RunMode.STOP_AND_RESET_ENCODER) return;
         double desired = enabled ? shaftPower * bench.maxTicksPerSecond() : 0;
         double remaining = target - ticks;
@@ -46,14 +48,17 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
             ticks = target;
             velocity = 0;
         }
+        travel = (ticks - before) / bench.maxTicksPerSecond();
     }
+
+    synchronized double normalizedTravel() { return travel; }
 
     private int sign() { return direction == Direction.REVERSE ? -1 : 1; }
 
-    @Override public void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
-    @Override public Direction getDirection() { return direction; }
+    @Override public synchronized void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
+    @Override public synchronized Direction getDirection() { return direction; }
 
-    @Override public void setPower(double power) {
+    @Override public synchronized void setPower(double power) {
         power = clip(power, -1, 1);
         shaftPower = switch (mode) {
             case STOP_AND_RESET_ENCODER -> 0;
@@ -62,64 +67,64 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         };
     }
 
-    @Override public double getPower() {
+    @Override public synchronized double getPower() {
         return mode == RunMode.RUN_TO_POSITION ? Math.abs(shaftPower) : sign() * shaftPower;
     }
 
-    @Override public void setVelocity(double ticksPerSecond) {
+    @Override public synchronized void setVelocity(double ticksPerSecond) {
         double speed = bench.maxTicksPerSecond();
         double power = clip(ticksPerSecond, -speed, speed) / speed;
         if (mode != RunMode.RUN_TO_POSITION) setMode(RunMode.RUN_USING_ENCODER);
         setPower(power);
     }
 
-    @Override public double getVelocity() { return sign() * velocity; }
-    @Override public int getCurrentPosition() { return sign() * (int) Math.round(ticks); }
+    @Override public synchronized double getVelocity() { return sign() * velocity; }
+    @Override public synchronized int getCurrentPosition() { return sign() * (int) Math.round(ticks); }
 
     private double ticksPerTurn() {
         if (ticksPerRevolution == null) throw unsupported("angular speed without configured ticksPerRevolution");
         return ticksPerRevolution;
     }
 
-    @Override public void setVelocity(double speed, AngleUnit unit) {
+    @Override public synchronized void setVelocity(double speed, AngleUnit unit) {
         setVelocity(unit.getUnnormalized().toDegrees(speed) / 360 * ticksPerTurn());
     }
 
-    @Override public double getVelocity(AngleUnit unit) {
+    @Override public synchronized double getVelocity(AngleUnit unit) {
         return unit.getUnnormalized().fromDegrees(getVelocity() / ticksPerTurn() * 360);
     }
 
-    @Override public void setMode(RunMode mode) {
+    @Override public synchronized void setMode(RunMode mode) {
         this.mode = mode.migrate();
         if (this.mode == RunMode.STOP_AND_RESET_ENCODER) {
             shaftPower = velocity = ticks = target = 0;
         }
     }
 
-    @Override public RunMode getMode() { return mode; }
-    @Override public void setTargetPosition(int position) { target = sign() * position; }
-    @Override public int getTargetPosition() { return sign() * target; }
-    @Override public void setTargetPositionTolerance(int tolerance) {
+    @Override public synchronized RunMode getMode() { return mode; }
+    @Override public synchronized void setTargetPosition(int position) { target = sign() * position; }
+    @Override public synchronized int getTargetPosition() { return sign() * target; }
+    @Override public synchronized void setTargetPositionTolerance(int tolerance) {
         if (tolerance < 0) throw new IllegalArgumentException("Negative target tolerance");
         this.tolerance = tolerance;
     }
-    @Override public int getTargetPositionTolerance() { return tolerance; }
-    @Override public boolean isBusy() {
+    @Override public synchronized int getTargetPositionTolerance() { return tolerance; }
+    @Override public synchronized boolean isBusy() {
         return mode == RunMode.RUN_TO_POSITION && Math.abs(target - Math.round(ticks)) > tolerance;
     }
 
-    @Override public void setZeroPowerBehavior(ZeroPowerBehavior behavior) {
+    @Override public synchronized void setZeroPowerBehavior(ZeroPowerBehavior behavior) {
         if (behavior == ZeroPowerBehavior.UNKNOWN) throw new IllegalArgumentException("Unknown zero power behavior");
         zero = Objects.requireNonNull(behavior);
     }
-    @Override public ZeroPowerBehavior getZeroPowerBehavior() { return zero; }
-    @Override public void setPowerFloat() { zero = ZeroPowerBehavior.FLOAT; setPower(0); }
-    @Override public boolean getPowerFloat() { return zero == ZeroPowerBehavior.FLOAT && shaftPower == 0; }
-    @Override public void setMotorEnable() { enabled = true; }
-    @Override public void setMotorDisable() { enabled = false; }
-    @Override public boolean isMotorEnabled() { return enabled; }
+    @Override public synchronized ZeroPowerBehavior getZeroPowerBehavior() { return zero; }
+    @Override public synchronized void setPowerFloat() { zero = ZeroPowerBehavior.FLOAT; setPower(0); }
+    @Override public synchronized boolean getPowerFloat() { return zero == ZeroPowerBehavior.FLOAT && shaftPower == 0; }
+    @Override public synchronized void setMotorEnable() { enabled = true; }
+    @Override public synchronized void setMotorDisable() { enabled = false; }
+    @Override public synchronized boolean isMotorEnabled() { return enabled; }
 
-    @Override public void resetDeviceConfigurationForOpMode() {
+    @Override public synchronized void resetDeviceConfigurationForOpMode() {
         mode = RunMode.RUN_WITHOUT_ENCODER;
         direction = Direction.FORWARD;
         zero = ZeroPowerBehavior.FLOAT;
@@ -128,12 +133,13 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         shaftPower = 0;
     }
 
-    @Override public void close() {
+    @Override public synchronized void close() {
         enabled = false;
+        travel = 0;
         shaftPower = velocity = 0;
     }
 
-    @Override Map<String, Object> snapshot() {
+    @Override public synchronized Map<String, Object> snapshot() {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("type", "motor");
         state.put("power", getPower());
@@ -147,18 +153,18 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         return state;
     }
 
-    @Override public DcMotorController getController() { throw unsupported("a motor controller"); }
-    @Override public int getPortNumber() { throw unsupported("physical ports"); }
-    @Override public MotorConfigurationType getMotorType() { throw unsupported("motor metadata"); }
-    @Override public void setMotorType(MotorConfigurationType type) { throw unsupported("motor metadata"); }
-    @Override public void setPIDCoefficients(RunMode mode, PIDCoefficients gains) { throw unsupported("PID"); }
-    @Override public PIDCoefficients getPIDCoefficients(RunMode mode) { throw unsupported("PID"); }
-    @Override public void setPIDFCoefficients(RunMode mode, PIDFCoefficients gains) { throw unsupported("PIDF"); }
-    @Override public PIDFCoefficients getPIDFCoefficients(RunMode mode) { throw unsupported("PIDF"); }
-    @Override public void setVelocityPIDFCoefficients(double p, double i, double d, double f) { throw unsupported("PIDF"); }
-    @Override public void setPositionPIDFCoefficients(double p) { throw unsupported("PIDF"); }
-    @Override public double getCurrent(CurrentUnit unit) { throw unsupported("current"); }
-    @Override public double getCurrentAlert(CurrentUnit unit) { throw unsupported("current alerts"); }
-    @Override public void setCurrentAlert(double current, CurrentUnit unit) { throw unsupported("current alerts"); }
-    @Override public boolean isOverCurrent() { throw unsupported("current alerts"); }
+    @Override public synchronized DcMotorController getController() { throw unsupported("a motor controller"); }
+    @Override public synchronized int getPortNumber() { return portNumber(); }
+    @Override public synchronized MotorConfigurationType getMotorType() { throw unsupported("motor metadata"); }
+    @Override public synchronized void setMotorType(MotorConfigurationType type) { throw unsupported("motor metadata"); }
+    @Override public synchronized void setPIDCoefficients(RunMode mode, PIDCoefficients gains) { throw unsupported("PID"); }
+    @Override public synchronized PIDCoefficients getPIDCoefficients(RunMode mode) { throw unsupported("PID"); }
+    @Override public synchronized void setPIDFCoefficients(RunMode mode, PIDFCoefficients gains) { throw unsupported("PIDF"); }
+    @Override public synchronized PIDFCoefficients getPIDFCoefficients(RunMode mode) { throw unsupported("PIDF"); }
+    @Override public synchronized void setVelocityPIDFCoefficients(double p, double i, double d, double f) { throw unsupported("PIDF"); }
+    @Override public synchronized void setPositionPIDFCoefficients(double p) { throw unsupported("PIDF"); }
+    @Override public synchronized double getCurrent(CurrentUnit unit) { throw unsupported("current"); }
+    @Override public synchronized double getCurrentAlert(CurrentUnit unit) { throw unsupported("current alerts"); }
+    @Override public synchronized void setCurrentAlert(double current, CurrentUnit unit) { throw unsupported("current alerts"); }
+    @Override public synchronized boolean isOverCurrent() { throw unsupported("current alerts"); }
 }

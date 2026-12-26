@@ -70,8 +70,7 @@ final class TeamProject {
         }
         if (kind == null) return;
         String id = (unit.getPackageName() == null ? "" : unit.getPackageName() + ".") + type.getSimpleName();
-        boolean linear = type.getExtendsClause() != null && simpleName(type.getExtendsClause()).equals("LinearOpMode");
-        var mode = new Mode(id, name, kind, !linear, linear ? "LinearOpMode is not supported by the step runtime." : "");
+        var mode = new Mode(id, name, kind, true, "");
         if (sources.putIfAbsent(id, new Source(mode, unit.getSourceFile())) != null)
             throw new IllegalArgumentException("Duplicate OpMode class " + id);
     }
@@ -111,9 +110,9 @@ final class TeamProject {
         }
         Class<?> type = loader.loadClass(id);
         if (type.getClassLoader() != loader || !OpMode.class.isAssignableFrom(type)
-                || LinearOpMode.class.isAssignableFrom(type) || type.isAnnotationPresent(Disabled.class)
+                || type.isAnnotationPresent(Disabled.class)
                 || (!type.isAnnotationPresent(TeleOp.class) && !type.isAnnotationPresent(Autonomous.class))) {
-            throw new IllegalArgumentException("Expected an enabled, iterative FTC OpMode: " + id);
+            throw new IllegalArgumentException("Expected an enabled FTC OpMode: " + id);
         }
         return type.asSubclass(OpMode.class).getConstructor().newInstance();
     }

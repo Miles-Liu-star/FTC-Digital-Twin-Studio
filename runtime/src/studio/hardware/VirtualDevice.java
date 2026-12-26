@@ -1,16 +1,20 @@
 package studio.hardware;
 
-import com.qualcomm.robotcore.hardware.HardwareDevice;
-
-import java.util.Map;
-
-abstract class VirtualDevice implements HardwareDevice {
+abstract class VirtualDevice implements SimDevice {
     private final String name;
 
     VirtualDevice(String name) { this.name = name; }
 
-    abstract Map<String, Object> snapshot();
-    void advance(double seconds) {}
+    Integer port;
+    private volatile String lastUnsupported = "";
+    private final java.util.Set<String> unsupported = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @Override public int unsupportedCount() { return unsupported.size(); }
+    @Override public String reason() { return lastUnsupported; }
+
+    int portNumber() {
+        if (port == null) throw unsupported("physical ports");
+        return port;
+    }
 
     @Override public Manufacturer getManufacturer() { return Manufacturer.Other; }
     @Override public String getDeviceName() { return name; }
@@ -19,7 +23,9 @@ abstract class VirtualDevice implements HardwareDevice {
     @Override public void close() {}
 
     UnsupportedOperationException unsupported(String operation) {
-        return new UnsupportedOperationException(getConnectionInfo() + " does not simulate " + operation);
+        unsupported.add(operation);
+        lastUnsupported = getConnectionInfo() + " does not simulate " + operation;
+        return new UnsupportedOperationException(lastUnsupported);
     }
 
     static double clip(double value, double min, double max) {

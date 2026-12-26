@@ -84,7 +84,7 @@ namespace Studio
             if (mode == null) Display("未找到可用的 OpMode。请检查 FTC 项目目录。");
             else if (mode.supported == false) Display("当前版本暂不支持该程序。\n\n" + mode.reason);
             else Display("点击「初始化」编译所选程序并加载虚拟硬件。\n"
-                         + "启动后可使用下方手柄，暂停后可单步运行。\n\n"
+                         + "迭代式 OpMode 可暂停和单步。LinearOpMode 在独立线程中运行。\n\n"
                          + "请仅运行受信任的项目。程序将在本机 Java 进程中执行。");
         }
 

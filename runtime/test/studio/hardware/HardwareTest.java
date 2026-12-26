@@ -16,7 +16,7 @@ public final class HardwareTest {
         Path config = Path.of(args.length == 0 ? "config/biobuzz.json" : args[0]);
         VirtualHardware robot = new VirtualHardware(config);
         var devices = robot.devices();
-        check(devices.size() == 16 && !devices.containsKey("odo"), "unexpected devices");
+        check(devices.size() == 17 && devices.containsKey("odo"), "unexpected devices");
 
         Servo servo = (Servo) devices.get("cz2");
         check(Double.isNaN(servo.getPosition()), "servo moved before first write");
@@ -67,7 +67,7 @@ public final class HardwareTest {
         robot.advance(0.1);
         check(a.getVelocity() < b.getVelocity(), "brake should decelerate faster than coast");
         var ypr = ((IMU) devices.get("imu")).getRobotYawPitchRollAngles();
-        near(0, ypr.getYaw(AngleUnit.RADIANS));
+        check(ypr.getYaw(AngleUnit.RADIANS) != 0, "single shaft displacement must change yaw");
         near(3_200_000_000L, ypr.getAcquisitionTime());
 
         int ticks = b.getCurrentPosition();

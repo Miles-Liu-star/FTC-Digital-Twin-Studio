@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "mode": "KeyboardOnly",
+  "assignment": {
+    "keyboardInitial": 1,
+    "keyboardSwitch": "Ctrl+Shift+F",
+    "gamepad1Button": "a",
+    "gamepad2Button": "b"
+  },
+  "keyboard": {
+    "left_stick_up": "W",
+    "left_stick_down": "S",
+    "left_stick_left": "A",
+    "left_stick_right": "D",
+    "right_stick_up": "Up",
+    "right_stick_down": "Down",
+    "right_stick_left": "Left",
+    "right_stick_right": "Right",
+    "a": "J", "b": "K", "x": "U", "y": "I",
+    "left_bumper": "Q", "right_bumper": "E",
+    "left_trigger": "Z", "right_trigger": "C",
+    "dpad_up": "T", "dpad_down": "G", "dpad_left": "F", "dpad_right": "H",
+    "left_stick_button": "V", "right_stick_button": "B",
+    "start": "Enter", "back": "Backspace"
+  },
+  "controller": {
+    "leftStickDeadZone": 0.08,
+    "rightStickDeadZone": 0.08,
+    "leftTrigger": { "min": 0.0, "max": 1.0 },
+    "rightTrigger": { "min": 0.0, "max": 1.0 },
+    "buttons": {
+      "a": "a", "b": "b", "x": "x", "y": "y",
+      "left_bumper": "left_bumper", "right_bumper": "right_bumper",
+      "dpad_up": "dpad_up", "dpad_down": "dpad_down",
+      "dpad_left": "dpad_left", "dpad_right": "dpad_right",
+      "left_stick_button": "left_stick_button", "right_stick_button": "right_stick_button",
+      "start": "start", "back": "back"
+    },
+    "axes": {
+      "left_stick_x": "left_stick_x", "left_stick_y": "left_stick_y",
+      "right_stick_x": "right_stick_x", "right_stick_y": "right_stick_y",
+      "left_trigger": "left_trigger", "right_trigger": "right_trigger"
+    },
+    "profiles": {
+      "ps4": { "buttons": {}, "axes": {} },
+      "ps5": { "buttons": {}, "axes": {} },
+      "xbox": { "buttons": {}, "axes": {} }
+    }
+  }
+}
