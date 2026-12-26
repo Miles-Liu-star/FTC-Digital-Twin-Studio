@@ -1,0 +1,22 @@
+{
+  "source": "Team 25787 BioBuzz TeamCode: names from subsystem constructors, shooter ticksPerRevolution from RobotConstants.TICKS_PER_REV. Optional odo omitted.",
+  "model": "Synthetic bench for software tests only. Speed ceiling and time constants below are not calibrated robot specifications. IMU is stationary.",
+  "testBench": {
+    "maxTicksPerSecond": 2800,
+    "responseSeconds": 0.10,
+    "brakeSeconds": 0.025,
+    "coastSeconds": 0.40
+  },
+  "motors": [
+    { "name": "lf" },
+    { "name": "lb" },
+    { "name": "rf" },
+    { "name": "rb" },
+    { "name": "bigshooter1", "ticksPerRevolution": 28 },
+    { "name": "bigshooter2", "ticksPerRevolution": 28 },
+    { "name": "smallshooter", "ticksPerRevolution": 28 },
+    { "name": "intake" }
+  ],
+  "servos": ["bts1", "bts2", "sts", "cz1", "cz2", "bigblocker", "smallblocker"],
+  "imus": ["imu"]
+}

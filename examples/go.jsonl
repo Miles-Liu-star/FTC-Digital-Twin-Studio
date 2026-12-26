@@ -1,0 +1,7 @@
+{"cmd":"init","className":"org.firstinspires.ftc.teamcode.teleop.go"}
+{"cmd":"start"}
+{"cmd":"step","gamepad1":{"left_stick_y":-0.5,"right_trigger":1,"a":true},"gamepad2":{"right_bumper":true}}
+{"cmd":"step","gamepad1":{"left_stick_y":-0.5,"right_trigger":1,"a":true}}
+{"cmd":"step","gamepad1":{"left_stick_x":0.5}}
+{"cmd":"step","gamepad1":{"b":true}}
+{"cmd":"stop"}

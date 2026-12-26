@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace Studio
+{
+    internal sealed class Mode
+    {
+        public string className { get; set; }
+        public string name { get; set; }
+        public string kind { get; set; }
+        public bool? supported { get; set; }
+        public string reason { get; set; }
+
+        public override string ToString()
+        {
+            return kind + "   /   " + name + (supported == false ? "  （暂不支持）" : "");
+        }
+    }
+
+    internal sealed class Device
+    {
+        public string type { get; set; }
+        public double power { get; set; }
+        public double velocity { get; set; }
+        public int encoder { get; set; }
+        public string direction { get; set; }
+        public double? position { get; set; }
+        public double yaw { get; set; }
+    }
+
+    internal sealed class Reply
+    {
+        public string state { get; set; }
+        public string error { get; set; }
+        public Mode[] opModes { get; set; }
+        public long tick { get; set; }
+        public double time { get; set; }
+        public string[] telemetry { get; set; }
+        public Dictionary<string, Device> hardware { get; set; }
+    }
+
+    // Store only the current run. Keep raw JSON, including fields not displayed
+    // by the dashboard, and never offer a truncated recording for verification.
+    internal sealed class ReplayBuffer
+    {
+        const int MaxBytes = 64 * 1024 * 1024;
+        readonly List<byte[]> frames = new List<byte[]>();
+        int bytes;
+        public bool Full { get; private set; }
+
+        public void Append(string request, string response)
+        {
+            if (Full) return;
+            var line = request.Substring(0, request.Length - 1) + ",\"expected\":" + response + "}\n";
+            var frame = Encoding.UTF8.GetBytes(line);
+            if (frame.Length > MaxBytes - bytes) {
+                Full = true;
+                frames.Clear();
+                return;
+            }
+            frames.Add(frame);
+            bytes += frame.Length;
+        }
+
+        public void Save(string path)
+        {
+            if (Full || frames.Count == 0) throw new InvalidOperationException("没有完整的回放记录。");
+            using (var file = File.Create(path))
+                foreach (var frame in frames) file.Write(frame, 0, frame.Length);
+        }
+    }
+
+    // One outstanding command per process. TeamCode can block forever, so all pipe
+    // traffic runs off the dispatcher and the UI can terminate an unresponsive JVM.
+    internal sealed class RuntimeClient : IDisposable
+    {
+        readonly JavaScriptSerializer json = new JavaScriptSerializer();
+        readonly Process process;
+        readonly StreamWriter input;
+        readonly StreamReader output;
+        readonly StringBuilder errors = new StringBuilder();
+        public ReplayBuffer Recording { get; private set; }
+
+        public RuntimeClient(string java, string classpath, string project, string config)
+        {
+            var utf8 = new UTF8Encoding(false);
+            var options = new ProcessStartInfo {
+                FileName = java,
+                Arguments = "-Dfile.encoding=UTF-8 -cp " + Quote(classpath)
+                    + " studio.Main serve " + Quote(project) + " " + Quote(config),
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = utf8, StandardErrorEncoding = utf8
+            };
+            process = Process.Start(options);
+            process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) {
+                if (args.Data == null) return;
+                lock (errors) {
+                    errors.AppendLine(args.Data);
+                    if (errors.Length > 8192) errors.Remove(0, errors.Length - 8192);
+                }
+            };
+            process.BeginErrorReadLine();
+            input = new StreamWriter(process.StandardInput.BaseStream, utf8) { AutoFlush = true };
+            output = process.StandardOutput;
+        }
+
+        static string Quote(string path)
+        {
+            // A trailing backslash must be doubled before the closing quote.
+            if (path.IndexOf('"') >= 0) throw new ArgumentException("路径里不能包含双引号。");
+            return "\"" + path + new string('\\', path.Length - path.TrimEnd('\\').Length) + "\"";
+        }
+
+        public Task<Reply> Send(string command, object body)
+        {
+            return Task.Run(delegate {
+                if (command == "init") Recording = new ReplayBuffer();
+                var request = json.Serialize(body);
+                input.WriteLine(request);
+                var line = output.ReadLine();
+                if (line == null) {
+                    lock (errors) throw new IOException("Java 进程已断开。\n" + errors);
+                }
+                if (command != "list") Recording.Append(request, line);
+                var reply = json.Deserialize<Reply>(line);
+                if (reply == null || String.IsNullOrEmpty(reply.state))
+                    throw new InvalidDataException("Java 进程未返回有效状态。");
+                return reply;
+            });
+        }
+
+        public void Dispose()
+        {
+            try {
+                if (!process.HasExited) process.Kill();
+            } catch (InvalidOperationException) {
+                // Process exited between HasExited and Kill.
+            } finally { process.Dispose(); }
+        }
+    }
+}

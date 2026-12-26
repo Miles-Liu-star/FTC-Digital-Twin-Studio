@@ -1,0 +1,6 @@
+/.build/
+/.idea/
+/.vscode/
+*.class
+*.log
+/replay-*.jsonl

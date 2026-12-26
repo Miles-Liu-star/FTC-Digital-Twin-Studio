@@ -1,0 +1,226 @@
+package studio;
+
+import com.google.gson.JsonObject;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.*;
+
+/** Test the same JSON protocol as the WPF app, including real compilation and SDK telemetry. */
+public final class RuntimeTest {
+    private static final String PACKAGE = "org.firstinspires.ftc.teamcode.";
+    private static final String GO = PACKAGE + "teleop.go";
+    private static final String SHOVEL = PACKAGE + "teleop.ShovelCheck";
+    private static final Path BENCH = Path.of("examples/bench");
+
+    private final Session session;
+    private JsonObject frame;
+
+    private RuntimeTest(Path project, Path config) throws Exception {
+        session = new Session(project, config);
+    }
+
+    private void send(String command, String fields, String state) throws Exception {
+        String line = "{\"cmd\":\"" + command + "\"" + (fields.isEmpty() ? "" : "," + fields) + "}";
+        frame = Main.JSON.fromJson(Main.process(session, line), JsonObject.class);
+        check(frame.get("state").getAsString().equals(state), command + ": " + frame);
+    }
+
+    private void init(String id) throws Exception {
+        send("init", "\"className\":\"" + id + "\"", "INIT");
+        near(0, frame.get("time").getAsDouble());
+        check(devices().size() == 16, "expected 8 motors, 7 servos and IMU");
+    }
+
+    private void step(String fields) throws Exception { send("step", fields, "RUNNING"); }
+    private JsonObject devices() { return frame.getAsJsonObject("hardware"); }
+    private JsonObject device(String name) { return devices().getAsJsonObject(name); }
+    private double read(String name, String key) { return device(name).get(key).getAsDouble(); }
+
+    private void telemetry(String fragment) {
+        check(frame.get("telemetry").toString().contains(fragment), "missing " + fragment + " in " + frame.get("telemetry"));
+    }
+
+    private void stopped() {
+        for (var entry : devices().entrySet()) {
+            var d = entry.getValue().getAsJsonObject();
+            if (!d.get("type").getAsString().equals("motor")) continue;
+            near(0, d.get("power").getAsDouble());
+            near(0, d.get("velocity").getAsDouble());
+            check(!d.get("enabled").getAsBoolean(), entry.getKey() + " still enabled");
+        }
+    }
+
+    private void reject(String line, String reason) throws Exception {
+        try {
+            Main.process(session, line);
+            throw new AssertionError("Accepted invalid command " + line);
+        } catch (IllegalStateException | IllegalArgumentException expected) {
+            check(expected.getMessage().contains(reason), expected.toString());
+        }
+    }
+
+    private void bench() throws Exception {
+        reject("{\"cmd\":\"start\"}", "Cannot start");
+        init("example.EncoderBench");
+        send("step", "", "INIT");
+        telemetry("Waiting (s) : 0.02");
+        send("start", "\"gamepad1\":{\"a\":true}", "STOPPED");
+        stopped();
+        init("example.EncoderBench");
+        send("step", "", "INIT");
+        send("start", "", "RUNNING");
+        step("");
+        telemetry("Run time (s) : 0.02");
+        telemetry("Encoder (ticks) : 3");
+        near(3, read("lf", "encoder"));
+        for (int i = 2; i <= 249; i++) {
+            step("");
+            if (i == 100) near(-0.5, read("lf", "power"));
+            if (i == 200) near(0, read("lf", "power"));
+        }
+        send("step", "", "STOPPED");
+        telemetry("Bench stopped");
+        stopped();
+        near(5.02, frame.get("time").getAsDouble());
+        reject("{\"cmd\":\"step\"}", "Cannot step");
+        init("example.EncoderBench");
+        reject("{\"cmd\":\"step\",\"gamepad1\":{\"left_trigger\":-1}}", "Axis outside");
+        reject("{\"cmd\":\"start\"}", "Cannot start");
+        System.out.println("PASS iterative Autonomous: init_loop, SDK clock, input edge, 250 ticks, self-stop, errors");
+    }
+
+    private void shovel() throws Exception {
+        init(SHOVEL);
+        telemetry("virtual/cz2");
+        send("start", "", "RUNNING");
+        step("");
+        telemetry("尚未发送");
+        check(device("cz2").get("position").isJsonNull(), "cz2 moved before input");
+        step("\"gamepad1\":{\"a\":true}");
+        step("\"gamepad1\":{\"a\":true}");
+        near(0.30, read("cz2", "position"));
+        step("");
+        step("\"gamepad1\":{\"a\":true}");
+        near(0.65, read("cz2", "position"));
+        for (String key : List.of("x", "b", "y")) {
+            step("\"gamepad2\":{\"" + key + "\":true}");
+            double expected = key.equals("x") ? 0.50 : key.equals("b") ? 0.30 : 0.65;
+            near(expected, read("cz2", "position"));
+            telemetry("cz2 指令 : " + expected);
+        }
+        check(device("cz1").get("position").isJsonNull(), "unexpected cz1 output");
+        send("stop", "", "STOPPED");
+        stopped();
+        System.out.println("PASS real BioBuzz ShovelCheck: no init motion, A edge, P2 X/B/Y, implicit telemetry");
+    }
+
+    private void go() throws Exception {
+        init(GO);
+        telemetry("初始化完成");
+        telemetry("Pinpoint: 未找到");
+        for (var pair : devices().entrySet()) {
+            var device = pair.getValue().getAsJsonObject();
+            if (device.has("position")) check(device.get("position").isJsonNull(), pair.getKey() + " moved in init");
+        }
+        send("start", "", "RUNNING");
+        near(0.36, read("cz1", "position"));
+        near(0.64, read("cz2", "position"));
+        String drive = "\"gamepad1\":{\"left_stick_y\":-0.5,\"a\":true,\"right_trigger\":1,\"right_bumper\":true},"
+                + "\"gamepad2\":{\"right_bumper\":true}";
+        step(drive);
+        step(drive);
+        telemetry("4650 /");
+        telemetry("Pinpoint : 未配置");
+        near(0.8, read("intake", "power"));
+        near(0.78, read("bigblocker", "position"));
+        near(0.76, read("cz1", "position"));
+        near(0.24, read("cz2", "position"));
+        for (String name : List.of("lf", "lb", "rf", "rb")) {
+            near(0.5, read(name, "power"));
+            near(3, read(name, "encoder"));
+        }
+        near(-3, read("lf", "shaftEncoder"));
+        near(3, read("lb", "shaftEncoder"));
+        step("\"gamepad1\":{\"left_stick_x\":0.5,\"left_trigger\":0.4}");
+        near(10, read("lf", "encoder"));
+        near(-0.5, read("lb", "power"));
+        near(-0.5, read("rf", "power"));
+        near(0.5, read("rb", "power"));
+        near(-0.4, read("intake", "power"));
+        step("\"gamepad1\":{\"right_bumper\":true}");
+        near(1, read("intake", "power"));
+        near(0.59, read("bigblocker", "position"));
+        near(0.45, read("smallblocker", "position"));
+        for (int i = 0; i < 80; i++) step("");
+        telemetry("4500 / 4500 RPM");
+        check(read("bigshooter2", "velocity") > 0 && read("bigshooter1", "velocity") < 0, "flywheel feedback");
+        near(0, read("intake", "power"));
+        step("\"gamepad1\":{\"b\":true}");
+        for (String name : List.of("smallshooter", "bigshooter1", "bigshooter2")) near(0, read(name, "power"));
+        telemetry("Shooter 开关 : 关");
+        send("stop", "", "STOPPED");
+        stopped();
+        System.out.println("PASS real BioBuzz go: drive, encoders, intake priority, servos, shooter feedback, stop");
+    }
+
+    private List<String> replay() throws Exception {
+        var frames = new ArrayList<String>();
+        for (String line : Files.readAllLines(Path.of("examples/go.jsonl"))) frames.add(Main.process(session, line));
+        return frames;
+    }
+
+    private void verifyRecording(List<String> frames) throws Exception {
+        List<String> inputs = Files.readAllLines(Path.of("examples/go.jsonl"));
+        for (int i = 0; i < inputs.size(); i++) {
+            var input = Main.JSON.fromJson(inputs.get(i), JsonObject.class);
+            input.add("expected", Main.JSON.fromJson(frames.get(i), JsonObject.class));
+            Main.process(session, input.toString());
+        }
+        var init = Main.JSON.fromJson(inputs.get(0), JsonObject.class);
+        var changed = Main.JSON.fromJson(frames.get(0), JsonObject.class);
+        changed.getAsJsonObject("profile").getAsJsonObject("testBench").addProperty("maxTicksPerSecond", 123);
+        init.add("expected", changed);
+        reject(init.toString(), "Replay mismatch");
+    }
+
+    private static Map<Path, String> fingerprint(Path root) throws Exception {
+        var hashes = new HashMap<Path, String>();
+        var sha = MessageDigest.getInstance("SHA-256");
+        try (var walk = Files.walk(root)) {
+            for (Path p : walk.filter(Files::isRegularFile).toList())
+                hashes.put(root.relativize(p), HexFormat.of().formatHex(sha.digest(Files.readAllBytes(p))));
+        }
+        return hashes;
+    }
+
+    public static void main(String[] args) throws Exception {
+        Locale.setDefault(Locale.ROOT);
+        Path root = Path.of(args[0]), config = Path.of(args[1]);
+        new RuntimeTest(BENCH, config).bench();
+        if (Files.isSameFile(root, BENCH)) {
+            System.out.println("SKIP BioBuzz: supply the Team 25787 project with -Project");
+            return;
+        }
+        Path src = (Files.isDirectory(root.resolve("TeamCode")) ? root.resolve("TeamCode") : root).resolve("src");
+        var before = fingerprint(src);
+        RuntimeTest run = new RuntimeTest(root, config);
+        run.send("list", "", "IDLE");
+        var modes = run.frame.get("opModes").toString();
+        check(modes.contains(GO) && modes.contains(SHOVEL) && !modes.contains("testAndroid"), "BioBuzz discovery: " + modes);
+        run.reject("{\"cmd\":\"init\",\"className\":\"" + PACKAGE + "AutoCreep\"}", "LinearOpMode");
+        run.shovel();
+        run.go();
+        var frames = run.replay();
+        check(frames.equals(run.replay()), "replays differ");
+        run.verifyRecording(frames);
+        check(before.equals(fingerprint(src)), "TeamCode source files changed");
+        System.out.println("PASS identical replays and unchanged TeamCode/src (" + before.size() + " files)");
+    }
+
+    private static void check(boolean ok, String reason) { if (!ok) throw new AssertionError(reason); }
+    private static void near(double expected, double actual) {
+        check(Math.abs(expected - actual) < 1e-6, expected + " != " + actual);
+    }
+}

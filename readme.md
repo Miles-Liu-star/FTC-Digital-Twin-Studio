@@ -8,6 +8,16 @@
 
 ---
 
+## Run the Windows preview
+
+**Phase 1 has passed its hardware-free OpMode milestone.** The Windows runtime executes Team 25787 BioBuzz's original `go` and `ShovelCheck` TeleOps. The WPF dashboard shows live FTC telemetry, motor commands, encoder feedback and servo positions. It supports two virtual gamepads, pause, single-step and recording export.
+
+Double-click **[Studio.cmd](Studio.cmd)** on a configured Windows PC. Select **go**, click **初始化**, then **启动**. Hold **W** to drive and **R** for intake. Click **停止** to end the session. Only run trusted projects. TeamCode executes locally with your account's permissions.
+
+See [Windows setup, controls, replay and limitations](docs/runtime.md) and [the simulator comparison](docs/references.md). The current bench uses synthetic motor dynamics and a stationary IMU. Field motion, Pinpoint and Pedro autonomous routines remain future work.
+
+---
+
 ## Overview
 
 FTC Digital Twin Studio is an independent Windows-based robotics simulation platform designed to reproduce the behavior of real FTC robots in a virtual environment.
@@ -191,8 +201,8 @@ The project will be developed incrementally.
 
 | Phase | Development Goal | Status |
 |---|---|---|
-| Phase 1 | FTC Runtime Foundation | Planning |
-| Phase 2 | Motor and Hardware Simulation | Planned |
+| Phase 1 | FTC Runtime Foundation | Verified on two BioBuzz TeleOps |
+| Phase 2 | Motor and Hardware Simulation | Basic bench implemented, calibration pending |
 | Phase 3 | BioBuzz 3D Robot Model | Planned |
 | Phase 4 | Mecanum Drivetrain Physics | Planned |
 | Phase 5 | Sensor and Localization Simulation | Planned |
@@ -266,13 +276,11 @@ These projects serve as technical references and potential foundations. Their co
 
 ## Project Status
 
-**Current Stage: Phase 1 — FTC Runtime Foundation**
+**Current stage · Phase 1 validated on Windows**
 
-The project is currently in its initial engineering and architecture stage.
+The runtime imports an existing TeamCode source tree, compiles the selected OpMode and its dependencies in memory, and uses FTC SDK 12.0.0 with a desktop adapter. The tests cover BioBuzz's two TeleOps and an included iterative Autonomous example. Run `Studio.cmd -Mode Test -Project "C:\path\to\BioBuzz"` to reproduce the checks with the reference project.
 
-Core simulation capabilities are planned but have not yet been fully implemented or validated.
-
-The immediate priority is to establish a reliable runtime capable of executing existing FTC Java programs through virtual hardware.
+The next step is to characterize motor and mechanism dynamics using measured data from the actual robot. Mechanical fidelity and competition performance remain unverified.
 
 ---
 
