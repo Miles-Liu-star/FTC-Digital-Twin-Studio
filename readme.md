@@ -12,9 +12,11 @@
 
 **M1.6 supports iterative OpMode and SDK LinearOpMode.** The Windows runtime executes Team 25787 BioBuzz's original `go` and `ShovelCheck` TeleOps and loads all four of its Linear autonomous programs. The WPF dashboard shows live FTC telemetry, motor commands, encoder feedback and servo positions. Two virtual gamepads are available. Iterative programs also support pause, single-step and recording export.
 
-Double-click **[Studio.cmd](Studio.cmd)** on a configured Windows PC. Choose an input mode under **输入设置**, select an OpMode, click **初始化**, then **启动**. Click **停止** to end the session. Only run trusted projects. TeamCode executes locally with your account's permissions.
+On a configured Windows PC run `Studio.cmd -Mode Build` once, then double-click **FTC Digital Twin Studio.exe** in the project root. Keep the project folder and toolchain in place. The [Windows guide](docs/runtime.md) covers prerequisites, shortcuts, logs and the [Studio.cmd](Studio.cmd) developer entry point.
 
-**[Three-mode gamepad input](docs/gamepads.md)** supports one keyboard-controlled slot, one controller plus a keyboard, or two exclusively assigned controllers. Use **Ctrl + Shift + F** to switch keyboard slots or **PS / Guide + × / ○** to claim a controller slot. Physical input requires SDL3. Run `Studio.cmd -Mode Build -Fetch` once if it is missing. The [input configuration](config/input.json) is independent of the robot profile.
+Choose an input mode under **输入设置**, select an OpMode, click **初始化**, then **启动**. Click **停止** to end the session. Only run trusted projects. TeamCode executes locally with your account's permissions.
+
+**[Three-mode gamepad input](docs/gamepads.md)** supports one keyboard-controlled slot, one controller plus a keyboard, or two exclusively assigned controllers. Use **Ctrl + Shift + F** to switch keyboard slots or **Start (Menu / Options) + A (×) or B (○)** to claim a controller slot. Physical input requires SDL3. Run `Studio.cmd -Mode Build -Fetch` once if it is missing. The [input configuration](config/input.json) is independent of the robot profile.
 
 See [Windows setup, controls, replay and limitations](docs/runtime.md) and [the simulator comparison](docs/references.md). The [M1.6 report](docs/M1_6_VALIDATION.md) covers the telemetry probe, the hardware registry, planar motion, IMU, Pinpoint and the Pedro AutoPath2 trial. The bench remains uncalibrated. See [SDK coverage](docs/SDK_COMPATIBILITY.md) and [limitations](docs/UNSUPPORTED_FEATURES.md).
 

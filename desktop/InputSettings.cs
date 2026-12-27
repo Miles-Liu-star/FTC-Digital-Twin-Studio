@@ -91,6 +91,7 @@ namespace Studio
             if (Shortcut.Key == Key.None || IsModifier(Shortcut.Key)) throw new InvalidDataException("keyboardSwitch 无效");
             ClaimOne = Button(assignment.gamepad1Button);
             ClaimTwo = Button(assignment.gamepad2Button);
+            if (ClaimOne.Name == "start" || ClaimTwo.Name == "start") throw new InvalidDataException("分配按钮不能与 Start 重复");
             if (ClaimOne.Name == ClaimTwo.Name) throw new InvalidDataException("分配组合键不可相同");
             var converter = new KeyConverter();
             var names = new List<string> {

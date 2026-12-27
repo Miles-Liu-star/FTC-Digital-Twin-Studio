@@ -7,16 +7,32 @@ param(
     [string]$Replay = "$PSScriptRoot\examples\go.jsonl",
     [string]$Jdk = $env:JAVA_HOME,
     [string]$AndroidSdk = $env:ANDROID_HOME,
-    [switch]$Fetch
+    [switch]$Fetch,
+    [switch]$GuiStartup
 )
 $ErrorActionPreference = 'Stop'
+if ($GuiStartup) {
+    if ($Mode -ne 'Desktop') { throw 'GUI startup requires Desktop mode.' }
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $ProgressPreference = 'SilentlyContinue'
+}
+function Write-StudioStage([string]$message) {
+    if ($GuiStartup) { [Console]::WriteLine("STAGE $message") }
+}
+
+$androidInstalls = @(Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Android Studio','HKLM:\SOFTWARE\Android Studio' -ErrorAction SilentlyContinue)
 
 function Resolve-StudioJdk {
     $compiler = Get-Command javac.exe -ErrorAction SilentlyContinue
-    $roots = @($Jdk, "$env:ProgramFiles\Android\Android Studio\jbr", 'D:\AndroidStudio\jbr')
+    $roots = @($Jdk, "$env:ProgramFiles\Android\Android Studio\jbr")
+    foreach ($install in $androidInstalls) { if ($install.Path) { $roots += "$($install.Path)\jbr" } }
     if ($compiler) { $roots += Split-Path -Parent (Split-Path -Parent $compiler.Source) }
     foreach ($root in $roots) {
-        if ($root -and (Test-Path -LiteralPath "$root\bin\javac.exe")) {
+        if ($root -and [IO.File]::Exists("$root\bin\javac.exe") -and [IO.File]::Exists("$root\bin\java.exe")) {
+            if ([IO.File]::Exists("$root\release")) {
+                $version = Select-String -LiteralPath "$root\release" -Pattern '^JAVA_VERSION="(\d+)'
+                if ($version -and [int]$version.Matches[0].Groups[1].Value -lt 17) { continue }
+            }
             return (Resolve-Path -LiteralPath $root).Path
         }
     }
@@ -31,16 +47,23 @@ function Resolve-StudioAndroidJar {
             if ($line -match '^sdk\.dir=(.+)$') { $roots += $Matches[1].Replace('\:', ':').Replace('\\', '\') }
         }
     }
-    $roots += @("$env:LOCALAPPDATA\Android\Sdk", 'D:\AndroidStudio-SDK')
+    $roots += "$env:LOCALAPPDATA\Android\Sdk"
+    foreach ($install in $androidInstalls) {
+        if ($install.SdkPath) { $roots += $install.SdkPath }
+        if ($install.Path) { $roots += "$($install.Path)-SDK" }
+    }
+    $foundSdk = $false
     foreach ($root in $roots) {
         if (!$root -or !(Test-Path -LiteralPath "$root\platforms")) { continue }
+        $foundSdk = $true
         $platform = Get-ChildItem -LiteralPath "$root\platforms" -Directory |
             Where-Object { $_.Name -match '^android-(3[4-9]|[4-9]\d)(\.\d+)?$' } |
             Sort-Object Name | Where-Object { Test-Path -LiteralPath "$($_.FullName)\android.jar" } |
             Select-Object -First 1
         if ($platform) { return (Join-Path $platform.FullName 'android.jar') }
     }
-    throw 'Install Android SDK Platform 34 or newer and set ANDROID_HOME or -AndroidSdk.'
+    if ($foundSdk) { throw 'Missing android.jar. Install Android SDK Platform 34 or newer.' }
+    throw 'Android SDK not found. Set ANDROID_HOME or -AndroidSdk.'
 }
 
 function Get-StudioDigest([IO.Stream]$stream) {
@@ -137,24 +160,27 @@ function Test-StudioBuild($target, $inputs) {
 }
 
 function Build-StudioRuntime {
-    $sources = @(Get-ChildItem runtime\src -Filter '*.java' -File -Recurse | ForEach-Object FullName)
+    $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\runtime\src" -Filter '*.java' -File -Recurse | ForEach-Object FullName)
     $stamp = "$build\runtime.ok"
     $complete = $true
     foreach ($artifact in 'classes\com\qualcomm\robotcore\eventloop\opmode\OpModeInternal.class', 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
                            'classes\studio\Main.class', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpMode.class') {
         if (!(Test-Path -LiteralPath "$build\$artifact")) { $complete = $false }
     }
-    if ($complete -and (Test-StudioBuild $stamp ($sources + @('tools\SdkAdapter.java', 'studio.ps1')))) { return }
-    if ($Mode -eq 'Desktop') { Write-Host 'Building the Java runtime and FTC SDK adapters...' }
+    $current = $complete -and (Test-StudioBuild $stamp ($sources + @("$PSScriptRoot\tools\SdkAdapter.java", "$PSScriptRoot\studio.ps1")))
+    if ($current -and !$GuiStartup) { return }
+    if (!$current -and $Mode -eq 'Desktop') { Write-Host 'Building the Java runtime and FTC SDK adapters...' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     foreach ($dir in 'dependencies', 'lib', 'classes', 'tools') {
-        New-Item -ItemType Directory -Force -Path "$build\$dir" | Out-Null
+        [IO.Directory]::CreateDirectory("$build\$dir") | Out-Null
     }
     Install-StudioDependency 'org.firstinspires.ftc' RobotCore '12.0.0' aar '9962D23F3C17DE03F93AE7509DDAB7A92FDCCD9ACDCF9D7BF9D3DE0B5F0EE3EB'
     Install-StudioDependency 'org.firstinspires.ftc' Hardware '12.0.0' aar 'AAC18059BB25BCD839C2ECD58B1CD3A320A9DEEC7515AB1182FC0B02B9B19613'
     Install-StudioDependency 'com.google.code.gson' gson '2.11.0' jar '57928D6E5A6EDEB2ABD3770A8F95BA44DCE45F3B23B7A9DC2B309C581552A78B'
     Install-StudioDependency 'org.ow2.asm' asm '9.8' jar '876EAB6A83DAECAD5CA67EB9FCABB063C97B5AEB8CF1FCA7A989ECDE17522051'
 
+    if ($current) { return }
+    Write-StudioStage 'Building FTC SDK adapters and runtime...'
     & $javac --release 17 -encoding UTF-8 -cp "$build\lib\asm.jar" -d "$build\tools" tools\SdkAdapter.java
     if ($LASTEXITCODE -ne 0) { throw 'SDK adapter compilation failed. Check the JDK version.' }
     & $java -cp "$build\tools;$build\lib\asm.jar" SdkAdapter "$build\lib\RobotCore.jar" "$build\classes"
@@ -164,6 +190,7 @@ function Build-StudioRuntime {
     Set-Content -LiteralPath $stamp -Value 'FTC SDK 12.0.0' -Encoding ASCII
 }
 
+Write-StudioStage 'Loading hardware configuration...'
 if (!$Project) {
     $Project = "$PSScriptRoot\..\..\java\FTC\25787-guangzhou1\1BIOBUZZ_25787-master"
     if (!(Test-Path -LiteralPath $Project)) { $Project = "$PSScriptRoot\examples\bench" }
@@ -176,6 +203,7 @@ $build = Join-Path $PSScriptRoot '.build'
 $cache = $env:GRADLE_USER_HOME
 if (!$cache) { $cache = Join-Path $env:USERPROFILE '.gradle' }
 $cache = Join-Path $cache 'caches\modules-2\files-2.1'
+Write-StudioStage 'Checking JDK and Android SDK...'
 $jdkRoot = Resolve-StudioJdk
 $java = "$jdkRoot\bin\java.exe"
 $javac = "$jdkRoot\bin\javac.exe"
@@ -186,6 +214,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $OutputEncoding = [Console]::OutputEncoding
+    Write-StudioStage 'Preparing FTC runtime...'
     Build-StudioRuntime
     # Optional, pinned desktop classpath for projects importing Pedro 3.0.2.
     # Use the exact artifacts already resolved by the robot project.
@@ -202,29 +231,20 @@ try {
             [Console]::Error.WriteLine("Pedro unavailable: put $filename in .build/dependencies or resolve the robot Gradle dependencies.")
         }
     }
+    Write-StudioStage 'Checking SDL3 input support...'
     if ($Mode -in 'Desktop','Build','Test','InputTest') { Install-StudioSdl }
     if ($Mode -in 'Desktop','Build') {
-        $uiSources = (Get-ChildItem desktop -File).FullName
-        # A running WPF window locks its executable. Keep it running and use another slot.
-        $index = 0
-        while ($true) {
-            $desktopName = if ($index -eq 0) { 'Studio.exe' } else { "Studio-$index.exe" }
-            $desktopPath = Join-Path $build $desktopName
-            if (Test-StudioBuild $desktopPath $uiSources) { break }
-            if (Test-Path -LiteralPath $desktopPath) {
-                try { [IO.File]::Open($desktopPath, 'Open', 'ReadWrite', 'None').Dispose() }
-                catch [IO.IOException] {
-                    if (++$index -gt 8) { throw }
-                    continue
-                }
-            }
-            & "$PSScriptRoot\desktop\build.ps1" -DesktopName $desktopName
-            break
-        }
+        Write-StudioStage 'Preparing Studio desktop...'
+        $desktopPath = & "$PSScriptRoot\desktop\build.ps1" -Incremental:($Mode -ne 'Build' -and !$Fetch)
     }
     switch ($Mode) {
-        'Build' { Write-Host "Built $desktopPath" }
+        'Build' { Write-Host 'Studio build complete.' }
         'Desktop' {
+            if ($GuiStartup) {
+                $values = @($desktopPath, $java, $classpath, $Project, $Config, $InputConfig)
+                [Console]::WriteLine('DESKTOP ' + (ConvertTo-Json -InputObject $values -Compress))
+                return
+            }
             $params = @($java, $classpath, $Project, $Config, $InputConfig) | ForEach-Object { '"' + $_ + '"' }
             Start-Process -FilePath $desktopPath -WorkingDirectory $PSScriptRoot -ArgumentList $params
         }
@@ -232,7 +252,7 @@ try {
         'Serve'  { Invoke-StudioJava studio.Main serve $Project $Config }
         'Replay' { Invoke-StudioJava studio.Main replay $Project $Config $Replay }
         { $_ -in 'Test','InputTest' } {
-            $tests = (Get-ChildItem runtime\test -Filter '*.java' -File -Recurse).FullName
+            $tests = (Get-ChildItem -LiteralPath "$PSScriptRoot\runtime\test" -Filter '*.java' -File -Recurse).FullName
             & $javac --release 17 -encoding UTF-8 -cp $classpath -d "$build\tests" $tests
             if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
             $classpath += ";$build\tests"

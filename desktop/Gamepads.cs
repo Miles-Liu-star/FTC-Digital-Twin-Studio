@@ -60,7 +60,7 @@ namespace Studio
         void KeyPressed(object sender, KeyEventArgs args)
         {
             var key = ActualKey(args);
-            if (router.Mode == InputMode.KeyboardOnly && key == settings.Shortcut.Key &&
+            if (router.Mode != InputMode.TwoControllers && key == settings.Shortcut.Key &&
                 Keyboard.Modifiers == settings.Shortcut.Modifiers) {
                 if (!shortcutDown && !args.IsRepeat) router.SwitchKeyboard();
                 shortcutDown = true;
@@ -104,7 +104,7 @@ namespace Studio
 
         void Refresh()
         {
-            if (inactive && router.Mode == InputMode.KeyboardOnly) BackgroundShortcut();
+            if (inactive && router.Mode != InputMode.TwoControllers) BackgroundShortcut();
             ControllerPoll poll;
             try { poll = backend.Poll(); }
             catch (Exception error) { poll = new ControllerPoll { Status = "手柄读取失败 · " + error.Message }; }

@@ -197,13 +197,8 @@
     <DockPanel Background="#F0F3F8">
         <Border DockPanel.Dock="Top" Background="White" Padding="20,12">
             <DockPanel>
-                <Viewbox Width="31" Height="31" Margin="0,0,10,0" VerticalAlignment="Center">
-                    <Canvas Width="32" Height="32">
-                        <Path Data="M0,8 L14,0 28,8 14,16Z" Fill="#275BDB"/>
-                        <Path Data="M0,11 L13,18 13,32 0,25Z" Fill="#1B3571"/>
-                        <Path Data="M16,18 L29,11 29,25 16,32Z" Fill="#1ABCA9"/>
-                    </Canvas>
-                </Viewbox>
+                <Image Name="StudioLogo" Width="31" Height="31" Margin="0,0,10,0"
+                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                 <TextBlock Text="FTC Digital Twin Studio" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="19"/>
                 <Border Width="1" Background="#DFE6EF" Margin="20,4"/>
                 <Border DockPanel.Dock="Right" Background="#FFF5DC" CornerRadius="5" Margin="16,0,0,0" Padding="11,5"

@@ -109,6 +109,10 @@ namespace Studio
         {
             int result = 0;
             try {
+                if (window.Title != ShellIdentity.Name || window.Icon == null ||
+                    Get<Image>("StudioLogo").Source != window.Icon)
+                    throw new Exception("Missing Studio window or header branding");
+                Console.WriteLine("PASS WPF application title, window icon and header logo");
                 window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                 await WaitFor(() => Get<Button>("Action").IsEnabled);
                 var modes = Get<ComboBox>("Modes");

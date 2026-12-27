@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -42,11 +43,25 @@ namespace Studio
         bool Active { get { return Running || state == "INIT"; } }
         bool AutoAdvance { get { return Active && (linear || (Running && !paused)); } }
 
-        public StudioWindow(string[] args)
+        bool starting;
+
+        public StudioWindow(string[] args, bool supervised = false)
         {
+            starting = supervised;
             java = args[0]; classpath = args[1]; project = args[2]; config = args[3];
             using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(xaml);
+            Window.Icon = Brand.Logo;
+            ((Image)Window.FindName("StudioLogo")).Source = Brand.Logo;
+            Window.SourceInitialized += delegate {
+                var hwnd = new WindowInteropHelper(Window).Handle;
+                var launcher = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                    "..", ShellIdentity.Name + ".exe"));
+                ShellIdentity.ConfigureWindow(hwnd, launcher);
+                Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
+                    if (!e.Cancel) ShellIdentity.ConfigureWindow(hwnd, null);
+                };
+            };
             Window.Height = Math.Min(Window.Height, SystemParameters.WorkArea.Height);
             Window.Width = Math.Min(Window.Width, SystemParameters.WorkArea.Width);
             action = (Button)Window.FindName("Action");
@@ -64,9 +79,18 @@ namespace Studio
             profile.ToolTip = config;
             dashboard = new Dashboard(Window);
             diagnostics = new SystemDiagnostics(Window, config);
+            if (starting) Console.WriteLine("STAGE Initializing input devices...");
             pads = new Gamepads(Window, args.Length >= 5 ? args[4] : Path.Combine("config", "input.json"));
 
-            Window.Loaded += delegate { Reload(); };
+            if (supervised) {
+                Window.ContentRendered += delegate {
+                    if (!starting) return;
+                    starting = false;
+                    Console.WriteLine("READY");
+                };
+                // Open the window only after the first successful JVM handshake.
+                Window.Dispatcher.BeginInvoke(new Action(Reload));
+            } else Window.Loaded += delegate { Reload(); };
             Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
                 if (!Active && pending != "init") return;
                 e.Cancel = true;
@@ -143,6 +167,7 @@ namespace Studio
             linear = false;
             diagnostics.Reset(state);
             try {
+                if (starting) Console.WriteLine("STAGE Starting Java runtime and reading TeamCode...");
                 client = new RuntimeClient(java, classpath, project, config);
                 Request("list");
             } catch (Exception error) { Fail(error.Message); }
@@ -163,6 +188,12 @@ namespace Studio
 
         void Fail(string message)
         {
+            if (starting) {
+                Console.Error.WriteLine(message);
+                Disconnect();
+                Application.Current.Shutdown(1);
+                return;
+            }
             state = "ERROR";
             stopping = paused = startQueued = false;
             timer.Stop();
@@ -249,6 +280,10 @@ namespace Studio
                     return;
                 }
                 if (!autoStep || !AutoAdvance) Controls();
+                if (starting && command == "list") {
+                    Console.WriteLine("STAGE Opening Studio...");
+                    Window.Show();
+                }
             } catch (Exception error) {
                 if (client != current) return;
                 Disconnect();
@@ -289,14 +324,37 @@ namespace Studio
         [STAThread]
         public static int Main(string[] args)
         {
+            string activation = Environment.GetEnvironmentVariable("FTC_STUDIO_SUPERVISED");
+            bool supervised = !String.IsNullOrEmpty(activation);
             try {
+                ShellIdentity.Initialize();
+                if (supervised) {
+                    Environment.SetEnvironmentVariable("FTC_STUDIO_SUPERVISED", null);
+                    // A GUI process has redirected pipes but no console code page.
+                    var utf8 = new System.Text.UTF8Encoding(false);
+                    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+                    Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+                }
                 if (args.Length != 4 && args.Length != 5) throw new ArgumentException("请通过项目启动脚本运行 Studio。");
                 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
                 var app = new Application();
-                var studio = new StudioWindow(args);
-                return app.Run(studio.Window);
+                var studio = new StudioWindow(args, supervised);
+                if (!supervised) return app.Run(studio.Window);
+                using (var signal = EventWaitHandle.OpenExisting(activation)) {
+                    var listener = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
+                        app.Dispatcher.BeginInvoke(new Action(delegate {
+                            if (!studio.Window.IsVisible) return;
+                            if (studio.Window.WindowState == WindowState.Minimized)
+                                studio.Window.WindowState = WindowState.Normal;
+                            studio.Window.Activate();
+                        }));
+                    }, null, Timeout.Infinite, false);
+                    try { return app.Run(); }
+                    finally { listener.Unregister(null); }
+                }
             } catch (Exception error) {
-                MessageBox.Show(error.ToString(), "FTC Digital Twin Studio", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (supervised) Console.Error.WriteLine(error);
+                else MessageBox.Show(error.ToString(), ShellIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
         }

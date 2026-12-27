@@ -2,7 +2,28 @@
 
 ## 快速上手
 
-在 Studio 目录双击 **Studio.cmd**。本机默认选择 25787 BioBuzz，找不到对应目录时会打开随附的单电机示例。也可点 **切换项目** 选择含有 TeamCode 的工程根目录。只运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
+首次在项目根目录运行 `Studio.cmd -Mode Build`。之后双击 **FTC Digital Twin Studio.exe**，请保留项目目录和下方列出的开发环境。默认选择相邻的 25787 BioBuzz，找不到对应目录时会打开随附的单电机示例。也可点 **切换项目** 选择含有 TeamCode 的工程根目录。只运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
+
+### Windows 入口与图标
+
+在项目根目录选择需要的操作。快捷方式仅对当前 Windows 用户生效。重复创建会更新指向本目录的同名快捷方式。
+
+~~~powershell
+# 创建桌面和开始菜单快捷方式
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Create-Shortcuts.ps1
+# 移除上述快捷方式
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Create-Shortcuts.ps1 -Remove
+# 仅生成 GUI 启动器
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\desktop\build.ps1 -LauncherOnly
+# 在 .build 内的独立副本验证原生 ICO、元数据和增量构建
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\desktop\test\Branding.ps1
+~~~
+
+在开始菜单搜索 **FTC Digital Twin Studio**，右键选择 **固定到任务栏**。如果之前固定了旧版脚本或临时程序，请先取消旧固定。移动项目之前先移除快捷方式，移动后重新创建并固定。启动器、主窗口和快捷方式共用 `FTCDigitalTwinStudio.Desktop`。
+
+更换品牌时替换 `desktop/assets/Studio.ico` 并运行 `Studio.cmd -Mode Build`。EXE 使用原生多尺寸 ICO，窗口、页眉和启动画面读取同一文件的嵌入资源。`Studio.png` 留作源图。启动器已在运行时，新图标会在下次启动时显示。
+
+GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.ps1`，等待 Java 返回程序列表和 WPF 完成首帧渲染。准备阶段限时 180 秒，桌面启动阶段限时 60 秒。启动器随后隐藏并管理本次子进程，主窗口退出后一起结束。日志保存在 `%LOCALAPPDATA%\FTC Digital Twin Studio\Logs\`。启动失败时可重试、复制详情或打开日志目录。开发调试仍使用 `Studio.cmd`，支持 Desktop、Build、List、Serve、Replay、Test 和 InputTest。
 
 1. 在 **输入设置** 选择输入模式，观察两个 Gamepad 的输入来源。选择 OpMode，点 **初始化**。迭代式程序可点 **单步** 执行一次 init_loop。LinearOpMode 自动采样，待程序提示 ready 后再启动。
 2. 点 **启动**。仅键盘模式中按 **W** 可看到左摇杆 Y 变为 +1，按 **J** 可看到 A 亮起。用 **Ctrl + Shift + F** 切换键盘归属。完整说明见[三模式手柄指南](gamepads.md)。
@@ -23,7 +44,7 @@ The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. I
 .\Studio.cmd -Mode Build -Jdk "C:\Program Files\Android\Android Studio\jbr" -AndroidSdk "C:\Android\Sdk"
 ~~~
 
-Builds use local Gradle artifacts and the SDL3 cache by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** fetches the pinned FTC SDK, Gson and ASM artifacts from Maven Central and the Windows SDL3 release from GitHub. Studio checks SHA-256 before use. A locked desktop executable can stay open. The launcher builds a separate copy in that case. All build outputs live under **.build/**. Launch through Studio.cmd so the process receives the Java executable, classpath, project and profiles.
+Builds use local Gradle artifacts and the SDL3 cache by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** fetches the pinned FTC SDK, Gson and ASM artifacts from Maven Central and the Windows SDL3 release from GitHub. Studio checks SHA-256 before use. A locked desktop executable can stay open. The build selects a free slot under **.build/** when needed. Use the root GUI launcher or Studio.cmd to supply the Java executable, classpath, project and both profiles. The GUI accepts `-Project`, `-Config`, `-InputConfig`, `-Jdk`, `-AndroidSdk` and `-Fetch`. Relative GUI paths resolve from the Studio root.
 
 | Local dependency | Purpose |
 | --- | --- |

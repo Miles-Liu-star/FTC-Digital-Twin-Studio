@@ -13,10 +13,10 @@
 | 模式 | 使用方法 | 空闲或断开时 |
 | --- | --- | --- |
 | 仅键盘 | 默认控制 Gamepad 1。按一次 **Ctrl + Shift + F** 切换至 Gamepad 2，再按一次切回。 | 未选中的一路所有轴、扳机和按钮保持中立。按住快捷键不会重复切换。 |
-| 单手柄 + 键盘 | 默认键盘在 1。先让实体手柄回中，按住 **PS / Guide** 再按 **× / A** 认领 1，或按 **○ / B** 认领 2。键盘自动占用另一侧。 | 断开的手柄立即释放其位置，键盘留在当前侧。重新连接要再次认领。 |
+| 单手柄 + 键盘 | 默认键盘在 1。先让实体手柄回中，按住 **Start（Xbox Menu / PS Options）** 再按 **× / A** 认领 1，或按 **○ / B** 认领 2。键盘自动占用另一侧。按 **Ctrl + Shift + F** 切换键盘位置，已分配的手柄同步换到另一侧。 | 断开的手柄立即释放其位置，键盘留在当前侧。重新连接要再次认领。 |
 | 双手柄 | 两个设备初始均未分配。每个手柄用同样的组合键认领任意一侧。键盘不发送游戏输入。 | 断开一只手柄不会移动另一只。没有操作者的一侧保持中立。 |
 
-进入新模式时重新分配。切换前先松开控制键，摇杆回中，扳机松开。每次按组合键后，请松开 Guide 和参与组合的按钮再发出下一次请求。Guide 专用于分配。组合键按下或只松开其中一键时，不会把组合中的 A / B 当作新游戏输入。若先单独按下 A / B，它在 Guide 按下前已被采样的帧属于普通输入。
+进入新模式时重新分配。切换前先松开控制键，摇杆回中，扳机松开。每次分配后松开两个键再尝试下一次分配。单独按 Start 仍是普通输入。组合成立后，Start 和分配按钮会被屏蔽到全部松开。
 
 **独占规则**　每路只有一个来源。假设 A 控制 1，B 控制 2。A 按 PS + ○ 后获得 2，B 变为未分配，1 空闲。B 必须主动认领才能恢复控制。同一次采样内先处理 A、再处理 B，所以双方同时认领同一侧时 B 最终获得该侧。单只手柄同时请求两侧时两项都拒绝。单手柄模式下第二只手柄若主动认领，会取代原操作者。
 
@@ -54,7 +54,7 @@
 | mode | KeyboardOnly、OneControllerKeyboard 或 TwoControllers。 |
 | assignment.keyboardInitial | 1 或 2，适用于仅键盘和单手柄模式。 |
 | assignment.keyboardSwitch | WPF 快捷键，默认 Ctrl+Shift+F。单独按 F 仍是十字键左。 |
-| assignment.gamepad1Button / gamepad2Button | 和 Guide 组合的两个不同 SDL 位置，默认 a 和 b，在游戏按钮重映射之前判定。 |
+| assignment.gamepad1Button / gamepad2Button | 和 Start 组合的两个不同 SDL 位置，默认 a 和 b，在游戏按钮重映射之前判定。 |
 | keyboard | FTC 控件名对应 WPF 键名。每项只分配一个不同的键。 |
 | controller.leftStickDeadZone / rightStickDeadZone | 左右摇杆各自的径向死区，范围 [0,1)，默认 0.08。区内归零，区外保留原始比例。 |
 | controller.leftTrigger / rightTrigger | 各自设置 min、max。数值按 (原值 − min) / (max − min) 缩放并限幅到 [0,1]。 |
@@ -74,11 +74,7 @@
 
 实体输入使用 SDL 3.2.28 的 Gamepad API。微软的 [XInput 标准按钮表](https://learn.microsoft.com/en-us/windows/win32/api/xinput/ns-xinput-xinput_gamepad) 和 [Windows.Gaming.Input 常规按钮枚举](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.gamepadbuttons) 没有提供可直接依赖的 PS 键标志。SDL 已包含 [PS4 HID 驱动](https://github.com/libsdl-org/SDL/blob/release-3.2.28/src/joystick/hidapi/SDL_hidapi_ps4.c)、[PS5 HID 驱动](https://github.com/libsdl-org/SDL/blob/release-3.2.28/src/joystick/hidapi/SDL_hidapi_ps5.c) 和 [Windows XInput 支持](https://github.com/libsdl-org/SDL/blob/release-3.2.28/src/joystick/windows/SDL_xinputjoystick.c)，可复用型号映射和热插拔管理。
 
-目标设备包括 DualShock 4、DualSense、常见 Xbox / XInput 兼容手柄。可用性取决于系统、驱动和 SDL 实际上报。先单独按一次 PS / Guide 观察状态，再测试组合键。
-
-- **Guide 待验证** 表示 [SDL 映射中存在该键](https://wiki.libsdl.org/SDL3/SDL_GamepadHasButton)。按键后仍未变为“Guide 已检测”，说明当前连接尚未向 Studio 提供可验证的按键事件。检查系统或手柄软件是否拦截。
-- **Guide 已检测** 表示当前设备本次连接已读到按下状态。
-- **无 Guide 映射** 表示该设备不能通过本组合键分配，不会用 Start、Back 或其他按钮替代。
+目标设备包括 DualShock 4、DualSense、常见 Xbox / XInput 兼容手柄。可用性取决于系统、驱动和 SDL 实际上报。保持窗口在前台，关闭下拉菜单，选择实体手柄模式。按住 Menu 或 Options，设备行应显示“Start 已按下”，再按 A / × 或 B / ○。分配不依赖 Xbox Logo 或 PS 键。
 
 系统同时管理两个物理来源。A、B 由连接期间稳定的 [SDL 实例 ID](https://wiki.libsdl.org/SDL3/SDL_JoystickID) 标识，枚举顺序变化不会互换归属。重连产生新 ID。连接数量指能由 SDL 打开的 Gamepad。额外设备会显示数量及限制。模拟器按步采样，短于采样间隔的点按可能丢失。前台由 WPF 按键事件维护同时按住的键。后台只检查所配置快捷键的按下状态，不注册系统独占热键。后台不发送游戏按键。
 
@@ -97,7 +93,7 @@
 
 入口为 [studio.ps1](../studio.ps1) 与 [desktop/build.ps1](../desktop/build.ps1)。[InputTest](../desktop/test/InputTest.cs) 串联 [RoutingTest](../desktop/test/RoutingTest.cs)、[SdlTest](../desktop/test/SdlTest.cs) 和 [MonitorTest](../desktop/test/MonitorTest.cs)，生成 .build/input-check/frames.jsonl 及四张截图。[GamepadTest](../runtime/test/studio/GamepadTest.java) 将输出送入普通 [GamepadProbe OpMode](../runtime/fixtures/gamepads/src/main/java/fixture/GamepadProbe.java)，校验 SDK 对象身份、按钮边沿、别名、扳机阈值和连续模拟量。
 
-本次 Windows 测试通过 110 帧路由检查、8 帧 SDL 原生虚拟设备联调和 7 帧 WPF 事件检查，共 125 帧进入 FTC SDK 12.0.0。另有 78 帧 SDK 专项检查。SDL 虚拟设备覆盖 Guide、缺失 Guide、15 个按钮、连续模拟量、同型号设备、断开和重连。测试时检测到的实体手柄为 0，尚未验证具体手柄的 USB / 蓝牙通路、系统拦截行为或完整 Driver Station 等效性。
+本次 Windows 测试通过 113 帧路由检查、8 帧 SDL 原生虚拟设备联调和 9 帧 WPF 事件检查，共 130 帧进入 FTC SDK 12.0.0。另有 78 帧 SDK 专项检查。SDL 虚拟设备覆盖 Guide、缺失 Guide、15 个按钮、连续模拟量、同型号设备、断开和重连。测试时检测到一只 Xbox One S Controller，组合键由虚拟手柄验证，尚未验证具体手柄的 USB / 蓝牙通路、系统拦截行为或完整 Driver Station 等效性。
 
 四张截图使用真实 WPF 面板和模拟输入，右上区域为测试输出快照。
 

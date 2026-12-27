@@ -1,0 +1,60 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        Width="520" Height="300" WindowStartupLocation="CenterScreen" WindowStyle="None"
+        ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI"
+        Foreground="#172944" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Padding" Value="13,8"/>
+            <Setter Property="Background" Value="#E6EFFF"/>
+            <Setter Property="Foreground" Value="#2352B4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border Background="White" BorderThickness="1" BorderBrush="#CCD7E7" CornerRadius="14">
+        <Grid>
+            <StackPanel Name="Loading" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image Name="Logo" Width="88" Height="88" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Name="Product" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                <TextBlock Name="Stage" FontSize="12" Foreground="#60738B" Margin="0,25,0,11"
+                           Text="Checking environment..." HorizontalAlignment="Center"/>
+                <ProgressBar Height="3" Width="264" IsIndeterminate="True" Background="#E6EFFF"
+                             Foreground="#275BDB" BorderThickness="0"/>
+            </StackPanel>
+            <Grid Name="Failure" Margin="24" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <Image Name="SmallLogo" Width="28" Height="28" Stretch="Uniform" Margin="0,0,10,0"/>
+                    <TextBlock Name="Problem" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="16"/>
+                </StackPanel>
+                <TextBox Grid.Row="1" Name="Details" TextWrapping="Wrap" IsReadOnly="True"
+                         Background="#F0F3F8" Foreground="#172944" VerticalScrollBarVisibility="Auto"
+                         Margin="0,14" BorderThickness="0" Padding="10" FontSize="12"/>
+                <StackPanel Grid.Row="2" Orientation="Horizontal">
+                    <Button Name="Retry" Content="Retry" Background="#275BDB" Foreground="White" IsDefault="True"/>
+                    <Button Name="Copy" Content="Copy Error Details"/>
+                    <Button Name="Logs" Content="Open Log Folder"/>
+                    <Button Name="Close" Content="Close" IsCancel="True" Margin="0"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

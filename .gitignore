@@ -1,4 +1,5 @@
 /.build/
+/FTC Digital Twin Studio.exe
 /.idea/
 /.vscode/
 *.class

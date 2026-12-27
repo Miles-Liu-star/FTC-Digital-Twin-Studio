@@ -24,9 +24,8 @@ namespace Studio
         public string Description()
         {
             if (Device == null) return Label + "  ·  " + (lastName == null ? "未连接" : lastName + " 已断开");
-            string guide = !Device.GuideAvailable ? "无 Guide 映射，无法分配" :
-                Device.GuideObserved ? "Guide 已检测" : "Guide 待验证，请按 PS / Guide";
-            return Label + "  ·  " + Device.Name + "  ·  已连接  ·  " + guide + "  ·  " +
+            string state = Device.Pad.start ? "Start 已按下" : "已连接";
+            return Label + "  ·  " + Device.Name + "  ·  " + state + "  ·  " +
                    (Slot == 0 ? "未分配" : "Gamepad " + Slot);
         }
 
@@ -52,7 +51,7 @@ namespace Studio
             Output = new PadState();
             blocked.Clear();
             blocked.AddRange(PadState.Fields.Where(f => Active(f, current)));
-            chordLatched = chordLatched || current.guide;
+            chordLatched = chordLatched || Device != null && Device.Pad.start;
         }
 
         public void Read(InputSettings settings, ControllerSample sample, bool enabled)
@@ -60,23 +59,23 @@ namespace Studio
             bool connected = Device == null;
             Device = sample;
             var raw = sample.Pad.Copy();
-            if (!sample.GuideAvailable) raw.guide = false;
             // Gate held sticks against calibrated neutral. Real sticks rarely settle at raw zero.
             current = settings.Map(sample.Profile, raw);
-            // Check the native Guide + face positions before any gameplay remapping.
+            // Check the native Start + face positions before any gameplay remapping.
             bool one = (bool)settings.ClaimOne.GetValue(raw);
             bool two = (bool)settings.ClaimTwo.GetValue(raw);
-            if (!raw.guide && !one && !two) chordLatched = false;
+            if (!raw.start && !one && !two) chordLatched = false;
             Request = 0;
             if (!enabled || connected) {
                 Reset();
                 return;
             }
-            if (raw.guide && !chordLatched && (one || two)) {
+            if (raw.start && !chordLatched && (one || two)) {
                 chordLatched = true;
                 Request = one && two ? -1 : one ? 1 : 2;
             }
-            if (raw.guide || chordLatched) {
+            if (chordLatched) {
+                raw.start = false;
                 settings.ClaimOne.SetValue(raw, false);
                 settings.ClaimTwo.SetValue(raw, false);
             }
@@ -146,8 +145,13 @@ namespace Studio
 
         public void SwitchKeyboard()
         {
-            if (Mode != InputMode.KeyboardOnly) return;
+            if (Mode == InputMode.TwoControllers) return;
             actions.Clear();
+            foreach (var device in devices) {
+                if (device.Slot == 0) continue;
+                device.Slot = keyboard;
+                device.Reset();
+            }
             keyboard = 3 - keyboard;
             notice = "键盘已切换 → Gamepad " + keyboard;
             Publish();
@@ -156,7 +160,7 @@ namespace Studio
         public void KeyDown(Key key)
         {
             if (suspended || !held.Add(key) || keyboard == 0) return;
-            if (Mode == InputMode.KeyboardOnly && key == settings.Shortcut.Key &&
+            if (key == settings.Shortcut.Key &&
                 Modifiers() == settings.Shortcut.Modifiers) {
                 SwitchKeyboard();
                 return;
@@ -255,6 +259,7 @@ namespace Studio
         void Publish()
         {
             string status = suspended ? "窗口未激活 · 输入已清零" : notice;
+            if (!suspended && count > 0 && Mode == InputMode.KeyboardOnly) status = "仅键盘模式 · 请切换到单手柄 + 键盘或双手柄";
             if (count > 2) status = "仅接收前两个手柄 · " + status;
             if (!String.IsNullOrEmpty(backendStatus)) status = backendStatus + " · " + status;
             var next = new InputView {
@@ -262,7 +267,8 @@ namespace Studio
                 Source1 = Source(1), Source2 = Source(2), One = Sample(1), Two = Sample(2),
                 KeyboardMap = keyboard == 0 ? "" : settings.Legend, Status = status,
                 Hint = Mode == InputMode.KeyboardOnly ? settings.assignment.keyboardSwitch + " 切换键盘归属" :
-                    "PS / Guide + " + Face(settings.ClaimOne.Name) + " → 1   ·   + " + Face(settings.ClaimTwo.Name) + " → 2"
+                    (Mode == InputMode.OneControllerKeyboard ? settings.assignment.keyboardSwitch + " 键盘 · " : "") +
+                    "Start / Menu + " + Face(settings.ClaimOne.Name) + " → 1   ·   + " + Face(settings.ClaimTwo.Name) + " → 2"
             };
             // Monitoring continues during a pause. Even if ownership changes twice before
             // the next SDK step, the previous owner must generate a release edge.

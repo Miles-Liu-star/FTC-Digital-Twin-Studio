@@ -92,8 +92,7 @@ namespace Studio
 
         static void Claim(InputRouter router, ControllerPoll poll, ControllerSample device, FieldInfo button)
         {
-            device.GuideObserved = true;
-            device.Pad = new PadState { guide = true };
+            device.Pad = new PadState { start = true };
             button.SetValue(device.Pad, true);
             router.Poll(poll);
             device.Pad = new PadState();

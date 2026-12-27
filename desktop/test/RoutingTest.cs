@@ -138,8 +138,8 @@ namespace Studio
 
         static ControllerSample A(PadState state = null) { return Sample("7", state); }
         static ControllerSample B(PadState state = null) { return Sample("93", state); }
-        static PadState Claim1() { return new PadState {guide = true, a = true}; }
-        static PadState Claim2() { return new PadState {guide = true, b = true}; }
+        static PadState Claim1() { return new PadState {start = true, a = true}; }
+        static PadState Claim2() { return new PadState {start = true, b = true}; }
 
         void Poll(params ControllerSample[] devices)
         {
@@ -165,7 +165,7 @@ namespace Studio
             Poll(A(Claim1()));
             Expect("held assignment");
             Poll(A(new PadState {a = true}));
-            Expect("release Guide before A");
+            Expect("release Start before A");
             Poll(A());
             Down(Key.W, Key.K);
             var keys = new PadState {left_stick_y = 1, b = true};
@@ -181,10 +181,10 @@ namespace Studio
             Owners("键盘", "A");
             Expect("hybrid transfer");
             Up(Key.W, Key.K);
-            Poll(A(new PadState {guide = true}));
+            Poll(A(new PadState {start = true}));
             Poll(A(Claim1()));
             Owners("键盘", "A");
-            Expect("no rearm with Guide held");
+            Expect("no rearm with Start held");
             Poll(A());
             Down(Key.J);
             var face = new PadState {a = true};
@@ -202,7 +202,21 @@ namespace Studio
             Expect("explicit reclaim");
             Poll(A());
             Poll(A(physical));
-            Expect("before dual mode", physical);
+            Expect("before keyboard swap", physical);
+            Down(Key.J, Key.LeftCtrl, Key.LeftShift, Key.F, Key.F);
+            Owners("键盘", "A");
+            Poll(A(physical));
+            Expect("swap clears held inputs");
+            Up(Key.F, Key.LeftShift, Key.LeftCtrl, Key.J);
+            Poll(A());
+            Down(Key.J);
+            Poll(A(physical));
+            Expect("swapped hybrid controls", face, physical);
+            Up(Key.J);
+            Down(Key.LeftCtrl, Key.LeftShift, Key.F);
+            Up(Key.F, Key.LeftShift, Key.LeftCtrl);
+            Owners("A", "键盘");
+            Expect("swap back");
         }
 
         void Dual()
@@ -261,16 +275,16 @@ namespace Studio
             var unsupported = A();
             unsupported.GuideAvailable = unsupported.GuideObserved = false;
             Poll(unsupported);
-            Check(router.View.DeviceA.Contains("无 Guide"), "missing Guide capability must be visible");
+            Check(!router.View.DeviceA.Contains("无法分配"), "Guide is optional");
             unsupported.Pad = new PadState {a = true, start = true};
             Poll(unsupported);
-            Owners("未分配", "未分配");
-            Expect("no substitute for Guide");
+            Owners("A", "未分配");
+            Expect("Start works without Guide");
             Poll();
             Check(router.View.DeviceA.Contains("已断开"), "disconnect not shown");
 
             Poll(A(), B());
-            Poll(A(new PadState {guide = true, a = true, b = true}), B());
+            Poll(A(new PadState {start = true, a = true, b = true}), B());
             Owners("未分配", "未分配");
             Expect("contradictory assignment");
             Poll(A(), B());
@@ -324,10 +338,10 @@ namespace Studio
             Expect("new owner presses X after release", held);
             Poll(A(), B());
             Expect("released");
-            Poll(A(new PadState { guide = true }), B(new PadState { guide = true }));
+            Poll(A(new PadState { start = true }), B(new PadState { start = true }));
             Poll(A(Claim1()), B(Claim1()));
             Owners("B", "未分配");
-            Expect("simultaneous claims with Guide pre-held");
+            Expect("simultaneous claims with Start pre-held");
         }
 
         void Settings(string path)
@@ -364,7 +378,7 @@ namespace Studio
                 Up(Key.F);
                 router.ChangeMode(InputMode.OneControllerKeyboard);
                 Poll(A());
-                Poll(A(new PadState {guide = true, x = true, left_trigger = 0.65}));
+                Poll(A(new PadState {start = true, x = true, left_trigger = 0.65}));
                 Owners("A", "键盘");
                 Expect("custom claim");
                 Poll(A(new PadState {left_trigger = 0.65}));
