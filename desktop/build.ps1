@@ -15,7 +15,8 @@ function Invoke-StudioCompiler($target, $files) {
     $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/langversion:5','/warnaserror+',
         '/resource:assets\Studio.ico,Studio.ico', "/lib:$framework\WPF",
         '/reference:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll',
-        '/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll')
+        '/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll',
+        '/reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll')
     & $compiler @options @target $files | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Studio compilation failed (csc exit $LASTEXITCODE)." }
 }
@@ -71,13 +72,15 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File)
     $files = @($sources.Name)
+    $files += '/resource:ConfigureRobot.xaml,ConfigureRobot.xaml'
     if ($InputTest -or $Test) {
         if ($InputTest) {
             $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter '*.cs' -File |
-                Where-Object Name -ne 'Smoke.cs' | ForEach-Object FullName)
+                Where-Object { $_.Name -notin 'Smoke.cs','ConfigureTest.cs' } | ForEach-Object FullName)
             $target = @('/target:exe', '/main:Studio.InputTest', "/out:$output\InputTest.exe")
         } else {
             $files += 'test\Smoke.cs'
+            $files += 'test\ConfigureTest.cs'
             $target = @('/target:exe', '/main:Studio.Smoke', "/out:$output\StudioSmoke.exe")
         }
         Invoke-StudioCompiler ($target + '/resource:Main.xaml,Main.xaml') $files
@@ -100,7 +103,7 @@ try {
     }
     if ($LauncherOnly) { return }
 
-    $signature = Get-StudioFingerprint ($common + $sources + (Get-Item -LiteralPath "$PSScriptRoot\Main.xaml"))
+    $signature = Get-StudioFingerprint ($common + $sources + (Get-Item -LiteralPath "$PSScriptRoot\Main.xaml","$PSScriptRoot\ConfigureRobot.xaml"))
     for ($index = 0; $index -le 8; $index++) {
         $name = if (!$index) { $DesktopName } else { "Studio-$index.exe" }
         $path = Join-Path $output $name

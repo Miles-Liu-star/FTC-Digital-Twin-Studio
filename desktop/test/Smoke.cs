@@ -46,16 +46,7 @@ namespace Studio
                 Get<ItemsControl>("Servos").Items.Count != rows.Count(r => r.type == "Servo"))
                 throw new Exception("Unexpected diagnostics: " + Log);
 
-            var root = (FrameworkElement)window.Content;
-            var size = new Size(1240, 850);
-            root.Measure(size);
-            root.Arrange(new Rect(size));
-            root.UpdateLayout();
-            var bitmap = new RenderTargetBitmap(1240, 850, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(root);
-            var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(bitmap));
-            using (var file = File.Create(Path.Combine(folder, "diagnostics.png"))) png.Save(file);
+            Snapshot(folder, "diagnostics.png");
 
             Console.WriteLine("PASS WPF live telemetry: " + String.Join(", ", fields.Select((f,i) => f + " " + first[i] + " -> " + Field(f))));
             Click("Stop");
@@ -65,6 +56,172 @@ namespace Studio
             await Task.Delay(150);
             if (Log != last || sequence != Get<TextBlock>("TelemetryState").Text) throw new Exception("Updates after STOP");
             Console.WriteLine("PASS WPF diagnostics, device states, screenshot and stopped telemetry");
+        }
+
+        static void Snapshot(string folder, string fileName, int width = 1240, int height = 850)
+        {
+            var root = (FrameworkElement)window.Content;
+            var size = new Size(width, height);
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            root.UpdateLayout();
+            if (Get<Grid>("Station").Visibility == Visibility.Visible) {
+                foreach (string name in new[] { "Gamepad1", "Gamepad2", "StationReset", "StationTelemetry" }) {
+                    var element = Get<FrameworkElement>(name);
+                    var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+                    if (bounds.Height < (name.StartsWith("Gamepad") ? 80 : 30) || !new Rect(size).Contains(bounds))
+                        throw new Exception(fileName + " clipped " + name + " " + bounds);
+                }
+            }
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var file = File.Create(Path.Combine(folder, fileName))) png.Save(file);
+        }
+
+        static async Task Station(ComboBox modes, string folder)
+        {
+            Click("OpenStation");
+            Click("SelectMode");
+            var choices = Get<ListBox>("StationModes");
+            var search = Get<TextBox>("StationSearch");
+            var tabs = Get<StackPanel>("Categories").Children.Cast<RadioButton>().ToArray();
+            if (choices.Items.Count != modes.Items.Count || Get<Border>("ModePicker").Visibility != Visibility.Visible)
+                throw new Exception("Incomplete Driver Station list");
+            Snapshot(folder, "picker.png");
+            foreach (var tab in tabs.Skip(1)) {
+                tab.IsChecked = true;
+                if (!choices.Items.Cast<Mode>().SequenceEqual(modes.Items.Cast<Mode>().Where(m => m.Category == (string)tab.Content)))
+                    throw new Exception("Bad category " + tab.Content);
+            }
+            tabs.Single(t => (string)t.Content == "Test").IsChecked = true;
+            search.Text = "no-such-studio-program";
+            if (choices.Items.Count != 0 || modes.SelectedItem != null || Get<Button>("StationInit").IsEnabled)
+                throw new Exception("INIT available without visible selection");
+            search.Text = "telemetryprobe";
+            var probe = choices.Items.Cast<Mode>().Single();
+            choices.SelectedItem = probe;
+            Click("ClosePicker");
+            if (modes.SelectedItem != probe || Get<TextBlock>("StationMode").Text != probe.name ||
+                Get<Button>("StationStart").IsEnabled || Get<Button>("StationStop").IsEnabled)
+                throw new Exception("Unexpected Driver Station selection or controls");
+
+            var inputs = Get<ComboBox>("InputModes");
+            int original = inputs.SelectedIndex, changed = (original + 1) % inputs.Items.Count;
+            inputs.SelectedIndex = changed;
+            var telemetry = Get<TextBox>("StationTelemetry");
+            var updated = Get<TextBlock>("StationUpdated");
+            var runtime = Get<TextBlock>("StationRuntime");
+            Click("StationInit");
+            await WaitFor(() => Get<Button>("StationStart").IsEnabled && Field("State") == "INIT");
+            if (Get<Button>("SelectMode").IsEnabled || Get<Button>("StationInit").IsEnabled ||
+                !Get<Button>("CancelInit").IsEnabled || telemetry.Text != Log || runtime.Text != "INIT")
+                throw new Exception("Invalid INIT controls or telemetry");
+            Click("StationStart");
+            await WaitFor(() => runtime.Text == "RUNNING" && Field("State") == "RUNNING" && Tick != "0 ticks");
+            string first = updated.Text;
+            await WaitFor(() => updated.Text != first && telemetry.Text == Log && Field("Encoder") != "0");
+            Snapshot(folder, "station-small.png", 1002, 620);
+            Snapshot(folder, "station.png");
+            Click("Diagnostics");
+            if (Get<Border>("DiagnosticPanel").Visibility != Visibility.Visible) throw new Exception("Diagnostics hidden");
+            Click("Diagnostics");
+            if (Get<Grid>("Station").Visibility != Visibility.Visible || Get<Border>("InputPanel").Visibility != Visibility.Visible)
+                throw new Exception("Gamepads did not return with Driver Station");
+            Click("StationStop");
+            await WaitFor(() => runtime.Text == "STOPPED" && Field("State") == "STOPPED");
+            string stopped = updated.Text;
+            await Task.Delay(120);
+            if (updated.Text != stopped || telemetry.Text != Log || !Get<Button>("Export").IsEnabled)
+                throw new Exception("Bad STOP publication or replay");
+            for (int i = 0; i < 2; i++) {
+                if (i == 1) {
+                    Click("StationInit");
+                    await WaitFor(() => Get<Button>("StationStart").IsEnabled);
+                    Click("StationStart");
+                    await WaitFor(() => runtime.Text == "RUNNING" && Tick != "0 ticks");
+                }
+                Click("StationReset");
+                await WaitFor(() => runtime.Text == "IDLE" && Get<Button>("StationInit").IsEnabled);
+                if (Tick != "0 ticks" || telemetry.Text.Length != 0 || updated.Text.Length != 0 || Get<Button>("Export").IsEnabled ||
+                    modes.SelectedItem != probe || inputs.SelectedIndex != changed || Get<Button>("StationStart").IsEnabled)
+                    throw new Exception("Unclean robot reset or lost settings");
+            }
+            inputs.SelectedIndex = original;
+            // A second click during asynchronous compilation must wait for INIT
+            // to finish, then stop the new OpMode without losing the connection.
+            Click("StationInit");
+            Click("StationStop");
+            await WaitFor(() => runtime.Text == "STOPPED" && Get<Button>("StationInit").IsEnabled);
+            Click("OpenStation");
+            if (Get<Grid>("Monitor").Visibility != Visibility.Visible) throw new Exception("Cannot return to monitor");
+            Console.WriteLine("PASS Driver Station selection, live telemetry, controls, layouts, navigation and both reset paths");
+        }
+
+        // Use an isolated project so negative cases never edit the imported sources or profiles.
+        static async Task StationFailures(string[] args, string folder)
+        {
+            string root = Path.Combine(folder, "station-faults");
+            string source = Directory.CreateDirectory(Path.Combine(root, "src", "main", "java")).FullName;
+            string profile = Path.Combine(root, "hardware.json");
+            File.WriteAllText(profile, "{}");
+            foreach (var program in new[] {
+                new { name = "InitFailure", init = "throw new IllegalStateException(\"INIT failed\");", loop = "" },
+                new { name = "LoopFailure", init = "", loop = "throw new IllegalStateException(\"loop failed\");" },
+                new { name = "PublishFailure", init = "", loop = "telemetry.addData(\"bad\", \"%d\", \"text\"); telemetry.update();" }
+            }) {
+                File.WriteAllText(Path.Combine(source, program.name + ".java"),
+                    "import com.qualcomm.robotcore.eventloop.opmode.*; @TeleOp(group=\"Test\") public class " +
+                    program.name + " extends OpMode { public void init() {" + program.init +
+                    "} public void loop() {" + program.loop + "} }");
+            }
+            var invalid = new StudioWindow(new[] { args[0], args[1], root, profile, profile });
+            if (!((TextBox)invalid.Window.FindName("StationErrors")).Text.Contains("Input Error"))
+                throw new Exception("Invalid input configuration not reported");
+            invalid.Window.Close();
+            studio = new StudioWindow(new[] { args[0], args[1], root, profile, args[4] });
+            window = studio.Window;
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Click("OpenStation");
+            var errors = Get<TextBox>("StationErrors");
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+            if (!errors.Text.Contains("Hardware Registration Error") || !errors.Text.Contains("motors"))
+                throw new Exception("Bad profile blocked discovery or failed to report its cause");
+            Click("ConfigureRobot");
+            var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
+            if (((Button)editor.FindName("Apply")).IsEnabled || ((TextBlock)editor.FindName("Feedback")).Text.Length == 0 ||
+                ((Grid)editor.FindName("DraftFields")).Visibility == Visibility.Visible)
+                throw new Exception("Invalid hardware can still be edited or applied");
+            File.Copy(args[3], profile, true);
+            ((Button)editor.FindName("ReloadProfile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!((Button)editor.FindName("Apply")).IsEnabled) throw new Exception("Could not recover after invalid JSON");
+            ((Button)editor.FindName("Back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            foreach (string name in new[] { "InitFailure", "LoopFailure", "PublishFailure" }) {
+                var modes = Get<ComboBox>("Modes");
+                modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.name == name && m.Category == "Test");
+                Click("StationInit");
+                if (name != "InitFailure") {
+                    await WaitFor(() => Get<Button>("StationStart").IsEnabled);
+                    Click("StationStart");
+                }
+                await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "ERROR");
+                string title = name == "InitFailure" ? "Runtime Initialization Error" :
+                    name == "LoopFailure" ? "OpMode Execution Error" : "Telemetry Error";
+                if (!errors.Text.Split('\n')[0].Contains(title) || errors.Visibility != Visibility.Visible ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(errors.Text, @"^\d\d:\d\d:\d\d\.\d{3}") ||
+                    Get<Button>("StationStart").IsEnabled || !Get<Button>("StationInit").IsEnabled)
+                    throw new Exception("Invalid error panel or controls: " + errors.Text);
+            }
+            Snapshot(folder, "station-errors.png");
+            Click("ToggleErrors");
+            if (errors.Visibility != Visibility.Collapsed) throw new Exception("Error history did not collapse");
+            Click("ToggleErrors");
+            Click("StationReset");
+            await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "IDLE");
+            if (!errors.Text.Contains("loop failed") || !errors.Text.Contains("INIT failed"))
+                throw new Exception("Missing error detail after reset");
+            Console.WriteLine("PASS Driver Station five real error categories, timestamps, history and recovery");
         }
 
         static async Task Linear(ComboBox modes)
@@ -98,17 +255,25 @@ namespace Studio
         static async Task WaitFor(Func<bool> ready)
         {
             for (int i = 0; i < 400; i++) {
-                if (Get<TextBlock>("Status").Text == "出错") break;
                 if (ready()) return;
+                if (Get<TextBlock>("Status").Text == "出错") break;
                 await Task.Delay(25);
             }
             throw new Exception(Get<TextBlock>("Status").Text + " " + Get<TextBox>("Log").Text);
         }
 
-        static async void Run()
+        static async void Run(string[] args)
         {
             int result = 0;
             try {
+                if (args.Length == 6 && args[5] == "--configuration-restart") {
+                    await ConfigureTest.Reopen(args.Take(5).ToArray());
+                    return;
+                }
+                // The replay baseline is the explicit -Config file, regardless
+                // of which robot the user last selected in their desktop.
+                studio = new StudioWindow(args, restoreSelection: false);
+                window = studio.Window;
                 if (window.Title != ShellIdentity.Name || window.Icon == null ||
                     Get<Image>("StudioLogo").Source != window.Icon)
                     throw new Exception("Missing Studio window or header branding");
@@ -150,8 +315,13 @@ namespace Studio
                     !lines.Last().Contains("\"STOPPED\"") || lines.Any(line => !line.Contains("\"expected\":{")))
                     throw new Exception("Incomplete WPF replay");
                 Console.WriteLine("PASS WPF lifecycle + render + export: " + mode.className);
+                await Station(modes, folder.FullName);
                 await Probe(modes, folder.FullName);
                 await Linear(modes);
+                window.Close();
+                await StationFailures(args, folder.FullName);
+                window.Close();
+                await ConfigureTest.Run(args, folder.FullName);
             } catch (Exception error) {
                 Console.Error.WriteLine(error);
                 result = 1;
@@ -161,10 +331,8 @@ namespace Studio
         [STAThread]
         public static int Main(string[] args)
         {
-            var app = new Application();
-            studio = new StudioWindow(args);
-            window = studio.Window;
-            app.Dispatcher.BeginInvoke(new Action(Run));
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
             return app.Run();
         }
     }

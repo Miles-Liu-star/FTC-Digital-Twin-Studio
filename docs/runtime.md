@@ -30,7 +30,31 @@ GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.p
 3. 迭代式程序点 **暂停** 后，按住按键并点 **单步**，每步推进 20 毫秒。编码器反映上一个时间段内的运动，当前功率作用于下一个时间段。
 4. 迭代式程序点 **停止** 后可 **导出回放**。重新初始化、切换工程或重新加载前请先保存。下一次初始化会重新编译选中的源码。
 
+### Virtual Driver Station（V2 P1）
+
+点击顶栏 **Driver Station** 打开驾驶站。左侧红条显示当前 OpMode，点击红条可按程序名、完整类名或类型筛选。列表来自当前项目的公开、非抽象、未禁用的 Java OpMode 注解。驾驶站把字面量 `group="Test"`（忽略大小写）和内置诊断程序归入 Test。监控页仍显示原注解类型。搜索隐藏所选项后，需重新选择程序才能初始化。
+
+1. **INIT** 会重新读取硬件配置、创建 HardwareMap、编译所选程序并进入 SDK 初始化。LinearOpMode 会启动独立线程，进入 INIT 只说明已调度，请结合程序遥测确认准备情况。
+2. 点击绿色三角形 **START** 运行。右侧显示 Java 发布的遥测、发布序号、仿真时间和本机收到该帧的时间。底部的两个 Gamepad 与监控页共用输入设置。切回监控页可以暂停或单步执行迭代式程序。
+3. **STOP** 在初始化或运行中均可停止程序。停止后保留最后一帧，迭代式程序可导出回放。
+4. **RESET ROBOT** 在当前 JVM 中先停止活动程序，再清空本次运行的仿真时钟、黑板、遥测和未导出的回放，按当前配置重建虚拟设备。已保存的文件、键位、输入模式及当前选择保留。要更换 Java 进程、重新扫描项目，请使用顶栏的 **重新加载**。
+
+**Robot Connected** 表示已连接本机 Java 虚拟机器人。硬件注册数和就绪数分别显示，部分传感器需要程序初始化后才就绪。右下角 **Runtime Errors** 自动展开新错误，保留本次窗口中最近 50 条记录。点击标题可收起或展开。若程序阻塞且无法在停止期限内响应，Studio 会终止无响应的进程并报告断线，此时需重新加载。
+
 选择 **Diagnostics / Studio · 遥测诊断** 可独立检查 SDK 发布和硬件反馈。点击右上角 **系统诊断** 查看注册表和执行状态。LinearOpMode 的 START 和 STOP 由 SDK 处理，不提供暂停、单步或确定性回放。电机响应和转向模型未实车标定，IMU 与虚拟 Pinpoint 由平面运动驱动。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
+
+### Configure Robot
+
+点击驾驶站右上角的 **Configure Robot**。如果 OpMode 仍在初始化或运行，Studio 会先请求 STOP，等待当前程序退出后再打开编辑器。需要保留这次运行的回放时，请在应用新配置前导出。
+
+1. 点击 **新建**，为配置取名。新配置自带一个虚拟 Control Hub。左侧可以添加 Expansion Hub，点击 **编辑 Hub** 可改名或查看虚拟标识。删除 Expansion Hub 前先移走上面的设备。
+2. 在中间选空闲端口，在右侧选择设备类型并填写 Java 使用的名称。每个 Hub 独立分配 M0–M3 和 S0–S5，Servo 与 CR Servo 共用 S 端口。电机初始方向可被 OpMode 的 `setDirection` 覆盖。点击底部 Error 定位冲突，修改对应端口、Hub 或名称。
+3. **保存** 只写入文件。**应用配置** 让现有 Java 进程根据文件重建 HardwareMap，成功后回到 IDLE。更改已应用文件后仅保存，即使重启也需要重新应用才能 INIT。切换配置时先从下拉框选择，点击 **加载**，再 **应用配置**。**重新加载** 从磁盘恢复编辑中的配置。
+4. 返回驾驶站，检查配置名、Hub 数和硬件注册数，选择程序并 INIT。名称区分大小写，改名后旧名称立即失效。Studio 不会修改 TeamCode。设备找不到或类型不符时，在 Runtime Errors 中查看请求的名称、类型和当前配置路径。
+
+启动配置受保护。首次编辑旧配置时，缺少的接线只作为虚拟建议展示。要使用这些端口，请先核对并 **另存为**。**应用原始配置** 仍使用原文件中的接线。默认配置库位于 `config/robots/biobuzz/`，指定其他启动文件时位于该文件旁的 `robots/<启动文件名>/`。使用命令行回放时，通过 `-Config` 指定录制时使用的 JSON。
+
+配置沿用运行时 JSON。版本 2 用 `hubInfo` 记录 Hub 类型和虚拟标识，`connections` 按设备名保存标识、Hub 和端口。改名时既有底盘轮位引用会同步更新。删除底盘电机将移除依赖它的运动模型，保存前请检查 Warning。新建机器人使用未标定的虚拟台架。CR Servo 提供功率和方向反馈，未模拟实体转速和位置。旧配置中的 IMU、Pinpoint 参数可保留。当前编辑器仅支持新增电机、Servo 和 CR Servo。
 
 ## Setup
 
@@ -81,7 +105,10 @@ Replace the last filename with the file exported by **导出回放**. The app bu
 {"cmd":"step","gamepad1":{"a":true}}
 {"cmd":"step","gamepad2":{"x":true}}
 {"cmd":"stop"}
+{"cmd":"reset"}
 ~~~
+
+`reset` works from IDLE, INIT, RUNNING and STOPPED. It returns a fresh IDLE snapshot. A failed command reports `error` and `errorCategory`. If a hardware profile fails registration during `list`, the reply still includes the discovered programs and the registration error so that INIT can retry after correction.
 
 Start and step accept two complete gamepad samples. Unspecified controls return to neutral. Stick axes range from −1 to 1 and triggers from 0 to 1. For iterative programs INIT steps execute init_loop and RUNNING steps execute loop. For LinearOpMode the SDK worker starts in INIT. Keep sending steps during INIT and RUNNING to deliver gamepad samples, advance simulation time and collect asynchronous results. Each step advances the previous motor commands by 20 ms, then updates the SDK clock, copies the inputs and calls the program. Pausing sends no steps. An ERROR invalidates the current run. Initialize again after correcting the cause.
 

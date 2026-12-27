@@ -13,6 +13,13 @@ namespace Studio
         public string className { get; set; }
         public string name { get; set; }
         public string kind { get; set; }
+        public string group { get; set; }
+        public string Category {
+            get {
+                return kind == "Diagnostics" || String.Equals(group, "Test", StringComparison.OrdinalIgnoreCase)
+                    ? "Test" : kind;
+            }
+        }
         public bool? supported { get; set; }
         public string reason { get; set; }
 
@@ -40,11 +47,19 @@ namespace Studio
         public string status { get; set; }
     }
 
+    internal sealed class ProfileInfo
+    {
+        public string[] hubs { get; set; }
+    }
+
     internal sealed class Reply
     {
         public string state { get; set; }
         public bool linear { get; set; }
         public string error { get; set; }
+        public string errorCategory { get; set; }
+        public int? hubCount { get; set; }
+        public ProfileInfo profile { get; set; }
         public Mode[] opModes { get; set; }
         public long tick { get; set; }
         public double time { get; set; }
@@ -94,6 +109,8 @@ namespace Studio
         readonly StreamReader output;
         readonly StringBuilder errors = new StringBuilder();
         public ReplayBuffer Recording { get; private set; }
+        public event Action Exited;
+        public bool Available { get { return !process.HasExited; } }
 
         public RuntimeClient(string java, string classpath, string project, string config)
         {
@@ -117,6 +134,11 @@ namespace Studio
             process.BeginErrorReadLine();
             input = new StreamWriter(process.StandardInput.BaseStream, utf8) { AutoFlush = true };
             output = process.StandardOutput;
+            process.Exited += delegate {
+                var callback = Exited;
+                if (callback != null) callback();
+            };
+            process.EnableRaisingEvents = true;
         }
 
         static string Quote(string path)
@@ -139,7 +161,8 @@ namespace Studio
                 if (reply == null || String.IsNullOrEmpty(reply.state))
                     throw new InvalidDataException("Java 进程未返回有效状态。");
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
-                if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
+                if (command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
+                else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
                 if (command != "list" && Recording != null) Recording.Append(request, line);
                 return reply;
             });

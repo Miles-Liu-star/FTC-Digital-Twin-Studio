@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Width="520" Height="300" WindowStartupLocation="CenterScreen" WindowStyle="None"
+        Width="640" Height="310" WindowStartupLocation="CenterScreen" WindowStyle="None"
         ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI"
         Foreground="#172944" UseLayoutRounding="True">
@@ -51,6 +51,7 @@
                 <StackPanel Grid.Row="2" Orientation="Horizontal">
                     <Button Name="Retry" Content="Retry" Background="#275BDB" Foreground="White" IsDefault="True"/>
                     <Button Name="Copy" Content="Copy Error Details"/>
+                    <Button Name="Export" Content="Save Error Log"/>
                     <Button Name="Logs" Content="Open Log Folder"/>
                     <Button Name="Close" Content="Close" IsCancel="True" Margin="0"/>
                 </StackPanel>

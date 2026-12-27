@@ -33,13 +33,15 @@ public final class Main {
         });
         watchdog.setRemoveOnCancelPolicy(true);
         Runnable timeout = () -> {
-            out.println(JSON.toJson(Map.of("state", "ERROR", "error",
+            out.println(JSON.toJson(Map.of("state", "ERROR", "errorCategory", Session.ErrorCategory.OPMODE_EXECUTION, "error",
                     "OpMode timed out. Avoid blocking callbacks and waits on simulation time.")));
             Runtime.getRuntime().halt(124);
         };
+        Session current = null;
         try {
             if (args.length < 3) throw new IllegalArgumentException("Expected serve|list|replay <project> <config> [input.jsonl]");
-            try (var session = new Session(Path.of(args[1]), Path.of(args[2]))) {
+            current = new Session(Path.of(args[1]), Path.of(args[2]));
+            try (var session = current) {
                 switch (args[0]) {
                     case "list" -> out.println(process(session, "{\"cmd\":\"list\"}"));
                     case "serve" -> {
@@ -73,7 +75,7 @@ public final class Main {
                 watchdog.schedule(timeout, 20, TimeUnit.SECONDS);
             }
         } catch (Exception | LinkageError | AssertionError error) {
-            out.println(report(error, null));
+            out.println(report(error, current));
             failed = true;
         }
         // A misbehaving user thread must not keep the child process alive after the pipe closes.
@@ -117,6 +119,7 @@ public final class Main {
         var diagnostic = new java.util.LinkedHashMap<String, Object>();
         if (session != null) diagnostic.putAll(session.diagnostics());
         diagnostic.put("controller", "ERROR");
-        return JSON.toJson(Map.of("state", "ERROR", "error", text, "diagnostics", diagnostic));
+        var category = session == null ? Session.ErrorCategory.RUNTIME_INITIALIZATION : session.errorCategory(error);
+        return JSON.toJson(Map.of("state", "ERROR", "error", text, "errorCategory", category, "diagnostics", diagnostic));
     }
 }

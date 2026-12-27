@@ -111,6 +111,8 @@ namespace Studio
 
         public void ChangeMode(InputMode mode)
         {
+            switching = false;
+            held.Clear();
             Mode = mode;
             keyboard = mode == InputMode.TwoControllers ? 0 : settings.assignment.keyboardInitial;
             actions.Clear();
@@ -119,10 +121,20 @@ namespace Studio
             Publish();
         }
 
-        public void Clear()
+        bool switching;
+        public bool ShortcutHeld(Key key) { return switching && key == settings.Shortcut.Key; }
+
+        public void ClearKeyboard()
         {
+            switching = false;
             held.Clear();
             actions.Clear();
+            Publish();
+        }
+
+        public void Clear()
+        {
+            ClearKeyboard();
             foreach (var device in devices) device.Reset();
             Publish();
         }
@@ -157,11 +169,12 @@ namespace Studio
             Publish();
         }
 
-        public void KeyDown(Key key)
+        public void KeyDown(Key key, ModifierKeys modifiers = ModifierKeys.None)
         {
             if (suspended || !held.Add(key) || keyboard == 0) return;
             if (key == settings.Shortcut.Key &&
-                Modifiers() == settings.Shortcut.Modifiers) {
+                (modifiers | Modifiers()) == settings.Shortcut.Modifiers) {
+                switching = true;
                 SwitchKeyboard();
                 return;
             }
@@ -171,6 +184,7 @@ namespace Studio
 
         public void KeyUp(Key key)
         {
+            if (key == settings.Shortcut.Key) switching = false;
             held.Remove(key);
             string action;
             if (settings.Keys.TryGetValue(key, out action) && actions.Remove(action)) Publish();
@@ -259,7 +273,7 @@ namespace Studio
         void Publish()
         {
             string status = suspended ? "窗口未激活 · 输入已清零" : notice;
-            if (!suspended && count > 0 && Mode == InputMode.KeyboardOnly) status = "仅键盘模式 · 请切换到单手柄 + 键盘或双手柄";
+            if (!suspended && count > 0 && Mode == InputMode.KeyboardOnly) status = "键盘 → Gamepad " + keyboard + " · 手柄未启用";
             if (count > 2) status = "仅接收前两个手柄 · " + status;
             if (!String.IsNullOrEmpty(backendStatus)) status = backendStatus + " · " + status;
             var next = new InputView {

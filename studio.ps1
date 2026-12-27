@@ -267,6 +267,7 @@ try {
             Invoke-StudioJava studio.hardware.HardwareTest $Config
             Invoke-StudioJava studio.hardware.PinpointTest
             Invoke-StudioJava studio.hardware.MotionTest $Config
+            Invoke-StudioJava studio.ConfigureRobotTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
             & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig

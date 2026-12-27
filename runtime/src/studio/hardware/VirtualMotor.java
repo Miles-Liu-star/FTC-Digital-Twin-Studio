@@ -17,17 +17,24 @@ import java.util.Objects;
 final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     private final VirtualHardware.Bench bench;
     private final Double ticksPerRevolution;
-    private Direction direction = Direction.FORWARD;
+    private final Direction initialDirection;
+    private Direction direction;
     private RunMode mode = RunMode.RUN_WITHOUT_ENCODER;
     private ZeroPowerBehavior zero = ZeroPowerBehavior.FLOAT;
     private boolean enabled = true;
     private double shaftPower, velocity, ticks, travel;
     private int target, tolerance;
 
-    VirtualMotor(String name, VirtualHardware.Bench bench, Double ticksPerRevolution) {
+    VirtualMotor(String name, VirtualHardware.Bench bench, Double ticksPerRevolution, String configuredDirection) {
         super(name);
         this.bench = bench;
         this.ticksPerRevolution = ticksPerRevolution;
+        try {
+            initialDirection = configuredDirection == null ? Direction.FORWARD : Direction.valueOf(configuredDirection);
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException(name + ": motor direction must be FORWARD or REVERSE", error);
+        }
+        direction = initialDirection;
     }
 
     @Override public synchronized void advance(double seconds) {
@@ -133,7 +140,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
         requireOpen();
         mode = RunMode.RUN_WITHOUT_ENCODER;
-        direction = Direction.FORWARD;
+        direction = initialDirection;
         zero = ZeroPowerBehavior.FLOAT;
         target = tolerance = 0;
         enabled = true;

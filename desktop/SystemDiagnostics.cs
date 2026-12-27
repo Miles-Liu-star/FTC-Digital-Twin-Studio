@@ -45,7 +45,7 @@ namespace Studio
         readonly TextBlock controller, mode, thread, hardware, telemetry, unsupported, config, connection;
         readonly TextBox error;
         readonly ItemsControl registry;
-        readonly string profile;
+        string profile;
         Registration[] rows;
 
         public SystemDiagnostics(Window window, string path)
@@ -62,20 +62,6 @@ namespace Studio
             error = (TextBox)window.FindName("RuntimeError");
             registry = (ItemsControl)window.FindName("Registry");
 
-            var button = (Button)window.FindName("Diagnostics");
-            var panel = (Border)window.FindName("DiagnosticPanel");
-            var inputs = (Border)window.FindName("InputPanel");
-            var devices = (Border)window.FindName("HardwarePanel");
-            var width = (ColumnDefinition)window.FindName("DetailWidth");
-            var normal = width.Width;
-            button.Click += delegate {
-                bool open = panel.Visibility != Visibility.Visible;
-                panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-                inputs.Visibility = devices.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-                width.Width = open ? new GridLength(1.78, GridUnitType.Star) : normal;
-                button.Content = open ? "返回监控" : "系统诊断";
-                button.ToolTip = open ? "显示虚拟硬件和手柄" : "查看运行环境、遥测发布及设备注册状态";
-            };
         }
 
         public void Reset(string state)
@@ -115,13 +101,21 @@ namespace Studio
             }
             controller.Text = d.controller ?? "—";
             thread.Text = d.thread ?? "—";
-            config.Text = d.config ?? profile;
+            profile = d.config ?? profile;
+            config.Text = profile;
             unsupported.Text = d.unsupportedCount.HasValue ? d.unsupportedCount.ToString() : "—";
             telemetry.Text = !d.telemetrySequence.HasValue ? "—" : d.telemetrySequence == 0 ? "尚未发布" :
                 "#" + d.telemetrySequence + "  /  " + (d.telemetryTime.HasValue ? d.telemetryTime.Value.ToString("F3") + " s" : "—");
             // A failed lookup can produce an issue row without a registered ID.
             // Keep the existing controls and scroll position while the registry is unchanged.
             var next = d.devices;
+            if (reply.errorCategory == "HARDWARE_REGISTRATION" && (next == null || next.Length == 0)) {
+                hardware.Text = "注册失败";
+                hardware.Foreground = Brushes.Firebrick;
+                rows = null;
+                registry.ItemsSource = null;
+                return;
+            }
             if (next == null || (rows != null && rows.Length == next.Length &&
                 rows.Zip(next, (a, b) => a.Matches(b)).All(ok => ok))) return;
             rows = next;

@@ -1,6 +1,7 @@
 package studio;
 
 import com.google.gson.JsonObject;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,17 +53,58 @@ public final class RuntimeTest {
         }
     }
 
-    private void reject(String line, String reason) throws Exception {
+    private Session.ErrorCategory reject(String line, String reason) throws Exception {
         try {
             Main.process(session, line);
             throw new AssertionError("Accepted invalid command " + line);
         } catch (IllegalStateException | IllegalArgumentException expected) {
             check(expected.getMessage().contains(reason), expected.toString());
+            return session.errorCategory(expected);
         }
     }
 
+    private static void stationErrors(Path config) throws Exception {
+        Path root = Files.createTempDirectory("station-errors-");
+        Path sources = Files.createDirectories(root.resolve("src/main/java"));
+        Path program = sources.resolve("BadTelemetry.java"), profile = root.resolve("robot.json");
+        try {
+            Files.writeString(program, """
+                    @com.qualcomm.robotcore.eventloop.opmode.TeleOp
+                    public class BadTelemetry extends com.qualcomm.robotcore.eventloop.opmode.OpMode {
+                        public void init() { hardwareMap.get("lf"); }
+                        public void loop() { telemetry.addData("invalid", "%d", "text"); telemetry.update(); }
+                    }
+                    """);
+            Files.writeString(profile, "{}");
+            var test = new RuntimeTest(root, profile);
+            String init = "{\"cmd\":\"init\",\"className\":\"BadTelemetry\"}";
+            test.send("list", "", "IDLE");
+            check(test.frame.get("opModes").toString().contains("BadTelemetry")
+                    && test.frame.get("errorCategory").getAsString().equals("HARDWARE_REGISTRATION")
+                    && test.frame.get("error").getAsString().contains("motors"), "profile hid discovery");
+            check(test.reject(init, "motors") == Session.ErrorCategory.HARDWARE_REGISTRATION, "profile category");
+            Files.writeString(profile, "{\"motors\":[],\"servos\":[],\"imus\":[]}");
+            check(test.reject(init, "not configured") == Session.ErrorCategory.HARDWARE_REGISTRATION, "lookup category");
+            Files.write(profile, Files.readAllBytes(config));
+            test.init("BadTelemetry");
+            test.send("start", "", "RUNNING");
+            check(test.reject("{\"cmd\":\"step\"}", "java.lang.String") == Session.ErrorCategory.TELEMETRY,
+                    "SDK telemetry category");
+            test.session.close();
+        } finally {
+            Files.deleteIfExists(profile);
+            Files.deleteIfExists(program);
+            Files.deleteIfExists(sources);
+            Files.deleteIfExists(root.resolve("src/main"));
+            Files.deleteIfExists(root.resolve("src"));
+            Files.deleteIfExists(root);
+        }
+        System.out.println("PASS hardware registration, runtime profile recovery and SDK telemetry errors");
+    }
+
     private void bench() throws Exception {
-        reject("{\"cmd\":\"start\"}", "Cannot start");
+        check(reject("{\"cmd\":\"start\"}", "Cannot start") == Session.ErrorCategory.RUNTIME_INITIALIZATION,
+                "initialization category");
         init("example.EncoderBench");
         send("step", "", "INIT");
         telemetry("Waiting (s) : 0.02");
@@ -86,9 +128,35 @@ public final class RuntimeTest {
         near(5.02, frame.get("time").getAsDouble());
         reject("{\"cmd\":\"step\"}", "Cannot step");
         init("example.EncoderBench");
-        reject("{\"cmd\":\"step\",\"gamepad1\":{\"left_trigger\":-1}}", "Axis outside");
+        check(reject("{\"cmd\":\"step\",\"gamepad1\":{\"left_trigger\":-1}}", "Axis outside")
+                == Session.ErrorCategory.INPUT, "gamepad category");
         reject("{\"cmd\":\"start\"}", "Cannot start");
         System.out.println("PASS iterative Autonomous: init_loop, SDK clock, input edge, 250 ticks, self-stop, errors");
+    }
+
+    private void stationReset() throws Exception {
+        send("reset", "", "IDLE");
+        var baseline = frame;
+        check(frame.get("tick").getAsLong() == 0 && frame.get("time").getAsDouble() == 0
+                && frame.getAsJsonArray("telemetry").isEmpty() && sequence() == 0
+                && diagnostics().get("thread").getAsString().equals("NOT_APPLICABLE"), "invalid initial reset");
+        init("studio.diagnostics.TelemetryProbe");
+        send("start", "", "RUNNING");
+        for (int i = 0; i < 15; i++) step("");
+        check(sequence() > 0 && read("lf", "encoder") != 0 && !frame.get("pose").equals(baseline.get("pose")),
+                "no motion before reset");
+        OpMode.blackboard.put("station-reset", true);
+        send("reset", "", "IDLE");
+        check(baseline.equals(frame) && OpMode.blackboard.isEmpty(), "reset retained run state");
+        reject("{\"cmd\":\"start\"}", "Cannot start");
+        send("reset", "", "IDLE");
+        check(baseline.equals(frame), "failed command poisoned reset");
+        init("example.EncoderBench");
+        send("stop", "", "STOPPED");
+        send("reset", "", "IDLE");
+        check(baseline.equals(frame), "post-stop reset did not restore initial hardware");
+        session.close();
+        System.out.println("PASS same-session reset from IDLE, RUNNING, error and STOPPED, including hardware and pose");
     }
 
     private void shovel() throws Exception {
@@ -295,6 +363,8 @@ public final class RuntimeTest {
     public static void main(String[] args) throws Exception {
         Locale.setDefault(Locale.ROOT);
         Path root = Path.of(args[0]), config = Path.of(args[1]);
+        stationErrors(config);
+        new RuntimeTest(BENCH, config).stationReset();
         new RuntimeTest(BENCH, config).bench();
         new RuntimeTest(BENCH, config).probe();
         if (Files.isSameFile(root, BENCH)) {

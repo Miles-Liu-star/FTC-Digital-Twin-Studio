@@ -16,6 +16,7 @@ namespace Studio
         public static int Main(string[] args)
         {
             try {
+                if (args[1] == "--focus") { FocusTest(args[0]); return 0; }
                 Directory.CreateDirectory(args[1]);
                 string path = Path.Combine(args[1], "frames.jsonl");
                 RoutingTest.Run(args[0], path);
@@ -27,6 +28,32 @@ namespace Studio
             } catch (Exception error) {
                 Console.Error.WriteLine(error);
                 return 1;
+            }
+        }
+
+        static void FocusTest(string path)
+        {
+            Window w;
+            using (var xaml = typeof(InputTest).Assembly.GetManifestResourceStream("Main.xaml"))
+                w = (Window)XamlReader.Load(xaml);
+            using (var pads = new Gamepads(w, path)) {
+                var box = (ComboBox)w.FindName("InputModes");
+                Action pump = () => w.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => {}));
+                w.Show();
+                try {
+                    w.Activate();
+                    pump();
+                    for (int i = 1; i <= 20; i++) {
+                        box.Focus();
+                        box.IsDropDownOpen = true;
+                        pump();
+                        box.SelectedIndex = i % 3;
+                        box.IsDropDownOpen = false;
+                        pump();
+                        Console.WriteLine("mode={0} active={1} focus={2} within={3}", box.SelectedIndex, w.IsActive, Keyboard.FocusedElement, w.IsKeyboardFocusWithin);
+                        Check(w.IsKeyboardFocusWithin && !box.IsKeyboardFocusWithin, "keyboard target after dropdown");
+                    }
+                } finally { w.Close(); }
             }
         }
 

@@ -65,6 +65,7 @@ Confirm-Rebuild '' $false $false
 Confirm-Rebuild 'desktop\assets\Studio.ico' $true $true
 Confirm-Rebuild 'desktop\assets\Studio.png' $true $true
 Confirm-Rebuild 'desktop\Main.xaml' $false $true
+Confirm-Rebuild 'desktop\ConfigureRobot.xaml' $false $true
 Confirm-Rebuild 'desktop\launcher\Launcher.cs' $true $false
 Confirm-Rebuild 'desktop\test\Smoke.cs' $false $false
 $lock = [IO.File]::OpenRead($desktop)

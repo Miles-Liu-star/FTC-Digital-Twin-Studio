@@ -12,13 +12,14 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /** One isolated hardware registry per OpMode execution. Only advance() moves simulated time. */
 public final class VirtualHardware {
-    private record Motor(String name, Double ticksPerRevolution) {}
+    private record Motor(String name, Double ticksPerRevolution, String direction) {}
     private record Pinpoint(String name, Double xOffsetMm, Double yOffsetMm, Boolean xReversed, Boolean yReversed) {
         VirtualPinpoint create() {
             if (xOffsetMm == null || yOffsetMm == null || !Double.isFinite(xOffsetMm) || !Double.isFinite(yOffsetMm)
@@ -27,7 +28,8 @@ public final class VirtualHardware {
             return new VirtualPinpoint(name, xOffsetMm, yOffsetMm, xReversed, yReversed);
         }
     }
-    private record Config(Bench testBench, List<Motor> motors, List<String> servos, List<String> imus,
+    private record Config(Map<String, Registry.Hub> hubInfo,
+                          Bench testBench, List<Motor> motors, List<String> servos, List<String> crServos, List<String> imus,
                           List<String> hubs, Map<String, Registry.Connection> connections, List<Pinpoint> pinpoints,
                           PlanarDrive.Config drive) {}
 
@@ -55,12 +57,42 @@ public final class VirtualHardware {
         }
     }
 
+    // Gson's tree reader silently truncates decimal numbers and wraps oversized ints.
+    // Check the original token before mapping a versioned profile to Java records.
+    private static int integer(JsonElement value, String field) {
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            try { return Integer.parseInt(value.getAsString()); }
+            catch (NumberFormatException ignored) { /* report the field below */ }
+        }
+        throw new IllegalArgumentException(field + " must be a 32-bit integer");
+    }
+
+    private static void validateStudioProfile(JsonElement candidate) {
+        if (candidate == null || !candidate.isJsonObject()) return;
+        var profile = candidate.getAsJsonObject();
+        if (!profile.has("studioVersion")) return;
+        int version = integer(profile.get("studioVersion"), "studioVersion");
+        if (version != 2) throw new IllegalArgumentException("Unsupported studioVersion " + version);
+        if (!profile.has("hubs") || !profile.get("hubs").isJsonArray()
+                || !profile.has("hubInfo") || !profile.get("hubInfo").isJsonObject())
+            throw new IllegalArgumentException("Studio v2 requires hubs and hubInfo");
+        var connections = profile.get("connections");
+        if (connections == null || connections.isJsonNull()) return;
+        if (!connections.isJsonObject()) throw new IllegalArgumentException("connections must be an object");
+        for (var wire : connections.getAsJsonObject().entrySet()) {
+            if (!wire.getValue().isJsonObject()) continue;
+            var port = wire.getValue().getAsJsonObject().get("port");
+            if (port != null && !port.isJsonNull()) integer(port, wire.getKey() + ": port");
+        }
+    }
+
     private void load(Path jsonFile) throws IOException {
         JsonElement candidate;
         Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
         Config config;
         try (Reader input = Files.newBufferedReader(jsonFile)) {
             candidate = gson.fromJson(input, JsonElement.class);
+            validateStudioProfile(candidate);
             config = gson.fromJson(candidate, Config.class);
         } catch (JsonParseException error) {
             throw new IllegalArgumentException("Invalid hardware config " + jsonFile + ": " + error.getMessage(), error);
@@ -69,25 +101,30 @@ public final class VirtualHardware {
             throw new IllegalArgumentException("Hardware config requires motors, servos and imus arrays");
         }
         if (config.testBench != null) config.testBench.validate();
-        var next = new Registry(jsonFile, config.hubs);
-        var wires = config.connections == null ? Map.<String, Registry.Connection>of() : config.connections;
+        var next = new Registry(jsonFile, config.hubs, config.hubInfo);
+        var wires = config.connections == null ? Collections.<String, Registry.Connection>emptyMap() : config.connections;
         for (Motor motor : config.motors) {
             if (motor == null || config.testBench == null) {
                 throw new IllegalArgumentException("Each motor requires a name and a shared testBench");
             }
             if (motor.ticksPerRevolution != null) positive("ticksPerRevolution", motor.ticksPerRevolution);
-            next.register("DcMotorEx", new VirtualMotor(motor.name, config.testBench, motor.ticksPerRevolution), wires.get(motor.name));
+            var device = new VirtualMotor(motor.name, config.testBench, motor.ticksPerRevolution, motor.direction);
+            next.register("DcMotorEx", device, wires.get(motor.name));
         }
         for (String name : config.servos) next.register("Servo", new VirtualServo(name), wires.get(name));
+        if (config.crServos != null) for (String name : config.crServos) {
+            next.register("CRServo", new VirtualCRServo(name), wires.get(name));
+        }
         for (String name : config.imus) next.register("IMU", new VirtualImu(name), wires.get(name));
         if (config.pinpoints != null) for (Pinpoint spec : config.pinpoints) {
             if (spec == null) throw new IllegalArgumentException("Missing Pinpoint definition");
             next.register("GoBildaPinpointDriver", spec.create(), wires.get(spec.name));
         }
+        var devices = next.devices();
         for (String name : wires.keySet()) {
-            if (!next.devices().containsKey(name)) throw new IllegalArgumentException("Unknown connection " + name);
+            if (!devices.containsKey(name)) throw new IllegalArgumentException("Unknown connection " + name);
         }
-        var nextDrive = new PlanarDrive(config.drive, next.devices());
+        var nextDrive = new PlanarDrive(config.drive, devices);
         if (registry != null) stop();
         drive = nextDrive;
         var initial = drive.advance();
@@ -106,6 +143,10 @@ public final class VirtualHardware {
     }
 
     public HardwareMap hardwareMap() { return registry; }
+    public int hubCount() {
+        var hubs = profile.getAsJsonObject().get("hubs");
+        return hubs == null || hubs.isJsonNull() ? 0 : hubs.getAsJsonArray().size();
+    }
     public boolean unregister(String name) { return registry.unregister(name); }
     public Map<String, HardwareDevice> devices() { return registry.devices(); }
     public List<?> reports() { return registry.reports(); }

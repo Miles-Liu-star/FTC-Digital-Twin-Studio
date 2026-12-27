@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 
 /** Discover source declarations without executing code. Compile just the selected dependency tree. */
 final class TeamProject {
-    record Mode(String className, String name, String kind, boolean supported, String reason) {}
+    record Mode(String className, String name, String kind, String group, boolean supported, String reason) {}
     private record Source(Mode mode, JavaFileObject file) {}
 
     private final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -56,6 +56,7 @@ final class TeamProject {
         var flags = type.getModifiers().getFlags();
         if (!flags.contains(Modifier.PUBLIC) || flags.contains(Modifier.ABSTRACT)) return;
         String kind = null;
+        String group = "";
         String name = type.getSimpleName().toString();
         for (var annotation : type.getModifiers().getAnnotations()) {
             String key = simpleName(annotation.getAnnotationType());
@@ -63,14 +64,15 @@ final class TeamProject {
             if (!key.equals("TeleOp") && !key.equals("Autonomous")) continue;
             kind = key;
             for (var arg : annotation.getArguments()) {
-                if (arg instanceof AssignmentTree a && a.getVariable().toString().equals("name")
-                        && a.getExpression() instanceof LiteralTree literal
-                        && literal.getValue() instanceof String label && !label.isBlank()) name = label;
+                if (!(arg instanceof AssignmentTree a) || !(a.getExpression() instanceof LiteralTree literal)
+                        || !(literal.getValue() instanceof String label) || label.isBlank()) continue;
+                if (a.getVariable().toString().equals("name")) name = label;
+                if (a.getVariable().toString().equals("group")) group = label.trim();
             }
         }
         if (kind == null) return;
         String id = (unit.getPackageName() == null ? "" : unit.getPackageName() + ".") + type.getSimpleName();
-        var mode = new Mode(id, name, kind, true, "");
+        var mode = new Mode(id, name, kind, group, true, "");
         if (sources.putIfAbsent(id, new Source(mode, unit.getSourceFile())) != null)
             throw new IllegalArgumentException("Duplicate OpMode class " + id);
     }
@@ -78,7 +80,7 @@ final class TeamProject {
     List<Mode> modes() {
         var result = new ArrayList<>(sources.values().stream().map(Source::mode).toList());
         var probe = studio.diagnostics.TelemetryProbe.class;
-        result.add(new Mode(probe.getName(), probe.getAnnotation(TeleOp.class).name(), "Diagnostics", true, ""));
+        result.add(new Mode(probe.getName(), probe.getAnnotation(TeleOp.class).name(), "Diagnostics", "Test", true, ""));
         return result;
     }
 

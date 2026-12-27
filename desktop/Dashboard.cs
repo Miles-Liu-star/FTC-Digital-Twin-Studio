@@ -100,6 +100,10 @@ namespace Studio
             var readings = new List<string>();
             foreach (var pair in reply.hardware) {
                 var data = pair.Value;
+                if (data.type == "crservo") {
+                    readings.Add(String.Format("CR Servo / {0}   功率 {1:F2}   {2}", pair.Key, data.power, data.direction));
+                    continue;
+                }
                 if (data.type == "imu") {
                     readings.Add(String.Format("{0}   航向 {1}°   俯仰 {2}°   横滚 {3}°   Z 轴 {4}°/s",
                         pair.Key, Number(data.yaw), Number(data.pitch), Number(data.roll), Number(data.yawRate)));

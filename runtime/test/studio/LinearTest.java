@@ -90,7 +90,22 @@ public final class LinearTest {
         check(finalLines.equals(frame.get("telemetry")), "telemetry changed after STOP");
     }
 
+    private void reset() throws Exception {
+        Thread worker = Thread.getAllStackTraces().keySet().stream()
+                .filter(t -> t.getName().equals("OpModeExecutor") && t.isAlive()).findFirst().orElseThrow();
+        send("{\"cmd\":\"reset\"}");
+        worker.join(500);
+        check(!worker.isAlive(), "LinearOpMode survived reset");
+        check(frame.get("state").getAsString().equals("IDLE") && !frame.get("linear").getAsBoolean()
+                && frame.get("tick").getAsLong() == 0 && frame.getAsJsonArray("telemetry").isEmpty()
+                && motor().get("power").getAsDouble() == 0, "stale session after reset");
+    }
+
     private void exercise() throws Exception {
+        init();
+        reset();
+        start();
+        reset();
         init();
         cancel("cancelled before start");
         start();
@@ -112,6 +127,7 @@ public final class LinearTest {
             throw new AssertionError("worker exception swallowed");
         } catch (RuntimeException expected) {
             check(expected.toString().contains("probe user failure"), expected.toString());
+            check(session.errorCategory(expected) == Session.ErrorCategory.OPMODE_EXECUTION, "worker error category");
         }
 
         start();
@@ -130,6 +146,6 @@ public final class LinearTest {
             new LinearTest(session).exercise();
         }
         System.out.println("PASS SDK LinearOpMode: INIT, waitForStart, START, active, idle, sleep, gamepads,"
-                + " early/running STOP, duplicate INIT, worker failure, restart and normal return");
+                + " early/running STOP and RESET, duplicate INIT, worker failure, restart and normal return");
     }
 }
