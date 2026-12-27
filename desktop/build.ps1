@@ -15,7 +15,8 @@ function Invoke-StudioCompiler($target, $files) {
     $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/langversion:5','/warnaserror+',
         '/resource:assets\Studio.ico,Studio.ico', "/lib:$framework\WPF",
         '/reference:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll',
-        '/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll')
+        '/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll',
+        '/reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll')
     & $compiler @options @target $files | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Studio compilation failed (csc exit $LASTEXITCODE)." }
 }
