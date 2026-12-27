@@ -165,6 +165,103 @@ public final class RuntimeTest {
         System.out.println("PASS real BioBuzz go: drive, encoders, intake priority, servos, shooter feedback, stop");
     }
 
+    private JsonObject diagnostics() { return frame.getAsJsonObject("diagnostics"); }
+    private long sequence() { return diagnostics().get("telemetrySequence").getAsLong(); }
+
+    private double measurement(String key) {
+        String prefix = key + " : ";
+        for (var line : frame.getAsJsonArray("telemetry")) {
+            var text = line.getAsString();
+            if (text.startsWith(prefix)) return Double.parseDouble(text.substring(prefix.length()));
+        }
+        throw new AssertionError("missing " + key + " in " + frame.get("telemetry"));
+    }
+
+    private void probe() throws Exception {
+        init("studio.diagnostics.TelemetryProbe");
+        telemetry("Studio · Telemetry probe");
+        telemetry("State : INIT");
+        send("start", "", "RUNNING");
+        for (int i = 1; i <= 60; i++) {
+            long previous = sequence();
+            step("");
+            check(sequence() == previous + 1, "duplicate or missing publication");
+            near(0.02 * i, diagnostics().get("telemetryTime").getAsDouble());
+            telemetry("State : RUNNING");
+            telemetry("Pinpoint : READY");
+            near(i, measurement("Loop"));
+            near(0.02 * i, measurement("Time (s)"));
+            near(read("lf", "encoder"), measurement("Encoder"));
+            for (String[] field : List.of(new String[]{"lf","power","Power"}, new String[]{"imu","yaw","Heading"},
+                    new String[]{"odo","x","X (mm)"}, new String[]{"odo","y","Y (mm)"})) {
+                check(Math.abs(read(field[0], field[1]) - measurement(field[2])) < .001,
+                        "telemetry and hardware disagree " + Arrays.toString(field));
+            }
+            if (i == 1 || i == 60) System.out.println("Probe " + frame.get("telemetry").toString().replace("·", "-"));
+        }
+        check(measurement("Encoder") > 10 && Math.abs(measurement("Heading")) > 0.1
+                && Math.abs(measurement("X (mm)")) > 1, "frozen readings");
+        send("stop", "", "STOPPED");
+        telemetry("State : STOPPED");
+        var last = frame;
+        send("stop", "", "STOPPED");
+        check(frame.equals(last), "publication changed after STOP");
+        System.out.println("PASS telemetry: SDK addLine, addData, update, 60 live samples, STOP");
+    }
+
+    private void auto(String program) throws Exception {
+        init(PACKAGE + program);
+        check(frame.get("linear").getAsBoolean(), "wrong lifecycle " + program);
+        boolean ready = false;
+        for (int i = 0; i < 240; i++) {
+            Thread.sleep(15);
+            send("step", "", "INIT");
+            if (frame.get("telemetry").toString().contains(" ready")) { ready = true; break; }
+        }
+        check(ready, "no ready telemetry " + program + " " + diagnostics());
+        send("start", "", "RUNNING");
+        boolean path = program.equals("AutoPath2");
+        boolean moved = false;
+        long initialSequence = sequence();
+        for (int i = 0; i < (path ? 550 : 6); i++) {
+            Thread.sleep(12);
+            step("");
+            if (path && frame.get("telemetry").toString().contains("Current path distance remaining")
+                    && Math.abs(measurement("x") - 56) > 1
+                    && Math.abs(read("odo","x") / 25.4 - 56) > 1 && Math.abs(read("lf","encoder")) > 5) {
+                moved = true;
+                System.out.println("AutoPath2 tick=" + frame.get("tick") + " publications=" + sequence()
+                        + " x=" + measurement("x") + " y=" + measurement("y")
+                        + " lf=" + read("lf", "encoder") + " odo_mm=" + read("odo","x"));
+                break;
+            }
+        }
+        if (path) check(moved && sequence() > initialSequence + 1, "no dynamic path telemetry " + frame.get("telemetry"));
+        send("stop", "", "STOPPED");
+        stopped();
+        check(diagnostics().get("thread").getAsString().equals("TERMINATED"), "live worker after stop");
+        System.out.println("PASS real BioBuzz " + program + " INIT, ready, START, "
+                + (path ? "Pedro movement and changing SDK telemetry, " : "") + "STOP");
+    }
+
+    private static void missingSensor(Path root, Path config) throws Exception {
+        Path local = Files.createTempFile("missing-odo-", ".json");
+        try {
+            var profile = Main.JSON.fromJson(Files.readString(config), JsonObject.class);
+            profile.remove("pinpoints");
+            Files.writeString(local, profile.toString());
+            var test = new RuntimeTest(root, local);
+            test.send("init", "\"className\":\"" + GO + "\"", "INIT");
+            test.telemetry("Pinpoint: 未找到");
+            String reports = test.diagnostics().get("devices").toString();
+            check(reports.contains("NOT_CONFIGURED") && reports.contains("GoBildaPinpointDriver")
+                    && reports.contains("odo") && reports.contains(local.getFileName().toString()),
+                    "caught lookup was invisible to the operator");
+            test.send("stop", "", "STOPPED");
+            System.out.println("PASS missing odo: TeamCode catches error, diagnostics retain lookup and profile");
+        } finally { Files.deleteIfExists(local); }
+    }
+
     private List<String> replay() throws Exception {
         var frames = new ArrayList<String>();
         for (String line : Files.readAllLines(Path.of("examples/go.jsonl"))) frames.add(Main.process(session, line));
@@ -199,6 +296,7 @@ public final class RuntimeTest {
         Locale.setDefault(Locale.ROOT);
         Path root = Path.of(args[0]), config = Path.of(args[1]);
         new RuntimeTest(BENCH, config).bench();
+        new RuntimeTest(BENCH, config).probe();
         if (Files.isSameFile(root, BENCH)) {
             System.out.println("SKIP BioBuzz: supply the Team 25787 project with -Project");
             return;
@@ -209,7 +307,8 @@ public final class RuntimeTest {
         run.send("list", "", "IDLE");
         var modes = run.frame.get("opModes").toString();
         check(modes.contains(GO) && modes.contains(SHOVEL) && !modes.contains("testAndroid"), "BioBuzz discovery: " + modes);
-        run.reject("{\"cmd\":\"init\",\"className\":\"" + PACKAGE + "AutoCreep\"}", "LinearOpMode");
+        missingSensor(root, config);
+        for (String program : List.of("AutoCreep", "AutoPath", "AutoPath3", "AutoPath2")) run.auto(program);
         run.shovel();
         run.go();
         var frames = run.replay();

@@ -15,16 +15,17 @@ final class VirtualImu extends VirtualDevice implements IMU {
 
     VirtualImu(String name) { super(name); }
 
-    @Override public boolean initialize(Parameters parameters) {
+    @Override public synchronized boolean initialize(Parameters parameters) {
+        requireOpen();
         Objects.requireNonNull(parameters, "IMU parameters");
         initialized = true;
         return true;
     }
 
-    @Override public String status() { return initialized ? "READY" : "REGISTERED"; }
-    @Override public String reason() { return initialized ? "" : "Waiting for imu.initialize()"; }
-    @Override public synchronized void resetYaw() { zero = heading; }
-    @Override public void resetDeviceConfigurationForOpMode() { resetYaw(); }
+    @Override public String status() { return initialized ? super.status() : "REGISTERED"; }
+    @Override public String reason() { return initialized ? super.reason() : "Waiting for imu.initialize()"; }
+    @Override public synchronized void resetYaw() { requireOpen(); zero = heading; }
+    @Override public void resetDeviceConfigurationForOpMode() { requireOpen(); resetYaw(); }
 
     synchronized void sample(PlanarDrive.Motion motion, double seconds) {
         if (seconds > 0) {
@@ -67,7 +68,7 @@ final class VirtualImu extends VirtualDevice implements IMU {
                 .toAngleUnit(unit);
     }
 
-    @Override public synchronized void close() { wx = wy = wz = 0; }
+    @Override public synchronized void close() { super.close(); wx = wy = wz = 0; }
 
     @Override public synchronized Map<String, Object> snapshot() {
         Map<String, Object> state = new LinkedHashMap<>();

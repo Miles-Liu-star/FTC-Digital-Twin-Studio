@@ -75,7 +75,12 @@ final class TeamProject {
             throw new IllegalArgumentException("Duplicate OpMode class " + id);
     }
 
-    List<Mode> modes() { return sources.values().stream().map(Source::mode).toList(); }
+    List<Mode> modes() {
+        var result = new ArrayList<>(sources.values().stream().map(Source::mode).toList());
+        var probe = studio.diagnostics.TelemetryProbe.class;
+        result.add(new Mode(probe.getName(), probe.getAnnotation(TeleOp.class).name(), "Diagnostics", true, ""));
+        return result;
+    }
 
     OpMode load(String id) throws ReflectiveOperationException, IOException {
         Source source = sources.get(id);

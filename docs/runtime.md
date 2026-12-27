@@ -4,12 +4,12 @@
 
 在 Studio 目录双击 **Studio.cmd**。本机默认选择 25787 BioBuzz，找不到对应目录时会打开随附的单电机示例。也可点 **切换项目** 选择含有 TeamCode 的工程根目录。只运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
 
-1. 在 **输入设置** 选择输入模式，观察两个 Gamepad 的输入来源。选择 OpMode，点 **初始化**。此时点 **单步** 会执行一次 init_loop。
+1. 在 **输入设置** 选择输入模式，观察两个 Gamepad 的输入来源。选择 OpMode，点 **初始化**。迭代式程序可点 **单步** 执行一次 init_loop。LinearOpMode 自动采样，待程序提示 ready 后再启动。
 2. 点 **启动**。仅键盘模式中按 **W** 可看到左摇杆 Y 变为 +1，按 **J** 可看到 A 亮起。用 **Ctrl + Shift + F** 切换键盘归属。完整说明见[三模式手柄指南](gamepads.md)。
-3. 点 **暂停** 后，按住按键并点 **单步**，每步推进 20 毫秒。编码器反映上一个时间段内的运动，当前功率作用于下一个时间段。
-4. 点 **停止** 后可 **导出回放**。重新初始化、切换工程或重新加载前请先保存。下一次初始化会重新编译选中的源码。
+3. 迭代式程序点 **暂停** 后，按住按键并点 **单步**，每步推进 20 毫秒。编码器反映上一个时间段内的运动，当前功率作用于下一个时间段。
+4. 迭代式程序点 **停止** 后可 **导出回放**。重新初始化、切换工程或重新加载前请先保存。下一次初始化会重新编译选中的源码。
 
-这里的电机响应采用合成测试参数，IMU 静止，Pinpoint 未接入。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
+选择 **Diagnostics / Studio · 遥测诊断** 可独立检查 SDK 发布和硬件反馈。点击右上角 **系统诊断** 查看注册表和执行状态。LinearOpMode 的 START 和 STOP 由 SDK 处理，不提供暂停、单步或确定性回放。电机响应和转向模型未实车标定，IMU 与虚拟 Pinpoint 由平面运动驱动。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
 
 ## Setup
 
@@ -23,11 +23,12 @@ The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. I
 .\Studio.cmd -Mode Build -Jdk "C:\Program Files\Android\Android Studio\jbr" -AndroidSdk "C:\Android\Sdk"
 ~~~
 
-Builds use local Gradle artifacts and the SDL3 cache by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** fetches the pinned Java artifacts from Maven Central and the Windows SDL3 release from GitHub. Studio checks SHA-256 before use. Close the desktop app before a forced rebuild of its executable. All build outputs live under **.build/**. Launch through Studio.cmd so the process receives the Java executable, classpath, project and profiles.
+Builds use local Gradle artifacts and the SDL3 cache by default. If packages are missing, **.\Studio.cmd -Mode Build -Fetch** fetches the pinned FTC SDK, Gson and ASM artifacts from Maven Central and the Windows SDL3 release from GitHub. Studio checks SHA-256 before use. A locked desktop executable can stay open. The launcher builds a separate copy in that case. All build outputs live under **.build/**. Launch through Studio.cmd so the process receives the Java executable, classpath, project and profiles.
 
 | Local dependency | Purpose |
 | --- | --- |
 | RobotCore and Hardware 12.0.0 | Official FTC interfaces, hardware map, gamepads, base classes, navigation and telemetry |
+| Pedro core and revhub 3.0.2 | For BioBuzz autonomous programs, resolve the original project dependencies locally or supply core-3.0.2.jar and revhub-3.0.2.aar in .build/dependencies. Studio verifies the local files. |
 | Android platform android.jar | Type definitions for loading the SDK on a JVM |
 | ASM 9.8 | Build the local SDK overlay |
 | Gson 2.11.0 | Profile validation and JSON messages |
@@ -39,7 +40,7 @@ See the [gamepad guide](gamepads.md) for all key bindings, device assignment, co
 
 ## Reproduce a run
 
-Run the commands from the Studio directory in PowerShell. Substitute the reference robot's root or set FTC_PROJECT. For the bundled bench, use **-Project .\examples\bench** with Test. It explicitly skips the two BioBuzz tests.
+Run the commands from the Studio directory in PowerShell. Substitute the reference robot's root or set FTC_PROJECT. For the bundled bench, use **-Project .\examples\bench** with Test. It explicitly skips the imported BioBuzz programs.
 
 ~~~powershell
 .\Studio.cmd -Mode List -Project "C:\robots\BioBuzz"
@@ -61,22 +62,14 @@ Replace the last filename with the file exported by **导出回放**. The app bu
 {"cmd":"stop"}
 ~~~
 
-Start and step accept two complete gamepad samples. Unspecified controls return to neutral. Stick axes range from −1 to 1 and triggers from 0 to 1. Steps in INIT execute init_loop. Steps in RUNNING execute loop. Each step advances the previous motor commands by 20 ms, then updates the SDK clock, copies the inputs and calls the program. Pausing sends no steps. An ERROR invalidates the current run. Initialize again after correcting the cause.
+Start and step accept two complete gamepad samples. Unspecified controls return to neutral. Stick axes range from −1 to 1 and triggers from 0 to 1. For iterative programs INIT steps execute init_loop and RUNNING steps execute loop. For LinearOpMode the SDK worker starts in INIT. Keep sending steps during INIT and RUNNING to deliver gamepad samples, advance simulation time and collect asynchronous results. Each step advances the previous motor commands by 20 ms, then updates the SDK clock, copies the inputs and calls the program. Pausing sends no steps. An ERROR invalidates the current run. Initialize again after correcting the cause.
 
 ## Compatibility and evidence
 
-| Program or interface | Verified behavior and limits |
-| --- | --- |
-| Team 25787 go | Original Robot and seven subsystems initialize. Tests check wheel mixing, intake priority, flywheel feedback, servo commands, shooter disable and shutdown. The program uses its own missing-Pinpoint branch. |
-| Team 25787 ShovelCheck | No initial servo write. A toggles on a rising edge. Gamepad 2 X, B and Y override the target. Telemetry appears without an explicit update. |
-| Bundled EncoderBench | Iterative Autonomous using the SDK timer, init_loop, forward, reverse, coast and requestOpModeStop after 250 running ticks. |
-| AutoCreep, AutoPath, AutoPath2, AutoPath3 | Discovered and marked unavailable. These require LinearOpMode and Pedro Pathing. No autonomous path on the competition robot has been validated. |
-| Desktop | Offscreen WPF test loads the project, initializes, starts, pauses, single-steps, renders, stops and exports. Test also replays the saved frames through the Java process. |
+See the [M1.6 test report](M1_6_VALIDATION.md), [SDK support matrix](SDK_COMPATIBILITY.md), [hardware inventory](BIOBUZZ_HARDWARE_INVENTORY.md) and [known limits](UNSUPPORTED_FEATURES.md). These describe the tested Java programs, supported SDK surface and timing differences.
 
-**Import.** [TeamProject](../runtime/src/studio/TeamProject.java) parses public top-level Java declarations in TeamCode/src/main/java or a module's src/main/java. It skips disabled and abstract modes. The list flags direct LinearOpMode subclasses. Other entries are candidates until compilation and initialization succeed. Each init compiles the chosen source and referenced Java sources into memory with annotation processing off. No project Gradle tasks run. The BioBuzz regression compares SHA-256 for every TeamCode/src file before and after the tests. The separate JVM isolates failures but does not sandbox user code.
+**Import and lifecycle.** [TeamProject](../runtime/src/studio/TeamProject.java) parses public Java source declarations and compiles only the selected dependency tree in memory. Discovery does not prove that every dependency is available. A new TeamCode class loader and hardware registry are created on each initialization. The SDK and TeamCode archives are unchanged. The platform overlay redirects desktop clock, thread pool, log, Hub detection and matrix initialization calls. LinearOpMode uses the SDK executor lifecycle. Wall-clock sleeps and third-party threads can diverge from simulated time.
 
-**SDK boundary.** [SdkAdapter](../tools/SdkAdapter.java) redirects four specific SDK classes' calls in a local build overlay. OpMode and ElapsedTime use the simulation clock. HardwareMap skips the Android Control Hub check. OpenGLMatrix uses a desktop identity matrix initializer. The original archives and TeamCode files stay intact. [DesktopServices](../runtime/src/com/qualcomm/robotcore/eventloop/opmode/DesktopServices.java) binds SDK telemetry and stop requests. Studio calls the iterative lifecycle directly, enables immediate telemetry and clears the SDK blackboard on init. Android app services, Driver Station networking, controller effects, generated registries, Kotlin and third-party SDK plugins are outside this build.
+**Configuration.** Select a hardware profile with **-Config**. The default [biobuzz.json](../config/biobuzz.json) has eight motors, seven servos, an IMU and Pinpoint. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
 
-**Hardware.** [biobuzz.json](../config/biobuzz.json) names eight motors, seven servos and a stationary IMU. The three shooter motors use 28 ticks per revolution from RobotConstants. Drive and intake ticks per revolution remain unset. Each motor approaches a bounded target speed with a first-order response and integrates position over each step. The test speed ceiling and response, brake and coast constants are synthetic. A profile can be selected with **-Config**. Encoder data follows SDK direction, while shaftEncoder and shaftVelocity retain shaft sign. RUN_TO_POSITION and setVelocity are simplified. Servo positions represent commands. There is no measured servo travel, current sensing, hardware PIDF, port metadata, CRServo, Pinpoint, chassis motion, collision, CAD or field simulation.
-
-**Timing.** Only the adapted SDK clocks advance with steps. System time, threads, sleep, files and external randomness can break replay determinism. Avoid loops that wait for an SDK timer inside a callback. The desktop can stop an unresponsive child after 1.2 seconds. The Java command watchdog exits after 20 seconds without a completed command. A forced termination cannot guarantee a user stop callback.
+**Motion and measurements.** The optional drive section specifies four wheel names, shaft signs, forward and lateral velocity scales in inches per second and optional gradeX/gradeY gradients. Position is integrated from simulated shaft travel. The pose field reports local world coordinates in mm and radians. The independent Pinpoint device reports mm and degrees in its own resettable frame. The SDK driver caches data until update. The diagnostics object carries a publication sequence, simulation timestamp, controller and thread state, device reports and unsupported-operation count. A nonzero sequence with unchanged text may mean the user program published the same values again.

@@ -9,7 +9,8 @@ abstract class VirtualDevice implements SimDevice {
     private volatile String lastUnsupported = "";
     private final java.util.Set<String> unsupported = java.util.concurrent.ConcurrentHashMap.newKeySet();
     @Override public int unsupportedCount() { return unsupported.size(); }
-    @Override public String reason() { return lastUnsupported; }
+    @Override public String status() { return closed ? "REGISTERED" : "READY"; }
+    @Override public String reason() { return closed && lastUnsupported.isEmpty() ? "Closed" : lastUnsupported; }
 
     int portNumber() {
         if (port == null) throw unsupported("physical ports");
@@ -20,7 +21,12 @@ abstract class VirtualDevice implements SimDevice {
     @Override public String getDeviceName() { return name; }
     @Override public String getConnectionInfo() { return "virtual/" + name; }
     @Override public int getVersion() { return 1; }
-    @Override public void close() {}
+    private volatile boolean closed;
+    @Override public synchronized void close() { closed = true; }
+
+    final void requireOpen() {
+        if (closed) throw new IllegalStateException(getConnectionInfo() + " is closed");
+    }
 
     UnsupportedOperationException unsupported(String operation) {
         unsupported.add(operation);

@@ -43,12 +43,15 @@ public final class PinpointTest {
         driver.update();
         check(driver.getDeviceVersion() == 2 && driver.getDeviceStatus() == DeviceStatus.NOT_READY,
                 "waiting for first simulation sample");
+        check(driver.getLoopTime() == 0 && driver.getFrequency() == 0, "no timing sample yet");
         near(driver.getXOffset(MM), -84, 0);
         near(driver.getYOffset(MM), -160.875, 0);
         sensor.integrate(25.4, 50.8, 0, .02);
         near(driver.getPosX(INCH), 0, 0); // SDK cache waits for update
         driver.update();
         check(sensor.status().equals("READY") && driver.getEncoderX() != 0, "ready");
+        check(driver.getDeviceID() == 1 && driver.getDeviceStatus() == DeviceStatus.READY,
+                "scalar reads leave V2 status intact");
         near(driver.getPosX(INCH), 1, .002);
         near(driver.getPosition().getY(INCH), 2, .002);
         near(driver.getVelX(INCH), 50, .1);
@@ -85,6 +88,17 @@ public final class PinpointTest {
         driver.update();
         check(driver.getDeviceStatus() == DeviceStatus.FAULT_BAD_READ && sensor.status().equals("ERROR"),
                 "SDK detects implausible jumps");
+        near(driver.getPosX(MM), -198.94, .1);
+        driver.setPosX(0, MM);
+        driver.update();
+        check(driver.getDeviceStatus() == DeviceStatus.READY, "valid read after fault");
+        driver.setOffsets(0, 0, MM);
+        driver.setEncoderDirections(EncoderDirection.REVERSED, EncoderDirection.REVERSED);
+        driver.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        sensor.integrate(0, 0, .1, .1);
+        driver.update();
+        check(Math.hypot(driver.getPosX(MM), driver.getPosY(MM)) > 15,
+                "wrong calibration must cause drift during pure rotation");
         try {
             driver.getPitch(DEGREES);
             throw new AssertionError("unavailable data");

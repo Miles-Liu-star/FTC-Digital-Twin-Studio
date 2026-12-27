@@ -6,10 +6,12 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl.ForceStopException;
 import studio.hardware.VirtualHardware;
+import studio.diagnostics.TelemetryProbe;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** The caller drives the clock by sending step commands. Pausing sends no commands. */
@@ -32,7 +34,15 @@ final class Session implements AutoCloseable {
     Map<String, Object> execute(JsonObject request) throws ReflectiveOperationException, IOException {
         String command = required(request, "cmd");
         switch (command) {
-            case "list" -> { return Map.of("state", state, "opModes", project.modes()); }
+            case "list" -> {
+                if (state == State.IDLE) {
+                    if (hardware != null) hardware.stop();
+                    hardware = null;
+                    services = null;
+                    hardware = new VirtualHardware(config);
+                }
+                return Map.of("state", state, "opModes", project.modes(), "diagnostics", diagnostics());
+            }
             case "init" -> init(required(request, "className"));
             case "start" -> {
                 require(state == State.INIT, command);
@@ -95,8 +105,13 @@ final class Session implements AutoCloseable {
         tick = 0;
         DesktopPlatform.reset();
         OpMode.blackboard.clear();
-        mode = project.load(id);
+        if (hardware != null) hardware.stop();
+        services = null;
+        hardware = null;
+        mode = null;
         hardware = new VirtualHardware(config);
+        mode = id.equals(TelemetryProbe.class.getName()) ? new TelemetryProbe(hardware.profile().getAsJsonObject())
+                : project.load(id);
         services = new DesktopServices(mode, hardware.hardwareMap());
         state = State.INIT;
         mode.resetRuntime();
@@ -112,23 +127,40 @@ final class Session implements AutoCloseable {
     private void callback(Runnable action) {
         mode.time = mode.getRuntime();
         try {
+            var before = services.latest();
             action.run();
-            mode.telemetry.update();
+            if (services.latest() == before) mode.telemetry.update();
             if (services.stopping()) close();
         } catch (ForceStopException terminated) {
             state = State.STOPPED;
+            services.seal();
             hardware.stop();
         }
     }
 
+    Map<String, Object> diagnostics() {
+        return diagnostics(services == null ? null : services.latest());
+    }
+
+    private Map<String, Object> diagnostics(DesktopServices.Publication publication) {
+        return Map.of("controller", state == State.IDLE ? "READY" : state.name(),
+                "thread", services == null ? "NOT_APPLICABLE" : services.thread(),
+                "config", config.toString(),
+                "devices", hardware == null ? List.of() : hardware.reports(),
+                "unsupportedCount", hardware == null ? 0 : hardware.unsupportedCount(),
+                "telemetrySequence", publication == null ? 0 : publication.sequence(),
+                "telemetryTime", publication == null ? 0 : publication.seconds());
+    }
+
     private Map<String, Object> snapshot() {
+        var publication = services.latest();
         var data = new LinkedHashMap<String, Object>();
         data.put("state", state);
         data.put("linear", mode instanceof LinearOpMode);
-        data.put("diagnostics", Map.of("thread", services.thread()));
+        data.put("diagnostics", diagnostics(publication));
         data.put("tick", tick);
         data.put("time", DesktopPlatform.nanoTime() / 1e9);
-        data.put("telemetry", services.telemetry());
+        data.put("telemetry", publication.lines());
         data.put("hardware", hardware.snapshot());
         data.put("pose", hardware.pose());
         return data;
@@ -141,23 +173,27 @@ final class Session implements AutoCloseable {
             catch (RuntimeException | LinkageError ignored) { /* already reported by caller */ }
         }
         if (hardware != null) hardware.stop();
+        if (services != null) services.seal();
         state = State.IDLE;
         mode = null;
-        services = null;
-        hardware = null;
     }
 
     @Override public void close() {
-        if (!active()) return;
+        if (!active()) {
+            if (hardware != null) hardware.stop();
+            return;
+        }
         state = State.STOPPED;
         try {
             mode.time = mode.getRuntime();
             if (mode instanceof LinearOpMode linear) services.stopLinear(linear);
             else {
+                var before = services.latest();
                 mode.stop();
-                mode.telemetry.update();
+                if (services.latest() == before) mode.telemetry.update();
             }
         } finally {
+            services.seal();
             hardware.stop();
         }
     }

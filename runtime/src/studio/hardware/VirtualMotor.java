@@ -55,10 +55,11 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
 
     private int sign() { return direction == Direction.REVERSE ? -1 : 1; }
 
-    @Override public synchronized void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
+    @Override public synchronized void setDirection(Direction direction) { requireOpen(); this.direction = Objects.requireNonNull(direction); }
     @Override public synchronized Direction getDirection() { return direction; }
 
     @Override public synchronized void setPower(double power) {
+        requireOpen();
         power = clip(power, -1, 1);
         shaftPower = switch (mode) {
             case STOP_AND_RESET_ENCODER -> 0;
@@ -72,6 +73,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void setVelocity(double ticksPerSecond) {
+        requireOpen();
         double speed = bench.maxTicksPerSecond();
         double power = clip(ticksPerSecond, -speed, speed) / speed;
         if (mode != RunMode.RUN_TO_POSITION) setMode(RunMode.RUN_USING_ENCODER);
@@ -87,6 +89,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void setVelocity(double speed, AngleUnit unit) {
+        requireOpen();
         setVelocity(unit.getUnnormalized().toDegrees(speed) / 360 * ticksPerTurn());
     }
 
@@ -95,6 +98,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void setMode(RunMode mode) {
+        requireOpen();
         this.mode = mode.migrate();
         if (this.mode == RunMode.STOP_AND_RESET_ENCODER) {
             shaftPower = velocity = ticks = target = 0;
@@ -102,9 +106,10 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized RunMode getMode() { return mode; }
-    @Override public synchronized void setTargetPosition(int position) { target = sign() * position; }
+    @Override public synchronized void setTargetPosition(int position) { requireOpen(); target = sign() * position; }
     @Override public synchronized int getTargetPosition() { return sign() * target; }
     @Override public synchronized void setTargetPositionTolerance(int tolerance) {
+        requireOpen();
         if (tolerance < 0) throw new IllegalArgumentException("Negative target tolerance");
         this.tolerance = tolerance;
     }
@@ -114,17 +119,19 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void setZeroPowerBehavior(ZeroPowerBehavior behavior) {
+        requireOpen();
         if (behavior == ZeroPowerBehavior.UNKNOWN) throw new IllegalArgumentException("Unknown zero power behavior");
         zero = Objects.requireNonNull(behavior);
     }
     @Override public synchronized ZeroPowerBehavior getZeroPowerBehavior() { return zero; }
-    @Override public synchronized void setPowerFloat() { zero = ZeroPowerBehavior.FLOAT; setPower(0); }
+    @Override public synchronized void setPowerFloat() { requireOpen(); zero = ZeroPowerBehavior.FLOAT; setPower(0); }
     @Override public synchronized boolean getPowerFloat() { return zero == ZeroPowerBehavior.FLOAT && shaftPower == 0; }
-    @Override public synchronized void setMotorEnable() { enabled = true; }
-    @Override public synchronized void setMotorDisable() { enabled = false; }
+    @Override public synchronized void setMotorEnable() { requireOpen(); enabled = true; }
+    @Override public synchronized void setMotorDisable() { requireOpen(); enabled = false; }
     @Override public synchronized boolean isMotorEnabled() { return enabled; }
 
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
+        requireOpen();
         mode = RunMode.RUN_WITHOUT_ENCODER;
         direction = Direction.FORWARD;
         zero = ZeroPowerBehavior.FLOAT;
@@ -134,6 +141,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void close() {
+        super.close();
         enabled = false;
         travel = 0;
         shaftPower = velocity = 0;

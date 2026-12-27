@@ -26,6 +26,7 @@ namespace Studio
         readonly Border statusBox;
         readonly Gamepads pads;
         readonly Dashboard dashboard;
+        readonly SystemDiagnostics diagnostics;
 
         RuntimeClient client;
         string state = "IDLE";
@@ -62,6 +63,7 @@ namespace Studio
             profile.Text = Path.GetFileNameWithoutExtension(config) + "  ·  虚拟台架 / 未标定";
             profile.ToolTip = config;
             dashboard = new Dashboard(Window);
+            diagnostics = new SystemDiagnostics(Window, config);
             pads = new Gamepads(Window, args.Length >= 5 ? args[4] : Path.Combine("config", "input.json"));
 
             Window.Loaded += delegate { Reload(); };
@@ -139,6 +141,7 @@ namespace Studio
             dashboard.Display("正在读取 TeamCode…");
             state = "IDLE";
             linear = false;
+            diagnostics.Reset(state);
             try {
                 client = new RuntimeClient(java, classpath, project, config);
                 Request("list");
@@ -166,6 +169,7 @@ namespace Studio
             pads.Clear();
             dashboard.Clear();
             dashboard.Display(message, true);
+            diagnostics.Fail(message, client == null);
             Controls();
             CloseIfRequested();
         }
@@ -196,6 +200,7 @@ namespace Studio
             if (!autoStep) Controls();
             object body = new { cmd = command };
             if (command == "init") {
+                diagnostics.Reset("初始化中");
                 dashboard.Clear();
                 dashboard.Display("正在编译并初始化 " + Selected.name + "…");
                 body = new { cmd = command, className = Selected.className };
@@ -206,19 +211,23 @@ namespace Studio
                 pending = null;
                 state = reply.state;
                 if (state == "ERROR") {
+                    diagnostics.Render(reply);
                     Fail(reply.error ?? "运行失败。");
                     return;
                 }
                 if (command == "list") {
+                    diagnostics.Render(reply);
                     var entries = reply.opModes ?? new Mode[0];
                     modes.ItemsSource = entries;
-                    modes.SelectedItem = entries.FirstOrDefault(m => m.supported != false) ?? entries.FirstOrDefault();
+                    modes.SelectedItem = entries.FirstOrDefault(m => m.supported != false && m.kind == "TeleOp")
+                        ?? entries.FirstOrDefault(m => m.supported != false) ?? entries.FirstOrDefault();
                     dashboard.Select(Selected);
                 } else {
                     linear = reply.linear;
                     var now = clock.ElapsedMilliseconds;
                     if (!autoStep || !AutoAdvance || now >= nextRender) {
                         dashboard.Render(reply);
+                        diagnostics.Render(reply);
                         nextRender = now + 80;
                     }
                     if ((command == "start" || command == "init") && AutoAdvance && !stopping) {

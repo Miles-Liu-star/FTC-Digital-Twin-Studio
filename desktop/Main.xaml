@@ -32,6 +32,47 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </Style>
+        <Style x:Key="DiagnosticValue" TargetType="TextBlock" BasedOn="{StaticResource Title}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Margin" Value="0,3,6,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="DeviceCell" TargetType="TextBlock" BasedOn="{StaticResource InputLabel}">
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="Foreground" Value="#213C5B"/>
+        </Style>
+        <DataTemplate x:Key="RegisteredDevice">
+            <Border BorderBrush="#E5EBF4" BorderThickness="0,0,0,1" Padding="0,3">
+                <StackPanel>
+                    <Grid MinHeight="19">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.6*"/>
+                            <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="124"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource DeviceCell}" Text="{Binding name}" ToolTip="{Binding id}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource DeviceCell}" Grid.Column="1" Text="{Binding type}"/>
+                        <TextBlock Style="{StaticResource DeviceCell}" Grid.Column="2" Text="{Binding implementation}"/>
+                        <TextBlock Style="{StaticResource DeviceCell}" Grid.Column="3" Text="{Binding HubPort}"/>
+                        <TextBlock Grid.Column="4" Text="{Binding status}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource DeviceCell}">
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Foreground" Value="#385ECE"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding status}" Value="READY"><Setter Property="Foreground" Value="#00765D"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding status}" Value="ERROR"><Setter Property="Foreground" Value="#B12141"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding status}" Value="NOT_CONFIGURED"><Setter Property="Foreground" Value="#965609"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <TextBlock Text="{Binding reason}" Foreground="#90510A" FontSize="12" TextWrapping="Wrap"
+                               Visibility="{Binding ReasonVisibility}"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
         <Style TargetType="{x:Type Control}">
             <Setter Property="Focusable" Value="False"/>
         </Style>
@@ -171,6 +212,8 @@
                 </Border>
                 <Button DockPanel.Dock="Right" Name="Export" Content="导出回放" Margin="7,0,0,0"
                         IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
+                <Button DockPanel.Dock="Right" Name="Diagnostics" Content="系统诊断" Margin="7,0,0,0"
+                        Background="#E6EFFF" Foreground="#2352B4" ToolTip="查看运行环境、遥测发布及设备注册状态"/>
                 <Button DockPanel.Dock="Right" Name="Reload" Content="重新加载" Margin="7,0,0,0" ToolTip="重新读取项目和硬件配置"/>
                 <Button DockPanel.Dock="Right" Name="Browse" Content="切换项目" ToolTip="选择受信任的 FTC 工程根目录"/>
                 <TextBlock Name="Project" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"
@@ -201,7 +244,7 @@
                           HorizontalContentAlignment="Stretch" Padding="10,3" FontSize="14"/>
             </DockPanel>
         </Border>
-        <Border DockPanel.Dock="Bottom" Margin="16,0,16,14" Style="{StaticResource Panel}" Padding="18,10">
+        <Border Name="InputPanel" DockPanel.Dock="Bottom" Margin="16,0,16,14" Style="{StaticResource Panel}" Padding="18,10">
             <StackPanel>
                 <DockPanel>
                     <TextBlock Text="输入设置" Style="{StaticResource Title}" Margin="0,0,12,0"/>
@@ -240,13 +283,13 @@
         </Border>
         <Grid Margin="16,14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.21*"/><ColumnDefinition Width="14"/><ColumnDefinition/>
+                <ColumnDefinition Name="DetailWidth" Width="1.21*"/><ColumnDefinition Width="14"/><ColumnDefinition/>
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource Panel}">
+            <Border Name="HardwarePanel" Style="{StaticResource Panel}">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <TextBlock Text="虚拟硬件" Style="{StaticResource Title}"/>
-                        <TextBlock Name="Sensors" Style="{StaticResource Caption}" HorizontalAlignment="Right" TextWrapping="Wrap"/>
+                        <TextBlock Name="Sensors" Margin="10,0,0,0" Style="{StaticResource Caption}" HorizontalAlignment="Right" TextWrapping="Wrap"/>
                     </DockPanel>
                     <Grid>
                         <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,28">
@@ -281,6 +324,54 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
+                </DockPanel>
+            </Border>
+            <Border Name="DiagnosticPanel" Style="{StaticResource Panel}" Visibility="Collapsed">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock Text="系统诊断" Style="{StaticResource Title}"/>
+                        <TextBlock Name="Connection" Foreground="#245BC5" Margin="14,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="手柄输入仍然有效" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                    </DockPanel>
+                    <Border DockPanel.Dock="Top" CornerRadius="6" Background="#F2F6FC" Padding="14,10">
+                        <UniformGrid Columns="3" Rows="2">
+                            <StackPanel><TextBlock Style="{StaticResource Caption}" Text="Robot Controller"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="ControllerState"/></StackPanel>
+                            <StackPanel><TextBlock Style="{StaticResource Caption}" Text="OpMode"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="ModeState"/></StackPanel>
+                            <StackPanel><TextBlock Style="{StaticResource Caption}" Text="LinearOpMode 线程"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="ThreadState"/></StackPanel>
+                            <StackPanel Margin="0,9,0,0"><TextBlock Style="{StaticResource Caption}" Text="HardwareMap"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="RegistryState"/></StackPanel>
+                            <StackPanel Margin="0,9,0,0"><TextBlock Style="{StaticResource Caption}" Text="遥测发布序号 / 仿真时间"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="TelemetryState"/></StackPanel>
+                            <StackPanel Margin="0,9,0,0"><TextBlock Style="{StaticResource Caption}" Text="未支持的操作种数" ToolTip="按设备和操作去重，仅统计本次实际触发的虚拟硬件限制。"/>
+                                <TextBlock Style="{StaticResource DiagnosticValue}" Name="UnsupportedCount"/></StackPanel>
+                        </UniformGrid>
+                    </Border>
+                    <TextBox DockPanel.Dock="Top" Name="RuntimeError" Margin="0,8,0,0" Padding="9,6"
+                             Background="#FFF1F2" Foreground="#A51638" BorderThickness="0" MaxHeight="80"
+                             IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,12,0,8">
+                        <TextBlock Text="设备注册表" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                        <TextBlock Name="DiagnosticConfig" TextAlignment="Right" Style="{StaticResource InputLabel}"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.6*"/>
+                                    <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="124"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Caption}" Text="名称"/>
+                                <TextBlock Style="{StaticResource Caption}" Grid.Column="1" Text="SDK 类型"/>
+                                <TextBlock Style="{StaticResource Caption}" Grid.Column="2" Text="虚拟实现"/>
+                                <TextBlock Style="{StaticResource Caption}" Grid.Column="3" Text="Hub / 端口"/>
+                                <TextBlock Style="{StaticResource Caption}" Grid.Column="4" Text="设备状态"/>
+                            </Grid>
+                            <ItemsControl Name="Registry" ItemTemplate="{StaticResource RegisteredDevice}"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource Panel}">

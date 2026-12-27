@@ -29,9 +29,10 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     private static final double POD_TICKS_MM = 19.89436789f;
     private double ticksMm = POD_TICKS_MM, yawScalar = 1;
     private double offsetX, offsetY, countX, countY;
-    private int directionX = 1, directionY = 1;
+    private int directionX, directionY;
     private double x, y, heading, vx, vy, omega, calibrating;
     private int loopMicros;
+    private boolean sampled;
 
     VirtualPinpoint(String name, double xOffsetMm, double yOffsetMm, boolean xReversed, boolean yReversed) {
         this(new Bus(), name, xOffsetMm, yOffsetMm, xReversed, yReversed);
@@ -42,10 +43,11 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
         super(bus.client(), false);
         bus.sensor = this;
         this.name = name;
-        mountX = xOffsetMm;
-        mountY = yOffsetMm;
-        polarityX = xReversed ? -1 : 1;
-        polarityY = yReversed ? -1 : 1;
+        // The loaded calibration is the power-on calibration. TeamCode may override it.
+        offsetX = mountX = xOffsetMm;
+        offsetY = mountY = yOffsetMm;
+        directionX = polarityX = xReversed ? -1 : 1;
+        directionY = polarityY = yReversed ? -1 : 1;
     }
 
     @Override public String getDeviceName() { return name; }
@@ -69,7 +71,11 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     }
 
     @Override public synchronized void resetDeviceConfigurationForOpMode() { isInitialized = false; }
-    @Override public synchronized void close() { closed = true; isInitialized = false; }
+    @Override public synchronized void close() {
+        closed = true;
+        isInitialized = false;
+        vx = vy = omega = 0;
+    }
 
     private IllegalArgumentException invalid(String reason) {
         fault = name + ": " + reason;
@@ -101,7 +107,7 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
         if (calibrating > 0) return "Calibrating Pinpoint IMU";
         return switch (getDeviceStatus()) {
             case READY -> lastUnsupported;
-            case NOT_READY -> "Waiting for first update()";
+            case NOT_READY -> loopMicros == 0 ? "Waiting for first motion sample" : "Waiting for first update()";
             case CALIBRATING -> "Calibrating Pinpoint IMU";
             default -> getDeviceStatus().name();
         };
@@ -145,7 +151,13 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
         omega = turn / seconds;
     }
 
-    @Override public synchronized void update() { super.update(); }
+    @Override public synchronized void update() {
+        super.update();
+        sampled = loopMicros != 0;
+    }
+    // The transport's NOT_READY sentinel is not a real measurement interval.
+    @Override public synchronized int getLoopTime() { return sampled ? super.getLoopTime() : 0; }
+    @Override public synchronized double getFrequency() { return sampled ? super.getFrequency() : 0; }
     @Override public synchronized void update(ReadData data) { super.update(data); }
     @Override public synchronized void setPosition(Pose2D position) { super.setPosition(position); }
     @Override public synchronized void setOffsets(double x, double y, DistanceUnit unit) {
@@ -157,7 +169,7 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
 
     // The modeled V2 protocol supports fixed bulk reads only.
     @Override public void setBulkReadScope(Register... registers) { throw unsupported("setBulkReadScope"); }
-    @Override public void setErrorDetectionType(ErrorDetectionType type) {
+    @Override public synchronized void setErrorDetectionType(ErrorDetectionType type) {
         if (type == ErrorDetectionType.CRC) throw unsupported("CRC");
         super.setErrorDetectionType(type);
     }
@@ -168,13 +180,15 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     // Register numbers and control bitmasks from Hardware 12 GoBildaPinpointDriver.
     private synchronized byte[] read(int register, int size) {
         initializeIfNecessary();
-        if (size != 4 && size != 5 && size != 40) throw unsupported("read size " + size);
-        ByteBuffer b = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
-        if (register == 18 && size == 40) {
-            // The SDK treats loopTime=0 as a corrupt read. Before the first tick reserve
-            // the minimum nonzero interval and explicitly mark the sample NOT_READY.
+        if (register == 18 ? size != 40 : size != 4 && size != 5) throw unsupported("read size " + size);
+        // readRegister() invokes checkCRC() even with LOCAL_TEST selected. A V2
+        // peripheral has four-byte scalar registers, without the V3 CRC trailer.
+        ByteBuffer b = ByteBuffer.allocate(register == 18 ? 40 : 4).order(ByteOrder.LITTLE_ENDIAN);
+        if (register == 18) {
+            // LOCAL_TEST rejects loopTime < 1 for position and <= 1 for velocity.
+            // No sample yet: use its minimum packet interval with status NOT_READY.
             int state = calibrating > 0 ? 2 : loopMicros == 0 ? 0 : 1;
-            b.putInt(state).putInt(Math.max(1, loopMicros));
+            b.putInt(state).putInt(loopMicros == 0 ? 2 : loopMicros);
             b.putInt((int) Math.round(countX)).putInt((int) Math.round(countY));
             b.putFloat((float) x).putFloat((float) y).putFloat((float) heading);
             b.putFloat((float) vx).putFloat((float) vy).putFloat((float) omega);

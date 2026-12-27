@@ -78,6 +78,8 @@ public final class RegistryTest {
         lookupError(() -> map.get(DcMotorEx.class, "Grip"), "type mismatch", "Grip", "DcMotorEx", config.toString());
         check(robot.devices().size() == 4, "Lookup must not create new devices");
 
+        lookupError(() -> map.dcMotor.get("Grip"), "type mismatch", "DcMotor", "Grip", config.toString());
+        lookupError(() -> map.servo.get("absent"), "not configured", "Servo", "absent", config.toString());
         left.setPower(0.25);
         invalidReload(robot, other, PROFILE.replace("[\"Orientation\"]", "[\"LeftFront\"]"), "Duplicate hardware name");
         invalidReload(robot, other, PROFILE.replace("motor-b", "motor-a"), "Duplicate device ID");
@@ -92,6 +94,12 @@ public final class RegistryTest {
         Files.writeString(other, PROFILE.replace("LeftFront", "Replacement"));
         robot.reload(other);
         HardwareMap current = robot.hardwareMap();
+        try {
+            left.setMotorEnable();
+            throw new AssertionError("old motor was re-enabled after reload");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("closed"), "wrong stop reason");
+        }
         check(!left.isMotorEnabled() && current.tryGet(DcMotor.class, "LeftFront") == null
                 && current.get(DcMotorEx.class, "Replacement") != left
                 && current.dcMotor.get("RightFront") != right, "Reload retained stale hardware");

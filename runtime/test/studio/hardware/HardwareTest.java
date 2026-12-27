@@ -40,6 +40,9 @@ public final class HardwareTest {
         near(-103, motor.getCurrentPosition());
         expectUnsupported(() -> motor.getVelocity(AngleUnit.RADIANS));
         expectUnsupported(() -> motor.getPortNumber());
+        expectUnsupported(() -> motor.getPortNumber());
+        expectUnsupported(() -> motor.getCurrent(org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit.AMPS));
+        check(robot.unsupportedCount() == 3, "unsupported device/operation pairs not counted");
 
         motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         near(0, motor.getCurrentPosition());

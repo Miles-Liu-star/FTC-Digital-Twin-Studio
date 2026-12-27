@@ -30,7 +30,14 @@ namespace Studio
         public int encoder { get; set; }
         public string direction { get; set; }
         public double? position { get; set; }
-        public double yaw { get; set; }
+        public double? yaw { get; set; }
+        public double? pitch { get; set; }
+        public double? roll { get; set; }
+        public double? yawRate { get; set; }
+        public double? x { get; set; }
+        public double? y { get; set; }
+        public double? heading { get; set; }
+        public string status { get; set; }
     }
 
     internal sealed class Reply
@@ -43,6 +50,7 @@ namespace Studio
         public double time { get; set; }
         public string[] telemetry { get; set; }
         public Dictionary<string, Device> hardware { get; set; }
+        public RuntimeDiagnostics diagnostics { get; set; }
     }
 
     // Store only the current run. Keep raw JSON, including fields not displayed

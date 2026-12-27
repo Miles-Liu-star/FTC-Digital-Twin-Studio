@@ -97,20 +97,29 @@ namespace Studio
             if (reply.hardware == null) return;
             hardware.Visibility = Visibility.Visible;
             empty.Visibility = Visibility.Collapsed;
-            var imus = new List<string>();
+            var readings = new List<string>();
             foreach (var pair in reply.hardware) {
                 var data = pair.Value;
                 if (data.type == "imu") {
-                    imus.Add(pair.Key + "  ·  静态航向 " + data.yaw.ToString("F1") + "°");
+                    readings.Add(String.Format("{0}   航向 {1}°   俯仰 {2}°   横滚 {3}°   Z 轴 {4}°/s",
+                        pair.Key, Number(data.yaw), Number(data.pitch), Number(data.roll), Number(data.yawRate)));
                     continue;
                 }
+                if (data.type == "pinpoint") {
+                    readings.Add(String.Format("Pinpoint / {0}   {1}   X {2}   Y {3} mm   航向 {4}°",
+                        pair.Key, data.status, Number(data.x), Number(data.y), Number(data.heading)));
+                    continue;
+                }
+                if (data.type != "motor" && data.type != "servo") continue;
                 DeviceRow row;
                 if (!rows.TryGetValue(pair.Key, out row)) {
                     rows.Add(pair.Key, row = new DeviceRow(pair.Key, data));
                     (data.type == "motor" ? motors : servos).Items.Add(row);
                 } else row.Update(data);
             }
-            sensors.Text = String.Join("  /  ", imus);
+            sensors.Text = String.Join(Environment.NewLine, readings);
         }
+
+        static string Number(double? value) { return value.HasValue ? value.Value.ToString("F1") : "—"; }
     }
 }

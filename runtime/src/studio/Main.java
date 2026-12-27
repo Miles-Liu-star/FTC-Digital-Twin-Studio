@@ -50,7 +50,7 @@ public final class Main {
                             try {
                                 out.println(process(session, line));
                             } catch (Exception | LinkageError | AssertionError error) {
-                                out.println(report(error));
+                                out.println(report(error, session));
                             } finally {
                                 deadline.cancel(false);
                             }
@@ -73,7 +73,7 @@ public final class Main {
                 watchdog.schedule(timeout, 20, TimeUnit.SECONDS);
             }
         } catch (Exception | LinkageError | AssertionError error) {
-            out.println(report(error));
+            out.println(report(error, null));
             failed = true;
         }
         // A misbehaving user thread must not keep the child process alive after the pipe closes.
@@ -103,17 +103,20 @@ public final class Main {
         }
     }
 
-    private static String report(Throwable error) {
+    private static String report(Throwable error, Session session) {
         error.printStackTrace(System.err);
         Throwable cause = error;
         while (cause.getCause() != null && cause != cause.getCause()) cause = cause.getCause();
-        String text = cause.toString();
+        String text = error == cause ? cause.toString() : error + " — " + cause;
         for (var frame : cause.getStackTrace()) {
             if (frame.getClassName().startsWith("org.firstinspires.ftc.teamcode.")) {
                 text += " at " + frame;
                 break;
             }
         }
-        return JSON.toJson(Map.of("state", "ERROR", "error", text));
+        var diagnostic = new java.util.LinkedHashMap<String, Object>();
+        if (session != null) diagnostic.putAll(session.diagnostics());
+        diagnostic.put("controller", "ERROR");
+        return JSON.toJson(Map.of("state", "ERROR", "error", text, "diagnostics", diagnostic));
     }
 }

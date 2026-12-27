@@ -12,7 +12,9 @@ import java.util.concurrent.TimeUnit;
 
 /** Same package for the SDK's package-private service binding and start hook. */
 public final class DesktopServices implements OpModeServices {
-    private volatile List<String> lines = List.of();
+    public record Publication(long sequence, double seconds, List<String> lines) {}
+    private volatile Publication latest = new Publication(0, 0, List.of());
+    private boolean sealed;
     private volatile boolean stopping;
 
     public DesktopServices(OpMode mode, HardwareMap map) {
@@ -61,15 +63,17 @@ public final class DesktopServices implements OpModeServices {
     }
 
     public void start(OpMode mode) { mode.internalStart(); }
-    public List<String> telemetry() { return lines; }
+    public Publication latest() { return latest; }
+    public synchronized void seal() { sealed = true; }
     public boolean stopping() { return stopping; }
 
-    @Override public void refreshUserTelemetry(TelemetryMessage message, double interval) {
+    @Override public synchronized void refreshUserTelemetry(TelemetryMessage message, double interval) {
+        if (sealed) return;
         var result = new ArrayList<String>();
         message.getDataStrings().forEach((key, value) ->
                 result.add(key.startsWith("\0") ? value : key + " : " + value));
         message.getDataNumbers().forEach((key, value) -> result.add(key + " : " + value));
-        lines = List.copyOf(result);
+        latest = new Publication(latest.sequence() + 1, DesktopPlatform.nanoTime() / 1e9, List.copyOf(result));
     }
 
     @Override public void requestOpModeStop(OpMode mode) {

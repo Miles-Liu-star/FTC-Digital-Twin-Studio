@@ -16,10 +16,11 @@ final class VirtualServo extends VirtualDevice implements Servo {
 
     VirtualServo(String name) { super(name); }
 
-    @Override public synchronized void setDirection(Direction direction) { this.direction = Objects.requireNonNull(direction); }
+    @Override public synchronized void setDirection(Direction direction) { requireOpen(); this.direction = Objects.requireNonNull(direction); }
     @Override public synchronized Direction getDirection() { return direction; }
 
     @Override public synchronized void scaleRange(double low, double high) {
+        requireOpen();
         low = clip(low, 0, 1);
         high = clip(high, 0, 1);
         if (low >= high) throw new IllegalArgumentException("Servo low limit must be less than high");
@@ -28,6 +29,7 @@ final class VirtualServo extends VirtualDevice implements Servo {
     }
 
     @Override public synchronized void setPosition(double position) {
+        requireOpen();
         double value = clip(position, 0, 1);
         output = min + (max - min) * (direction == Direction.REVERSE ? 1 - value : value);
     }
@@ -39,6 +41,7 @@ final class VirtualServo extends VirtualDevice implements Servo {
     }
 
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
+        requireOpen();
         direction = Direction.FORWARD;
         scaleRange(0, 1);
     }

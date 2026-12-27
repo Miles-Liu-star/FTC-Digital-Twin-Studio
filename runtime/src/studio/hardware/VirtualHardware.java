@@ -6,12 +6,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import com.qualcomm.robotcore.hardware.HardwareMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +90,10 @@ public final class VirtualHardware {
         var nextDrive = new PlanarDrive(config.drive, next.devices());
         if (registry != null) stop();
         drive = nextDrive;
+        var initial = drive.advance();
+        for (var entry : next.entries()) {
+            if (entry.implementation() instanceof VirtualImu imu) imu.sample(initial, 0);
+        }
         stopped = false;
         registry = next;
         profile = candidate;

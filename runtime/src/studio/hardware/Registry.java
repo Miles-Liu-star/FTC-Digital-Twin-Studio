@@ -19,9 +19,24 @@ final class Registry extends HardwareMap {
     Registry(Path config, List<String> hubs) {
         super(null, null);
         this.config = config;
+        dcMotor = diagnosticMapping(dcMotor);
+        servo = diagnosticMapping(servo);
+        crservo = diagnosticMapping(crservo);
         if (hubs != null) for (String name : hubs) {
             if (!this.hubs.add(valid(name))) throw new IllegalArgumentException("Duplicate hub " + name);
         }
+    }
+
+    private <T extends HardwareDevice> DeviceMapping<T> diagnosticMapping(DeviceMapping<T> original) {
+        var mapping = new DeviceMapping<T>(original.getDeviceTypeClass()) {
+            @Override public T get(String name) {
+                if (!contains(name.trim()))
+                    throw new IllegalArgumentException(problem(getDeviceTypeClass(), name, null));
+                return super.get(name);
+            }
+        };
+        allDeviceMappings.set(allDeviceMappings.indexOf(original), mapping);
+        return mapping;
     }
 
     private static String valid(String value) {
@@ -65,19 +80,24 @@ final class Registry extends HardwareMap {
     @Override public HardwareDevice get(String name) { return get(HardwareDevice.class, name); }
 
     @Override public <T> T get(Class<? extends T> type, String name) {
-        T value = tryGet(type, name);
-        if (value == null) throw new IllegalArgumentException(problem(type, name, null));
-        return value;
+        return lookup(type, name, true);
     }
 
     @Override public <T> T tryGet(Class<? extends T> type, String name) {
+        return lookup(type, name, false);
+    }
+
+    private <T> T lookup(Class<? extends T> type, String name, boolean required) {
         T value;
         try {
             value = super.tryGet(type, name);
         } catch (RuntimeException | LinkageError error) {
             throw new IllegalStateException(problem(type, name, error), error);
         }
-        if (value == null) problem(type, name, null);
+        if (value == null) {
+            String message = problem(type, name, null);
+            if (required) throw new IllegalArgumentException(message);
+        }
         return value;
     }
 

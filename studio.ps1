@@ -243,7 +243,10 @@ try {
             if ($Mode -eq 'InputTest') { break }
             Invoke-StudioJava studio.LinearTest $Config
             Invoke-StudioJava studio.hardware.RegistryTest
+            Invoke-StudioJava studio.hardware.BioBuzzTest $Config
             Invoke-StudioJava studio.hardware.HardwareTest $Config
+            Invoke-StudioJava studio.hardware.PinpointTest
+            Invoke-StudioJava studio.hardware.MotionTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
             & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig
