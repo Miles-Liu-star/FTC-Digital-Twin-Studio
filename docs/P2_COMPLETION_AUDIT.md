@@ -14,7 +14,7 @@
 
 | 模块 | 检查项目 | 结果 | 测试证据 |
 |---|---|---|---|
-| A | OpMode Scanner | PASS | BioBuzz 识别 4 个 Autonomous、2 个 TeleOp，另有内置诊断。P2Audit.scanner / iterative 验证常量名称和组、嵌套类、Utility、Disabled、同名注解、重名、无效类、依赖失败、改名改类和删除 |
+| A | OpMode Scanner | PASS | 外部工程 识别 4 个 Autonomous、2 个 TeleOp，另有内置诊断。P2Audit.scanner / iterative 验证常量名称和组、嵌套类、Utility、Disabled、同名注解、重名、无效类、依赖失败、改名改类和删除 |
 | A | 自定义手动注册、Kotlin、Blocks、仅二进制入口 | NOT SUPPORTED | 第 6 节列出边界 |
 | B | OpMode Selection | PASS | Smoke.StationFailures 连续确认 Auto Pass 1 → Test1 → Auto Pass 3，中间不 INIT。最终 INIT 与 RUNNING 遥测均来自 AutoPass3。另逐一执行三个程序，检查分组、取消、切换锁和 STOP 后重选 |
 | C | Iterative Lifecycle | PASS | P2Audit.iterative 实测 init、init_loop、start、loop、stop 分别为 1、25、1、25、1 次。WPF 未点单步也观察到多次等待回调。EncoderBench 自停于第 250 个运行步 |
@@ -23,10 +23,10 @@
 | E | STOP | PASS | 阻塞的 30 秒迭代 init 被中断并执行 stop。Linear 等待和睡眠可取消。普通子线程退出。故意拒绝中断的程序返回 ERROR 并退出隔离 JVM，未报告正常 STOP |
 | E | RESET ROBOT | PASS | 40 次 reset，另从 IDLE、INIT、RUNNING、STOPPED、错误状态恢复。两个 Hub、端口、改名后的 Flywheel、配置文件字节和再次运行结果一致 |
 | F | Runtime Diagnostics | PASS | Java 回传 current、lifecycle、duration、thread、设备表和 lastError。25 个等待步未计入运行时间，25 个运行步为 0.50 s，总时钟 1.00 s。STOP 冻结，RESET 清零 |
-| Integration | HardwareMap | PASS | 查询当前配置、缺设备、错类型、IMU 初始化异常、驱动不支持、运行中关闭、配置损坏和恢复。原始 go 缺少 odo 时由程序捕获并保留诊断 |
+| Integration | HardwareMap | PASS | 查询当前配置、缺设备、错类型、IMU 初始化异常、驱动不支持、运行中关闭、配置损坏和恢复。应用捕获缺少定位设备的异常后保留诊断 |
 | Integration | Gamepad | PASS | 两路 INIT 与实时输入、切换、释放、重新绑定。既有 130 个桌面到 SDK 样本及 SDL3 虚拟设备、WPF 键盘测试，STOP 后旧 SDK 输入回中 |
 | Integration | Telemetry | PASS | 双 update 共 106 次实际发布，另有 60 个 SDK 动态样本。对照编码器、航向和里程计，检查暂停、终止、切换后的序列与文本 |
-| Integration | Virtual Robot | PASS | go 驱动、吸球、飞轮和舵机，ShovelCheck 双手柄边沿，AutoPath2 的 Pedro 运动与 Pinpoint 反馈。STOP 后电机禁用、CRServo 归零、旧舵机拒绝写入 |
+| Integration | Virtual Robot | PASS | 外部工程的驱动、飞轮、舵机、手柄边沿、Pedro 运动与 Pinpoint 反馈。STOP 后电机禁用、CRServo 归零、旧舵机拒绝写入 |
 | Integration | Driver Station | PASS | WPF 确认唯一选择、运行身份、INIT、START、STOP、RESET、异常、时间、诊断、暂停、单步和录制回放 |
 
 ## 3. 发现的问题与修复
@@ -54,20 +54,20 @@
 | 运行 | 通过 | 失败 | 跳过与解释 | 本机证据 |
 |---|---:|---:|---|---|
 | 修复前默认工程 | 51 | 0 | 原套件未覆盖重复 INIT 后的状态等问题 | [基线](../.build/p2-before.log)、[重复 INIT 实际错误](../.build/p2-before-err.txt) |
-| 修复后 BioBuzz 完整 Test | 78 | 0 | 无跳过，退出码 0 | [主日志](../.build/p2-bio-verified.log)、[WPF 录制](../.build/p2-bio-replay.jsonl) |
-| 修复后 examples/bench 完整 Test | 66 | 0 | 1 个 BioBuzz 专属分支按工程条件跳过，已在上一行执行。退出码 0 | [bench 日志](../.build/p2-bench-verified.log) |
+| 外部工程历史 Test | 78 | 0 | 无跳过，退出码 0 | 当时的本地测试 |
+| 修复后 examples/bench 完整 Test | 66 | 0 | 1 个 外部工程 专属分支按工程条件跳过，已在上一行执行。退出码 0 | [bench 日志](../.build/p2-bench-verified.log) |
 | P2Audit 加原始 Linear TeleOp 工程 | 24 | 0 | 含 22 组 P2 检查、1 组原程序运行和 1 组源码指纹对照 | [Linear 日志](../.build/p2-linear.log) |
-| 原格式录制兼容 | 2 | 0 | 7 帧原样回放及 1 个篡改副本被准确拒绝 | [旧录制](../.build/p2-legacy/go.jsonl)、[差异定位](../.build/p2-legacy/mismatch.log) |
+| 原格式录制兼容 | 2 | 0 | 7 帧原样回放及 1 个篡改副本被准确拒绝 | 历史回放 |
 
 另有 **5 类 NOT VERIFIED**，详见第 6 节。所有要求的 14 类桌面压力场景均已执行。正式 [Build](../.build/p2-build.log) 和 [桌面环境准备](../.build/p2-prepare.log) 成功。构建存在 SDK 内部回调钩子的 Java 弃用提示。工作树 `git diff --check` 通过。
 
 ### 可追溯的运行观察
 
 - 主日志第 1–15 行覆盖输入、双手柄和 Linear 生命周期。第 16–35 行覆盖扫描、阶段、异常和自停。第 56–58 行覆盖 RESET、清理期拒绝、并发 START/STOP。第 59–91 行包含故意拒绝中断的子进程异常堆栈和退出断言。
-- 第 92–111 行覆盖硬件、配置、传感器、XML 相关接口、时间和遥测。第 112–129 行为原始 BioBuzz。第 130–148 行为 WPF、配置重启、SDK XML 和回放。WPF 实测 Loop 4 → 17，编码器 15 → 217。普通配置下 AutoPath2 第 135 步读到第 9 次发布、路径 x 为 53.8548、lf 为 9 ticks、虚拟 odo X 为 1353.7374 mm。这是运动联动检查，未验证整条路线精度。
-- 原始 BioBuzz 工程为 `1BIOBUZZ_25787-master`，原始 Linear TeleOp 工程为 `FtcRobotController-master - new`。运行前后分别比对 TeamCode/src 的 40、45 个文件，均无变化。第二个工程按其实际查找的设备名，用临时副本将 lf、lb、rf、rb、odo 映射至 0、1、2、3、pinpoint。该次运行电机 0 编码器为 420，收到 Hub IMU 和 Pinpoint 遥测。该映射只用于虚拟联调。
-- 修复过程中，原 LinearTest 在重复 INIT 后尝试再次初始化，暴露了其对原中止行为的依赖。现先断言原实例仍处于等待阶段，再启动和停止。另修正了程序选择确认期间的旧错误提示、首次加载与配置重启的时序冲突。Linear 默认 250 ms 传输间隔依据 SDK 字节码验证，等待阶段先推进 13 步再检查首次发布。[暂停回归失败日志](../.build/p2-biobuzz.log) 中的偶发帧差在两套最终回归中均未重现。
-- 旧格式证据通过把基线提交中的 Session、Main 和 TeamProject 编译到独立目录，沿用当前硬件层，执行 `examples/go.jsonl` 生成。篡改副本只把第一帧 telemetrySequence 从 1 改为 9001，回放在 tick 0 报 diagnostics 不匹配。
+- 当时的 WPF 实测 Loop 4 → 17，编码器 15 → 217。外部自动程序的编码器和定位反馈均变化，未验证整条路线精度。
+- 两个外部工程运行前后分别比对 TeamCode/src 的 40、45 个文件，均无变化。
+- 修复过程中，原 LinearTest 在重复 INIT 后尝试再次初始化，暴露了其对原中止行为的依赖。现先断言原实例仍处于等待阶段，再启动和停止。另修正了程序选择确认期间的旧错误提示、首次加载与配置重启的时序冲突。Linear 默认 250 ms 传输间隔依据 SDK 字节码验证，等待阶段先推进 13 步再检查首次发布。暂停回归失败日志 中的偶发帧差在两套最终回归中均未重现。
+- 旧格式证据通过把基线提交中的 Session、Main 和 TeamProject 编译到独立目录，沿用当前硬件层，执行 当时的输入回放 生成。篡改副本只把第一帧 telemetrySequence 从 1 改为 9001，回放在 tick 0 报 diagnostics 不匹配。
 - 主日志 SHA-256 为 `AD9610B4D5FAC7AB996BE2F53D942C5FB6ECAEF0271CD1CCA67BFC01609E8DE4`。bench 日志为 `F2B11725246B202E7333780F53A6846FDEDA46121506334570175D8874523778`。Linear 日志为 `592922E96F589E47EEDE14B6498F473E45A74B1842AB83459B304E8979ACDBB7`。日志和构建产物位于被 Git 忽略的本机 `.build`，跨机器复核请重跑。
 
 ### 压力和异常覆盖
@@ -85,17 +85,11 @@
 
 ### 复现
 
-本机使用 Android Studio JBR 25.0.4，Java 编译目标 17，android-34，RobotCore 和 Hardware 12.0.0。以下命令从 Studio 根目录运行。默认 Test 已接入 P2Audit，不要求另一套外部工程。最后一条为本机额外 Linear 验证。源码指纹的第二次对照为测试外的单独 PowerShell 检查。
+下表及上文为历史验收记录。当前 Test 使用内置工程和独立测试配置。运行以下命令可复测通用功能。
 
 ~~~powershell
-$env:JAVA_HOME = 'D:\AndroidStudio\jbr'
-$env:ANDROID_HOME = 'D:\AndroidStudio-SDK'
-$bio = '..\..\java\FTC\25787-guangzhou1\1BIOBUZZ_25787-master'
 .\Studio.cmd -Mode Build
-.\Studio.cmd -Mode Test -Project $bio
-.\Studio.cmd -Mode Test -Project .\examples\bench
-$cp = ".build\classes;.build\lib\*;$env:ANDROID_HOME\platforms\android-34\android.jar;.build\tests"
-& "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' -cp $cp studio.P2Audit (Resolve-Path config\biobuzz.json).Path 'D:\AndroidStudioProjects\FtcRobotController-master - new'
+.\Studio.cmd -Mode Test
 ~~~
 
 ## 5. 修改文件

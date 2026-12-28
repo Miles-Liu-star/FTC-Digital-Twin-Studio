@@ -81,12 +81,26 @@ namespace Studio
 
         public static RobotProfile Create()
         {
-            var result = new RobotProfile(new Json {
+            return new RobotProfile(new Json {
                 { "model", "Uncalibrated virtual bench for software tests." }, { "testBench", SyntheticBench() }
             });
-            result.Hubs.Add(RobotHub.Create(true, "Control Hub"));
-            result.EnsureImu();
-            return result;
+        }
+
+        public bool IsEmpty { get { return Hubs.Count == 0 && Devices.Count == 0; } }
+
+        public RobotHub AddHub()
+        {
+            bool control = !Hubs.Any(h => h.Type == "ControlHub");
+            string name = "Control Hub";
+            if (!control) {
+                int n = 1;
+                do { name = "Expansion Hub " + n++; }
+                while (Hubs.Any(h => h.Name == name) || Devices.Any(d => d.Name == name));
+            }
+            var hub = RobotHub.Create(control, name);
+            Hubs.Add(hub);
+            if (control) EnsureImu();
+            return hub;
         }
 
         static object Field(Json data, string key)
@@ -149,8 +163,8 @@ namespace Studio
             }
             foreach (var key in wires.Keys)
                 if (!result.Devices.Any(d => d.Name == key)) throw new FormatException("connections 包含未注册设备 " + key);
-            if (result.Legacy) result.SuggestWiring();
-            if (!data.ContainsKey("sensorVersion") && !data.ContainsKey("sensors")) result.MigrateSensors();
+            if (result.Legacy && !result.IsEmpty) result.SuggestWiring();
+            if (!result.IsEmpty && !data.ContainsKey("sensorVersion") && !data.ContainsKey("sensors")) result.MigrateSensors();
             if (Field(data, "testBench") == null && !result.Devices.Any(d => d.Kind == "Motor"))
                 data["testBench"] = SyntheticBench();
             if (Field(data, "drive") != null) {
@@ -236,7 +250,7 @@ namespace Studio
         public List<ProfileIssue> Validate()
         {
             var issues = new List<ProfileIssue>();
-            if (Hubs.Count(h => h.Type == "ControlHub") != 1)
+            if (!IsEmpty && Hubs.Count(h => h.Type == "ControlHub") != 1)
                 issues.Add(Error("配置必须包含一个 Control Hub。"));
             var ids = new HashSet<string>();
             foreach (var hub in Hubs) {
@@ -289,7 +303,7 @@ namespace Studio
                     || new[] { "gradeX", "gradeY" }.Any(key => drive.ContainsKey(key) && !Number(drive, key, false)))
                     issues.Add(Error("drive 的运动速度或坡度无效。"));
             }
-            if (Legacy) issues.Add(new ProfileIssue { Severity = "Warning",
+            if (Legacy && !IsEmpty) issues.Add(new ProfileIssue { Severity = "Warning",
                 Message = "旧配置中缺少的接线已按虚拟端口建议分配，保存前请核对。此分配不代表实车接线。" });
             if (!issues.Any(i => i.Severity == "Error"))
                 issues.Add(new ProfileIssue { Severity = "Info", Message = Hubs.Count + " 个 Hub · " + Devices.Count + " 个设备 · 验证通过" });

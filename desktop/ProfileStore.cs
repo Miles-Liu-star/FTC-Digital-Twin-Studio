@@ -19,6 +19,16 @@ namespace Studio
     internal sealed class ProfileStore
     {
         readonly string directory, marker;
+        // Report the registry confirmed by Java, including legacy devices without Hub wiring.
+        public bool Empty { get; set; }
+        public bool RegistrationError { get; set; }
+        public string ActiveLabel {
+            get {
+                if (RegistrationError) return "Configuration Error";
+                if (ActiveChanged) return Path.GetFileNameWithoutExtension(Active) + "   ·   待重新激活";
+                return Empty ? "Not Configured" : Path.GetFileNameWithoutExtension(Active);
+            }
+        }
         public bool ActiveChanged { get; private set; }
         public readonly string Original;
         internal string LibraryDirectory { get { return directory; } }

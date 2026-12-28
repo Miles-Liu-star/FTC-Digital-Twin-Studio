@@ -29,11 +29,12 @@ namespace Studio
             bool active = ProfileStore.Same(file.Path, store.Active);
             bool locked = ProfileStore.Same(file.Path, store.Original);
             bool pending = active ? store.ActiveChanged : ProfileStore.Same(file.Path, store.Pending);
+            bool invalid = active && store.RegistrationError;
             return new ProfileRow {
                 File = file, CanDelete = !active && !locked,
-                Status = (active ? "Active" : "Inactive") + (pending ? "   ·   待应用" : "") +
+                Status = (invalid ? "Configuration Error" : active ? "Active" : "Inactive") + (pending ? "   ·   待应用" : "") +
                     (locked ? "   ·   启动配置" : ""),
-                Accent = pending ? "#955100" : active ? "#006C53" : "#5C6469",
+                Accent = invalid ? "#B40929" : pending ? "#955100" : active ? "#006C53" : "#5C6469",
                 DeleteHint = locked ? "启动配置受保护" : active ? "请先激活其他配置" : "删除此配置"
             };
         }
@@ -50,11 +51,16 @@ namespace Studio
             var profiles = Get<ItemsControl>("Profiles");
             profiles.ItemsSource = null;
             Run(delegate {
-                var rows = store.Files().Select(LibraryRow).ToArray();
+                bool empty = store.Empty && store.Pending == null && !store.RegistrationError;
+                bool hideStartup = empty && ProfileStore.Same(store.Active, store.Original);
+                var rows = store.Files().Where(f => !hideStartup || !ProfileStore.Same(f.Path, store.Original))
+                    .Select(LibraryRow).ToArray();
                 profiles.ItemsSource = rows;
-                Label("Editing").Text = "Available configurations   (" + rows.Length + ")";
+                Label("Editing").Text = empty ? "No Robot Configuration" : "Available configurations   (" + rows.Length + ")";
+                Label("PortHint").Visibility = Show(empty);
+                if (empty) Label("PortHint").Text = "No hardware has been configured yet.  点击 New Configuration 创建配置，或导入已有文件。";
                 Label("Editing").ToolTip = null;
-                Message(message ?? (store.Pending == null ? "Edit 编辑配置。Activate 将所选配置应用到 Java HardwareMap。" :
+                Message(message ?? (rows.Length == 0 ? "" : store.Pending == null ? "Edit 编辑配置。Activate 将所选配置应用到 Java HardwareMap。" :
                     "待应用配置为 “" + Path.GetFileNameWithoutExtension(store.Pending) + "”。请选择 Activate 后再初始化。"));
             });
         }
@@ -98,7 +104,7 @@ namespace Studio
                     if (File.Exists(destination)) throw new IOException("同名配置已存在，请更换名称。");
                     if (naming == NameAction.New) {
                         SetDraft(destination, RobotProfile.Create(), null);
-                        Message("新草稿包含 Control Hub 和内置 IMU。点击 Save 保存到配置库。");
+                        Message("新草稿为空。添加硬件后点击 Save 保存到配置库。");
                     } else if (naming == NameAction.Duplicate) {
                         string saved = File.ReadAllText(duplicateSource);
                         RobotProfile.Parse(saved);
@@ -145,7 +151,7 @@ namespace Studio
                         Library("已删除 “" + file.Name + "”。");
                         break;
                 }
-            } catch (Exception error) { Message(file.Name + " · " + error.Message, true); }
+            } catch (Exception error) { Message("Configuration Error · " + file.Name + " · " + error.Message, true); }
         }
 
         void Naming(NameAction action, string source = null)

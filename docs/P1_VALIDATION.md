@@ -12,7 +12,7 @@
 .\Studio.cmd -Project runtime\fixtures\configure -Config .build\desktop-check\p1.json
 ```
 
-第三条启动由桌面测试生成的独立样机，选择 **Sensor probe** 后初始化并启动。返回监控，将 pot 从 0.75 V 调到 2.5 V，或取消 limit 的「跟随场景」并按下开关。Java 应点亮 light，STOP 后熄灭。该配置的 Pinpoint 名为 tracking、IMU 名为 heading，专用于验证改名。原始 BioBuzz 使用 odo 和 imu。
+第三条启动由桌面测试生成的独立样机，选择 **Sensor probe** 后初始化并启动。返回监控，将 pot 从 0.75 V 调到 2.5 V，或取消 limit 的「跟随场景」并按下开关。Java 应点亮 light，STOP 后熄灭。该配置的 Pinpoint 名为 tracking、IMU 名为 heading，专用于验证改名。
 
 ## 验收项目
 
@@ -26,7 +26,7 @@
 | 场景 | 共用底盘轴运动积分。默认场景初始目标 60 mm，靠近时电压和红色强度增加，进入目标后触发 Touch，离开视线后测距越界。 | SensorTest.motion |
 | 保存与重启 | 子进程保存并应用 2 个 Hub 和 10 个设备。关闭后由独立桌面实例按活动配置重建，核对名称、Hub、端口、地址和 Java 反馈。 | ConfigureTest、SensorEditorTest |
 | XML | WPF 导出并重新导入，保留标签、设备、端口及总线，验证旧版无 bus 回退。拒绝未知标签、额外属性、重名及保留接口冲突。用 FTC SDK 注解和原版 DeviceConfiguration、LynxI2cDeviceConfiguration 的属性读取方法核对桌面导出。 | SensorEditorTest、XmlTest |
-| 原始程序 | go 与 AutoPath2 在补齐虚拟接线并增加 9 个传感器的配置上运行，验证移动、编码器、Pinpoint 和 Pedro 遥测变化。原配置另测 ShovelCheck、AutoCreep、AutoPath、AutoPath3。源目录 40 个文件运行前后哈希一致。 | RuntimeTest |
+| 外部工程历史验证 | 增加 9 个传感器后验证了编码器、Pinpoint 和 Pedro 遥测变化。源目录 40 个文件运行前后哈希一致。 | 历史集成测试 |
 | 回归 | 驾驶站、键盘和 SDL 虚拟手柄、SDK Gamepad、迭代式与 LinearOpMode 生命周期、Telemetry、STOP、配置切换、传感器输入回放及 WPF 回放。 | studio.ps1 的 Test 模式 |
 
 原始 TeamCode 没有直接查询本次新增的数字、模拟与颜色设备。对应 SDK 调用在独立 FTC OpMode 中验证，原项目只读。自动程序验证到准备、启动、指定运动采样及停止，未对整条路线的时间和落点作实车判断。

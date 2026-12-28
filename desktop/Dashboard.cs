@@ -106,7 +106,7 @@ namespace Studio
             tick.Text = reply.tick + " ticks";
             if (reply.telemetry != null)
                 Display(String.Join(Environment.NewLine, reply.telemetry));
-            if (reply.hardware == null) return;
+            if (reply.hardware == null || reply.hardware.Count == 0) return;
             hardware.Visibility = Visibility.Visible;
             empty.Visibility = Visibility.Collapsed;
             scene.Render(reply);

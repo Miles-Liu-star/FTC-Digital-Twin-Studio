@@ -23,8 +23,10 @@ namespace Studio
         readonly ProfileStore profiles;
         internal readonly ConfigureRobot Configuration;
         readonly Button configure;
-        readonly TextBlock profile, configStatus;
-        bool configureQueued, registrationError;
+        readonly TextBlock configStatus, workspaceNotice;
+        readonly WorkspaceHistory history;
+        string requestedProject;
+        bool configureQueued;
         int? hubCount;
         string project;
         readonly Button action, step, stop, browse, reload, export;
@@ -62,7 +64,7 @@ namespace Studio
         bool starting;
 
         public StudioWindow(string[] args, bool supervised = false, Func<string, bool> confirmConfiguration = null,
-            bool restoreSelection = true)
+            bool restoreSelection = true, WorkspaceHistory workspace = null)
         {
             starting = supervised;
             java = args[0]; classpath = args[1]; project = args[2];
@@ -92,7 +94,12 @@ namespace Studio
             status = (TextBlock)Window.FindName("Status");
             statusBox = (Border)Window.FindName("StatusBox");
             projectName = (TextBlock)Window.FindName("Project");
-            profile = (TextBlock)Window.FindName("Profile");
+            history = workspace ?? new WorkspaceHistory(Directory.GetCurrentDirectory());
+            workspaceNotice = (TextBlock)Window.FindName("WorkspaceNotice");
+            if (history.IsTest(project) && restoreSelection) {
+                history.Restore();
+                if (history.Invalid) WorkspaceMessage("上次选择的项目已失效，已打开 Test Project。请点击 Workspace 重新选择项目。");
+            }
             configure = (Button)Window.FindName("ConfigureRobot");
             configStatus = (TextBlock)Window.FindName("StationConfigState");
             dashboard = new Dashboard(Window);
@@ -141,11 +148,10 @@ namespace Studio
             browse.Click += delegate {
                 using (var picker = new Forms.FolderBrowserDialog {
                     SelectedPath = project, ShowNewFolderButton = false,
-                    Description = "选择可信的 FTC 工程根目录（包含 TeamCode）"
+                    Description = "选择可信的 FTC 工程根目录或 TeamCode 文件夹"
                 }) {
                     if (picker.ShowDialog() != Forms.DialogResult.OK) return;
-                    project = picker.SelectedPath;
-                    Reload();
+                    SelectWorkspace(picker.SelectedPath);
                 }
             };
             modes.SelectionChanged += delegate {
@@ -194,15 +200,43 @@ namespace Studio
             client.Recording.Save(path);
         }
 
+        void WorkspaceMessage(string message)
+        {
+            workspaceNotice.Text = message;
+            workspaceNotice.Visibility = String.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        internal void SelectWorkspace(string path)
+        {
+            if (!WorkspaceHistory.HasTeamCode(path)) {
+                WorkspaceMessage("未找到 TeamCode/src/main/java 或 src/main/java。请点击 Workspace 重新选择项目。");
+                return;
+            }
+            requestedProject = path;
+            Reload();
+        }
+
+        void ConfirmWorkspace()
+        {
+            if (requestedProject != null) {
+                project = requestedProject;
+                requestedProject = null;
+                WorkspaceMessage("");
+                try { history.Remember(project); }
+                catch (Exception error) { WorkspaceMessage("项目已打开，但无法保存 Workspace 路径。" + error.Message); }
+            }
+            projectName.Text = history.IsTest(project) ? "Test Project" : new DirectoryInfo(project).Name;
+            browse.ToolTip = project + Environment.NewLine + "点击选择其他 FTC 工程或 TeamCode 文件夹";
+            System.Windows.Automation.AutomationProperties.SetName(browse, "Workspace: " + projectName.Text);
+        }
+
         void Reload()
         {
             Disconnect();
             confirmed = null;
             station.Observe(null);
             hubCount = null;
-            registrationError = false;
-            projectName.Text = new DirectoryInfo(project).Name;
-            projectName.ToolTip = project;
+            profiles.RegistrationError = profiles.Empty = false;
             modes.ItemsSource = null;
             station.ResetFilter();
             station.ClearTelemetry();
@@ -213,7 +247,7 @@ namespace Studio
             diagnostics.Reset(state);
             try {
                 if (starting) Console.WriteLine("STAGE Starting Java runtime and reading TeamCode...");
-                client = new RuntimeClient(java, classpath, project, profiles.Active);
+                client = new RuntimeClient(java, classpath, requestedProject ?? project, profiles.Active);
                 var current = client;
                 current.Exited += delegate {
                     Window.Dispatcher.BeginInvoke(new Action(delegate {
@@ -242,6 +276,12 @@ namespace Studio
 
         void Fail(string message, string category = null, Reply reply = null)
         {
+            if (requestedProject != null) {
+                requestedProject = null;
+                WorkspaceMessage("无法打开所选项目，已返回原 Workspace。" + message);
+                Reload();
+                return;
+            }
             configureQueued = false;
             station.Report(category ?? (Active ? "OPMODE_EXECUTION" : "RUNTIME_INITIALIZATION"), message);
             if (starting) {
@@ -293,16 +333,17 @@ namespace Studio
             pending = null;
             if (reply.state != "IDLE" || reply.hardware == null || reply.diagnostics == null ||
                 !ProfileStore.Same(path, reply.diagnostics.config)) {
-                registrationError = true;
+                // A rejected candidate never replaces the previously registered robot.
+                if (ProfileStore.Same(path, profiles.Active)) profiles.RegistrationError = true;
                 diagnostics.Render(reply);
-                string reason = reply.error ?? "Java 未确认新的 HardwareMap。";
+                string reason = "Configuration Error · " + (reply.error ?? "Java 未确认新的 HardwareMap。");
                 Fail(reason, "HARDWARE_REGISTRATION");
                 throw new InvalidOperationException(reason);
             }
             state = reply.state;
             linear = paused = false;
             hubCount = reply.hubCount;
-            registrationError = false;
+            ObserveProfile(reply);
             try {
                 profiles.Applied(path);
             } catch (Exception error) {
@@ -368,6 +409,14 @@ namespace Studio
             Fail("Java 进程没有响应" + (reset ? "重置" : "停止") + "指令，已终止。点击「重新加载」后可重新初始化。");
         }
 
+        void ObserveProfile(Reply reply)
+        {
+            profiles.RegistrationError = reply.errorCategory == "HARDWARE_REGISTRATION" &&
+                (reply.diagnostics == null || reply.diagnostics.devices == null || reply.diagnostics.devices.Length == 0);
+            profiles.Empty = !profiles.RegistrationError && hubCount == 0 && reply.diagnostics != null &&
+                reply.diagnostics.devices != null && !reply.diagnostics.devices.Any(d => !String.IsNullOrEmpty(d.id));
+        }
+
         async void Request(string command)
         {
             if (client == null || pending != null) return;
@@ -400,9 +449,9 @@ namespace Studio
                 if (reply.hubCount.HasValue) hubCount = reply.hubCount;
                 if (command == "init" && reply.profile != null)
                     hubCount = reply.profile.hubs == null ? 0 : reply.profile.hubs.Length;
-                if (command == "list" || command == "reset" || command == "init")
-                    registrationError = reply.errorCategory == "HARDWARE_REGISTRATION" &&
-                        (reply.diagnostics == null || reply.diagnostics.devices == null || reply.diagnostics.devices.Length == 0);
+                if (command == "list" || command == "reset" || command == "init" &&
+                    (reply.profile != null || reply.errorCategory == "HARDWARE_REGISTRATION"))
+                    ObserveProfile(reply);
                 if (state == "ERROR" || reply.rejected) {
                     diagnostics.Render(reply);
                     string message = (String.IsNullOrEmpty(reply.stage) ? "" : "[" + reply.stage + "] ") +
@@ -427,6 +476,7 @@ namespace Studio
                     confirmed = entries.Single(m => m.className == target.className && m.kind == target.kind && m.name == target.name);
                     modes.SelectedItem = confirmed;
                     loadingList = false;
+                    ConfirmWorkspace();
                     station.Observe(reply.diagnostics);
                     dashboard.Select(Selected);
                     station.CheckDevices(reply, true);
@@ -507,15 +557,17 @@ namespace Studio
             bool busy = pending != null && pending != "step" && pending != "status";
             bool selectable = ready && !Active;
             configure.IsEnabled = !busy && !stopping && !startQueued;
-            profile.Text = Path.GetFileNameWithoutExtension(profiles.Active) + "  ·  虚拟台架 / 未标定";
-            profile.ToolTip = profiles.Active;
+            ((TextBlock)Window.FindName("HardwareTitle")).Text = profiles.RegistrationError ? "Configuration Error" :
+                profiles.Empty ? "No Robot Configuration" : "等待硬件初始化";
+            ((TextBlock)Window.FindName("HardwareHint")).Text = profiles.Empty || profiles.RegistrationError
+                ? "Driver Station → Configure Robot" : "初始化后显示电机、编码器与舵机数据";
             configStatus.Text = !Connected || pending == "list" ? "未连接" :
-                pending == "apply" ? "应用中" : registrationError ? "注册失败" :
+                pending == "apply" ? "应用中" : profiles.RegistrationError ? "Configuration Error" :
                 profiles.Pending != null ? "未应用 · 需确认" :
-                hubCount.GetValueOrDefault() == 0 ? "已应用 · 0 Hub · 未接线" : "已应用 · " + hubCount + " Hub · 有效";
+                profiles.Empty ? "Not Configured" : "Configured · " + hubCount + " Hub";
             configStatus.ToolTip = profiles.Pending != null ? "待应用配置 · " + profiles.Pending :
-                (registrationError ? "硬件注册失败" : "当前配置 · " + profiles.Active);
-            configStatus.Foreground = registrationError || profiles.Pending != null ? Brushes.LightSalmon : Brushes.White;
+                (profiles.RegistrationError ? "硬件注册失败" : "当前配置 · " + profiles.Active);
+            configStatus.Foreground = profiles.RegistrationError || profiles.Pending != null ? Brushes.LightSalmon : Brushes.White;
             modes.IsEnabled = selectable && modes.Items.Count > 0;
             UpdateStation();
             browse.IsEnabled = reload.IsEnabled = selectable;

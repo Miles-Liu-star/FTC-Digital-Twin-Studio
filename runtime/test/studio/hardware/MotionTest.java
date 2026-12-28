@@ -37,7 +37,7 @@ public final class MotionTest {
                 RevHubOrientationOnRobot.LogoFacingDirection.RIGHT,
                 RevHubOrientationOnRobot.UsbFacingDirection.UP))), "IMU initialization failed");
         odo = map.get(GoBildaPinpointDriver.class, "odo");
-        odo.setOffsets(-84, -160.875, MM);
+        odo.setOffsets(-50, -100, MM);
         var reverse = GoBildaPinpointDriver.EncoderDirection.REVERSED;
         odo.setEncoderDirections(reverse, reverse);
         odo.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);

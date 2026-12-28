@@ -240,7 +240,7 @@ namespace Studio
                 Log("Project root: " + root);
                 var options = LauncherOptions.Parse(args, root);
                 string project = ResolveProject(options);
-                string config = options.Config ?? Path.Combine(root, "config", "biobuzz.json");
+                string config = options.Config ?? Path.Combine(root, "config", "default.json");
                 string input = options.InputConfig ?? Path.Combine(root, "config", "input.json");
                 ValidateConfiguration(project, config, input);
 
@@ -282,26 +282,15 @@ namespace Studio
                 if (!String.IsNullOrEmpty(fromEnvironment))
                     project = LauncherOptions.ResolvePath(root, fromEnvironment);
             }
-            if (String.IsNullOrEmpty(project)) {
-                string sibling = Path.GetFullPath(Path.Combine(root, "..", "..", "java", "FTC",
-                    "25787-guangzhou1", "1BIOBUZZ_25787-master"));
-                if (HasTeamCode(sibling)) project = sibling;
-                else project = Path.Combine(root, "examples", "bench");
-            }
+            if (String.IsNullOrEmpty(project)) project = new WorkspaceHistory(root).Restore();
             if (!Directory.Exists(project))
                 throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
                     "FTC project directory not found: " + project + Environment.NewLine +
                     "Pass -Project <dir> or set FTC_PROJECT.");
-            if (!HasTeamCode(project))
+            if (!WorkspaceHistory.HasTeamCode(project))
                 throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
                     "The project does not contain TeamCode/src/main/java or src/main/java: " + project);
             return Path.GetFullPath(project);
-        }
-
-        static bool HasTeamCode(string project)
-        {
-            return Directory.Exists(Path.Combine(project, "TeamCode", "src", "main", "java")) ||
-                Directory.Exists(Path.Combine(project, "src", "main", "java"));
         }
 
         void ValidateConfiguration(string project, string config, string input)
@@ -310,40 +299,9 @@ namespace Studio
             CheckReadableFile(config, "Hardware configuration");
             CheckReadableFile(input, "Input configuration");
             ValidateInputConfiguration(input);
-            string text;
-            try { text = File.ReadAllText(config, Encoding.UTF8); }
-            catch (Exception error) { throw FileFailure(error, "Cannot read hardware configuration " + config); }
-            try {
-                var document = json.Deserialize<Dictionary<string, object>>(text);
-                if (document == null) throw new InvalidDataException("file is empty");
-                var motors = RequireArray(document, "motors");
-                var servos = RequireArray(document, "servos");
-                var imus = RequireArray(document, "imus");
-                foreach (object motor in motors) {
-                    var entry = motor as Dictionary<string, object>;
-                    if (entry == null || !(entry.ContainsKey("name") && entry["name"] is string &&
-                        !String.IsNullOrEmpty((string)entry["name"])))
-                        throw new InvalidDataException("each motor requires a name");
-                }
-                foreach (object servo in servos)
-                    if (!(servo is string) || String.IsNullOrEmpty((string)servo))
-                        throw new InvalidDataException("each servo must be a name");
-                foreach (object imu in imus)
-                    if (!(imu is string) || String.IsNullOrEmpty((string)imu))
-                        throw new InvalidDataException("each IMU must be a name");
-                object bench = null;
-                if (motors.Count > 0 && !document.TryGetValue("testBench", out bench))
-                    throw new InvalidDataException("testBench is required when motors are configured");
-                if (motors.Count > 0 && !(bench is Dictionary<string, object>))
-                    throw new InvalidDataException("testBench must be an object");
-            } catch (InvalidDataException error) {
-                throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
-                    "Invalid hardware configuration " + config + ": " + error.Message, error);
-            } catch (Exception error) {
-                throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
-                    "Invalid hardware configuration " + config + ": " + error.Message, error);
-            }
-            Log("Configuration OK: project=" + project + "; hardware=" + config + "; input=" + input);
+            // Session.list validates the actual active profile, including any
+            // restored selection. Keep Configure Robot accessible on parse errors.
+            Log("Configuration paths: project=" + project + "; hardware=" + config + "; input=" + input);
         }
 
         void ValidateInputConfiguration(string path)
@@ -374,14 +332,6 @@ namespace Studio
                 throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
                     "Invalid input configuration " + path + ": " + error.Message, error);
             }
-        }
-
-        static IList RequireArray(Dictionary<string, object> document, string name)
-        {
-            object value;
-            if (!document.TryGetValue(name, out value) || !(value is IList) || value is string)
-                throw new InvalidDataException("requires " + name + " array");
-            return (IList)value;
         }
 
         void CheckReadableFile(string path, string label)

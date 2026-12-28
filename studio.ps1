@@ -2,9 +2,9 @@ param(
     [ValidateSet('Desktop', 'Build', 'List', 'Serve', 'Replay', 'Test', 'InputTest')]
     [string]$Mode = 'Desktop',
     [string]$Project = $env:FTC_PROJECT,
-    [string]$Config = "$PSScriptRoot\config\biobuzz.json",
+    [string]$Config = "$PSScriptRoot\config\default.json",
     [string]$InputConfig = "$PSScriptRoot\config\input.json",
-    [string]$Replay = "$PSScriptRoot\examples\go.jsonl",
+    [string]$Replay = "$PSScriptRoot\examples\bench.jsonl",
     [string]$Jdk = $env:JAVA_HOME,
     [string]$AndroidSdk = $env:ANDROID_HOME,
     [switch]$Fetch,
@@ -192,8 +192,11 @@ function Build-StudioRuntime {
 
 Write-StudioStage 'Loading hardware configuration...'
 if (!$Project) {
-    $Project = "$PSScriptRoot\..\..\java\FTC\25787-guangzhou1\1BIOBUZZ_25787-master"
-    if (!(Test-Path -LiteralPath $Project)) { $Project = "$PSScriptRoot\examples\bench" }
+    $Project = Join-Path $PSScriptRoot 'examples\bench'
+    if ($Mode -eq 'Desktop') {
+        if (!('Studio.WorkspaceHistory' -as [type])) { Add-Type -Path "$PSScriptRoot\desktop\WorkspaceHistory.cs" }
+        $Project = [Studio.WorkspaceHistory]::new($PSScriptRoot).Restore()
+    }
 }
 $Project = (Resolve-Path -LiteralPath $Project).Path
 $Config = (Resolve-Path -LiteralPath $Config).Path
@@ -261,10 +264,12 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Gamepad input tests failed.' }
             Invoke-StudioJava studio.GamepadTest $Config "$build\input-check\frames.jsonl"
             if ($Mode -eq 'InputTest') { break }
+            # Dedicated regression inputs. Never load personal profiles for tests.
+            $Config = Join-Path $PSScriptRoot 'runtime\test\motion.json'
             Invoke-StudioJava studio.LinearTest $Config
             Invoke-StudioJava studio.P2Audit $Config
             Invoke-StudioJava studio.hardware.RegistryTest
-            Invoke-StudioJava studio.hardware.BioBuzzTest $Config
+            Invoke-StudioJava studio.hardware.LookupTest $Config
             Invoke-StudioJava studio.hardware.HardwareTest $Config
             Invoke-StudioJava studio.hardware.PinpointTest
             Invoke-StudioJava studio.hardware.MotionTest $Config
@@ -272,6 +277,7 @@ try {
             Invoke-StudioJava studio.SensorTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
+            $Project = Join-Path $PSScriptRoot 'examples\bench'
             & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig
             if ($LASTEXITCODE -ne 0) { throw 'WPF smoke test failed.' }
             Invoke-StudioJava studio.XmlTest "$build\desktop-check\p1.xml"

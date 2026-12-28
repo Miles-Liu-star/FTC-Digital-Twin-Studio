@@ -22,8 +22,8 @@ namespace Studio
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 window = (Window)XamlReader.Load(stream);
             try {
-                ((TextBlock)window.FindName("Project")).Text = "Input monitor  ·  模拟输入测试";
-                ((TextBlock)window.FindName("Profile")).Text = "测试数据  /  虚拟设备";
+                ((Image)window.FindName("StudioLogo")).Source = Brand.Logo;
+                ((TextBlock)window.FindName("Project")).Text = "Test Project";
                 ((TextBlock)window.FindName("Heading")).Text = "测试输出快照";
                 ((TextBlock)window.FindName("Source")).Text = "FTC Gamepad";
                 ((ScrollViewer)window.FindName("Hardware")).Visibility = Visibility.Collapsed;

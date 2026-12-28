@@ -31,21 +31,21 @@ public final class PinpointTest {
                     bad.status().equals("ERROR") && bad.reason().contains("pod offsets"), "initialization diagnostic");
         }
 
-        var sensor = new VirtualPinpoint("tracker", -84, -160.875, true, true);
+        var sensor = new VirtualPinpoint("tracker", -120, -160, true, true);
         map.register("GoBildaPinpointDriver", sensor, null);
         check(sensor.status().equals("REGISTERED"), "lazy initialization");
         var driver = map.get(GoBildaPinpointDriver.class, "tracker");
         check(sensor.status().equals("INITIALIZED") && driver == sensor, "SDK initialized");
         System.out.println("PASS Pinpoint: SDK lookup and initialization diagnostics");
-        driver.setOffsets(-84, -160.875, MM);
+        driver.setOffsets(-120, -160, MM);
         driver.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
         driver.setEncoderDirections(EncoderDirection.REVERSED, EncoderDirection.REVERSED);
         driver.update();
         check(driver.getDeviceVersion() == 2 && driver.getDeviceStatus() == DeviceStatus.NOT_READY,
                 "waiting for first simulation sample");
         check(driver.getLoopTime() == 0 && driver.getFrequency() == 0, "no timing sample yet");
-        near(driver.getXOffset(MM), -84, 0);
-        near(driver.getYOffset(MM), -160.875, 0);
+        near(driver.getXOffset(MM), -120, 0);
+        near(driver.getYOffset(MM), -160, 0);
         sensor.integrate(25.4, 50.8, 0, .02);
         near(driver.getPosX(INCH), 0, 0); // SDK cache waits for update
         driver.update();

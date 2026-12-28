@@ -25,7 +25,7 @@ public final class Programs {
             blackboard.put("hits", hits);
             blackboard.put("callback", Thread.currentThread());
             blackboard.put("pads", new Gamepad[]{gamepad1, gamepad2});
-            blackboard.put("servo", hardwareMap.servo.get("cz2"));
+            blackboard.put("servo", hardwareMap.servo.get("gripper"));
             motor = hardwareMap.dcMotor.get("lf");
             blackboard.put("motor", motor);
             publish(0);
@@ -34,7 +34,7 @@ public final class Programs {
         public void start() { publish(2); }
         public void loop() {
             motor.setPower(gamepad1.left_trigger);
-            hardwareMap.servo.get("cz2").setPosition(gamepad2.right_trigger);
+            hardwareMap.servo.get("gripper").setPosition(gamepad2.right_trigger);
             publish(3);
             if (gamepad1.y) requestOpModeStop();
         }

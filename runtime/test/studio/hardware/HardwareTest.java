@@ -13,12 +13,12 @@ import java.util.Map;
 /** Standalone regression for the bundled synthetic bench. No assertion flags or test libraries required. */
 public final class HardwareTest {
     public static void main(String[] args) throws Exception {
-        Path config = Path.of(args.length == 0 ? "config/biobuzz.json" : args[0]);
+        Path config = Path.of(args.length == 0 ? "runtime/test/motion.json" : args[0]);
         VirtualHardware robot = new VirtualHardware(config);
         var devices = robot.devices();
-        check(devices.size() == 17 && devices.containsKey("odo"), "unexpected devices");
+        check(devices.size() == 10 && devices.containsKey("odo"), "unexpected devices");
 
-        Servo servo = (Servo) devices.get("cz2");
+        Servo servo = (Servo) devices.get("gripper");
         check(Double.isNaN(servo.getPosition()), "servo moved before first write");
         String initial = new GsonBuilder().serializeNulls().create().toJson(robot.snapshot());
         check(initial.contains("\"position\":null"), "unwritten servo must serialize as null");
@@ -26,7 +26,7 @@ public final class HardwareTest {
         servo.setDirection(Servo.Direction.REVERSE);
         servo.setPosition(1.2);
         near(1, servo.getPosition());
-        near(0.2, (double) ((Map<?, ?>) robot.snapshot().get("cz2")).get("output"));
+        near(0.2, (double) ((Map<?, ?>) robot.snapshot().get("gripper")).get("output"));
 
         DcMotorEx motor = (DcMotorEx) devices.get("lf");
         motor.setDirection(DcMotor.Direction.REVERSE);
@@ -55,13 +55,13 @@ public final class HardwareTest {
         near(-200, motor.getCurrentPosition());
         check(!motor.isBusy(), "motor overshot target");
 
-        DcMotorEx a = (DcMotorEx) devices.get("bigshooter2");
-        DcMotorEx b = (DcMotorEx) devices.get("smallshooter");
-        a.setVelocity(2100);
-        b.setVelocity(75 * 360, AngleUnit.DEGREES);
+        DcMotorEx a = (DcMotorEx) devices.get("brakeTest");
+        DcMotorEx b = (DcMotorEx) devices.get("coastTest");
+        a.setVelocity(2000);
+        b.setVelocity(50 * 360, AngleUnit.DEGREES);
         robot.advance(2);
-        near(2100, a.getVelocity());
-        near(75 * 360, b.getVelocity(AngleUnit.DEGREES));
+        near(2000, a.getVelocity());
+        near(50 * 360, b.getVelocity(AngleUnit.DEGREES));
         near(a.getCurrentPosition(), b.getCurrentPosition());
         a.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         a.setVelocity(0);

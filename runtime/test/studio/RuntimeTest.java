@@ -10,9 +10,6 @@ import java.util.*;
 
 /** Test the same JSON protocol as the WPF app, including real compilation and SDK telemetry. */
 public final class RuntimeTest {
-    private static final String PACKAGE = "org.firstinspires.ftc.teamcode.";
-    private static final String GO = PACKAGE + "teleop.go";
-    private static final String SHOVEL = PACKAGE + "teleop.ShovelCheck";
     private static final Path BENCH = Path.of("examples/bench");
 
     private final Session session;
@@ -33,7 +30,7 @@ public final class RuntimeTest {
         near(0, frame.get("time").getAsDouble());
         int extra = frame.getAsJsonObject("profile").has("sensors")
                 ? frame.getAsJsonObject("profile").getAsJsonArray("sensors").size() : 0;
-        check(devices().size() == 17 + extra, "expected BioBuzz drivetrain and configured sensors");
+        check(devices().size() == 10 + extra, "expected motion fixture and configured sensors");
     }
 
     private void step(String fields) throws Exception { send("step", fields, "RUNNING"); }
@@ -118,11 +115,11 @@ public final class RuntimeTest {
         step("");
         telemetry("Run time (s) : 0.02");
         telemetry("Encoder (ticks) : 3");
-        near(3, read("lf", "encoder"));
+        near(3, read("benchMotor", "encoder"));
         for (int i = 2; i <= 249; i++) {
             step("");
-            if (i == 100) near(-0.5, read("lf", "power"));
-            if (i == 200) near(0, read("lf", "power"));
+            if (i == 100) near(-0.5, read("benchMotor", "power"));
+            if (i == 200) near(0, read("benchMotor", "power"));
         }
         send("step", "", "STOPPED");
         telemetry("Bench stopped");
@@ -159,80 +156,6 @@ public final class RuntimeTest {
         check(baseline.equals(frame), "post-stop reset did not restore initial hardware");
         session.close();
         System.out.println("PASS same-session reset from IDLE, RUNNING, error and STOPPED, including hardware and pose");
-    }
-
-    private void shovel() throws Exception {
-        init(SHOVEL);
-        telemetry("virtual/cz2");
-        send("start", "", "RUNNING");
-        step("");
-        telemetry("尚未发送");
-        check(device("cz2").get("position").isJsonNull(), "cz2 moved before input");
-        step("\"gamepad1\":{\"a\":true}");
-        step("\"gamepad1\":{\"a\":true}");
-        near(0.30, read("cz2", "position"));
-        step("");
-        step("\"gamepad1\":{\"a\":true}");
-        near(0.65, read("cz2", "position"));
-        for (String key : List.of("x", "b", "y")) {
-            step("\"gamepad2\":{\"" + key + "\":true}");
-            double expected = key.equals("x") ? 0.50 : key.equals("b") ? 0.30 : 0.65;
-            near(expected, read("cz2", "position"));
-            telemetry("cz2 指令 : " + expected);
-        }
-        check(device("cz1").get("position").isJsonNull(), "unexpected cz1 output");
-        send("stop", "", "STOPPED");
-        stopped();
-        System.out.println("PASS real BioBuzz ShovelCheck: no init motion, A edge, P2 X/B/Y, implicit telemetry");
-    }
-
-    private void go() throws Exception {
-        init(GO);
-        telemetry("初始化完成");
-        telemetry("Pinpoint: 已启用");
-        for (var pair : devices().entrySet()) {
-            var device = pair.getValue().getAsJsonObject();
-            if (device.has("position")) check(device.get("position").isJsonNull(), pair.getKey() + " moved in init");
-        }
-        send("start", "", "RUNNING");
-        near(0.36, read("cz1", "position"));
-        near(0.64, read("cz2", "position"));
-        String drive = "\"gamepad1\":{\"left_stick_y\":-0.5,\"a\":true,\"right_trigger\":1,\"right_bumper\":true},"
-                + "\"gamepad2\":{\"right_bumper\":true}";
-        step(drive);
-        step(drive);
-        telemetry("4650 /");
-        telemetry("Pinpoint : READY");
-        near(0.8, read("intake", "power"));
-        near(0.78, read("bigblocker", "position"));
-        near(0.76, read("cz1", "position"));
-        near(0.24, read("cz2", "position"));
-        for (String name : List.of("lf", "lb", "rf", "rb")) {
-            near(0.5, read(name, "power"));
-            near(3, read(name, "encoder"));
-        }
-        near(-3, read("lf", "shaftEncoder"));
-        near(3, read("lb", "shaftEncoder"));
-        step("\"gamepad1\":{\"left_stick_x\":0.5,\"left_trigger\":0.4}");
-        near(10, read("lf", "encoder"));
-        near(-0.5, read("lb", "power"));
-        near(-0.5, read("rf", "power"));
-        near(0.5, read("rb", "power"));
-        near(-0.4, read("intake", "power"));
-        step("\"gamepad1\":{\"right_bumper\":true}");
-        near(1, read("intake", "power"));
-        near(0.59, read("bigblocker", "position"));
-        near(0.45, read("smallblocker", "position"));
-        for (int i = 0; i < 80; i++) step("");
-        telemetry("4500 / 4500 RPM");
-        check(read("bigshooter2", "velocity") > 0 && read("bigshooter1", "velocity") < 0, "flywheel feedback");
-        near(0, read("intake", "power"));
-        step("\"gamepad1\":{\"b\":true}");
-        for (String name : List.of("smallshooter", "bigshooter1", "bigshooter2")) near(0, read(name, "power"));
-        telemetry("Shooter 开关 : 关");
-        send("stop", "", "STOPPED");
-        stopped();
-        System.out.println("PASS real BioBuzz go: drive, encoders, intake priority, servos, shooter feedback, stop");
     }
 
     private JsonObject diagnostics() { return frame.getAsJsonObject("diagnostics"); }
@@ -279,67 +202,14 @@ public final class RuntimeTest {
         System.out.println("PASS telemetry: SDK addLine, addData, update, 60 live samples, STOP");
     }
 
-    private void auto(String program) throws Exception {
-        init(PACKAGE + program);
-        check(frame.get("linear").getAsBoolean(), "wrong lifecycle " + program);
-        boolean ready = false;
-        for (int i = 0; i < 240; i++) {
-            Thread.sleep(15);
-            send("step", "", "INIT");
-            if (frame.get("telemetry").toString().contains(" ready")) { ready = true; break; }
-        }
-        check(ready, "no ready telemetry " + program + " " + diagnostics());
-        send("start", "", "RUNNING");
-        boolean path = program.equals("AutoPath2");
-        boolean moved = false;
-        long initialSequence = sequence();
-        for (int i = 0; i < (path ? 550 : 6); i++) {
-            Thread.sleep(12);
-            step("");
-            if (path && frame.get("telemetry").toString().contains("Current path distance remaining")
-                    && Math.abs(measurement("x") - 56) > 1
-                    && Math.abs(read("odo","x") / 25.4 - 56) > 1 && Math.abs(read("lf","encoder")) > 5) {
-                moved = true;
-                System.out.println("AutoPath2 tick=" + frame.get("tick") + " publications=" + sequence()
-                        + " x=" + measurement("x") + " y=" + measurement("y")
-                        + " lf=" + read("lf", "encoder") + " odo_mm=" + read("odo","x"));
-                break;
-            }
-        }
-        if (path) check(moved && sequence() > initialSequence + 1, "no dynamic path telemetry " + frame.get("telemetry"));
-        send("stop", "", "STOPPED");
-        stopped();
-        check(diagnostics().get("thread").getAsString().equals("TERMINATED"), "live worker after stop");
-        System.out.println("PASS real BioBuzz " + program + " INIT, ready, START, "
-                + (path ? "Pedro movement and changing SDK telemetry, " : "") + "STOP");
-    }
-
-    private static void missingSensor(Path root, Path config) throws Exception {
-        Path local = Files.createTempFile("missing-odo-", ".json");
-        try {
-            var profile = Main.JSON.fromJson(Files.readString(config), JsonObject.class);
-            profile.remove("pinpoints");
-            Files.writeString(local, profile.toString());
-            var test = new RuntimeTest(root, local);
-            test.send("init", "\"className\":\"" + GO + "\"", "INIT");
-            test.telemetry("Pinpoint: 未找到");
-            String reports = test.diagnostics().get("devices").toString();
-            check(reports.contains("NOT_CONFIGURED") && reports.contains("GoBildaPinpointDriver")
-                    && reports.contains("odo") && reports.contains(local.getFileName().toString()),
-                    "caught lookup was invisible to the operator");
-            test.send("stop", "", "STOPPED");
-            System.out.println("PASS missing odo: TeamCode catches error, diagnostics retain lookup and profile");
-        } finally { Files.deleteIfExists(local); }
-    }
-
     private List<String> replay() throws Exception {
         var frames = new ArrayList<String>();
-        for (String line : Files.readAllLines(Path.of("examples/go.jsonl"))) frames.add(Main.process(session, line));
+        for (String line : Files.readAllLines(Path.of("examples/bench.jsonl"))) frames.add(Main.process(session, line));
         return frames;
     }
 
     private void verifyRecording(List<String> frames) throws Exception {
-        List<String> inputs = Files.readAllLines(Path.of("examples/go.jsonl"));
+        List<String> inputs = Files.readAllLines(Path.of("examples/bench.jsonl"));
         for (int i = 0; i < inputs.size(); i++) {
             var input = Main.JSON.fromJson(inputs.get(i), JsonObject.class);
             input.add("expected", Main.JSON.fromJson(frames.get(i), JsonObject.class));
@@ -369,28 +239,26 @@ public final class RuntimeTest {
         new RuntimeTest(BENCH, config).stationReset();
         new RuntimeTest(BENCH, config).bench();
         new RuntimeTest(BENCH, config).probe();
-        if (Files.isSameFile(root, BENCH)) {
-            System.out.println("SKIP BioBuzz: supply the Team 25787 project with -Project");
-            return;
+        var empty = new RuntimeTest(BENCH, Path.of("config/default.json"));
+        empty.send("list", "", "IDLE");
+        check(empty.frame.get("hubCount").getAsInt() == 0 && !empty.frame.has("error")
+                && empty.diagnostics().getAsJsonArray("devices").isEmpty(), "default registry");
+        for (String program : List.of("example.EncoderBench", "studio.diagnostics.TelemetryProbe")) {
+            empty.send("init", "\"className\":\"" + program + "\"", "INIT");
+            empty.send("start", "", "RUNNING");
+            empty.step("");
+            check(empty.devices().size() == 0 && empty.diagnostics().getAsJsonArray("devices").isEmpty()
+                    && empty.sequence() > 0, "empty registry or telemetry");
+            empty.send("stop", "", "STOPPED");
         }
+        empty.session.close();
+        System.out.println("PASS zero Hub, zero device INIT, START, telemetry and STOP");
         Path src = (Files.isDirectory(root.resolve("TeamCode")) ? root.resolve("TeamCode") : root).resolve("src");
         var before = fingerprint(src);
-        RuntimeTest run = new RuntimeTest(root, config);
-        run.send("list", "", "IDLE");
-        var modes = run.frame.get("opModes").toString();
-        check(modes.contains(GO) && modes.contains(SHOVEL) && !modes.contains("testAndroid"), "BioBuzz discovery: " + modes);
-        missingSensor(root, config);
-        for (String program : List.of("AutoCreep", "AutoPath", "AutoPath3", "AutoPath2")) run.auto(program);
-        Path wired = Files.createTempFile("p1-biobuzz-", ".json");
-        try {
-            Files.writeString(wired,SensorTest.profile(config).toString());
-            var configured = new RuntimeTest(root,wired);
-            configured.go();
-            configured.auto("AutoPath2");
-            System.out.println("PASS original BioBuzz go and Pedro AutoPath2 on P1 wiring with extra sensors");
-        } finally { Files.deleteIfExists(wired); }
-        run.shovel();
-        run.go();
+        var project = new RuntimeTest(root, config);
+        project.send("list", "", "IDLE");
+        project.session.close();
+        RuntimeTest run = new RuntimeTest(BENCH, config);
         var frames = run.replay();
         check(frames.equals(run.replay()), "replays differ");
         run.verifyRecording(frames);

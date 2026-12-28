@@ -10,7 +10,6 @@ using System.Windows.Media.Imaging;
 namespace Studio
 {
     // Exercise the real XAML, dispatcher and Java process without showing a window.
-    // Intended for the BioBuzz go and bundled bench projects.
     internal static class Smoke
     {
         static StudioWindow studio;
@@ -66,7 +65,7 @@ namespace Studio
             root.Measure(size);
             root.Arrange(new Rect(size));
             root.UpdateLayout();
-            if (Get<Grid>("Station").Visibility == Visibility.Visible) {
+            if (Get<DockPanel>("Workspace").Visibility == Visibility.Visible && Get<Grid>("Station").Visibility == Visibility.Visible) {
                 foreach (string name in new[] { "Gamepad1", "Gamepad2", "StationReset", "StationTelemetry" }) {
                     var element = Get<FrameworkElement>(name);
                     var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
@@ -233,7 +232,7 @@ namespace Studio
             Click("OpenStation");
             var errors = Get<TextBox>("StationErrors");
             await WaitFor(() => Get<Button>("StationInit").IsEnabled);
-            if (!errors.Text.Contains("Hardware Registration Error") || !errors.Text.Contains("motors"))
+            if (Get<TextBlock>("StationConfigState").Text != "Configuration Error" || !errors.Text.Contains("Hardware Registration Error") || !errors.Text.Contains("motors"))
                 throw new Exception("Bad profile blocked discovery or failed to report its cause");
             Click("ConfigureRobot");
             var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
@@ -371,12 +370,12 @@ namespace Studio
 
         static async Task Linear(ComboBox modes)
         {
-            var auto = modes.Items.Cast<Mode>().FirstOrDefault(m => m.className == "org.firstinspires.ftc.teamcode.AutoPath2");
-            if (auto == null) return;
+            var auto = modes.Items.Cast<Mode>().FirstOrDefault(m => m.className == "fixture.LinearProbe");
+            if (auto == null) throw new Exception("Missing linear fixture");
             modes.SelectedItem = auto;
             await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             Click("Action");
-            await WaitFor(() => Log.Contains("AutoPath2 ready") && Tick != "0 ticks");
+            await WaitFor(() => Log.Contains("waiting") && Tick != "0 ticks");
             if (Get<Button>("Step").IsEnabled || Get<TextBlock>("ModeState").Text != "INIT")
                 throw new Exception("LinearOpMode did not wait for START");
             Click("Action");
@@ -388,7 +387,7 @@ namespace Studio
             await WaitFor(() => Get<TextBlock>("ModeState").Text == "STOPPED");
             if (Get<Button>("Export").IsEnabled || Get<TextBlock>("ThreadState").Text != "TERMINATED")
                 throw new Exception("LinearOpMode stop or replay policy failed");
-            Console.WriteLine("PASS WPF AutoPath2 ready, START, live steps, STOP and thread termination");
+            Console.WriteLine("PASS WPF LinearProbe ready, START, live steps, STOP and thread termination");
         }
 
         static void Click(string name)
@@ -408,6 +407,86 @@ namespace Studio
             throw new Exception(Get<TextBlock>("Status").Text + " " + Get<TextBox>("Log").Text);
         }
 
+        static async Task EmptyWorkspace(string[] args)
+        {
+            string root = Directory.GetCurrentDirectory();
+            string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-check");
+            string dir = Directory.CreateDirectory(Path.Combine(output, "empty-" + Guid.NewGuid().ToString("N"))).FullName;
+            string cache = Path.Combine(dir, "workspace.txt");
+            var history = new WorkspaceHistory(root, cache);
+            var clean = (string[])args.Clone();
+            clean[2] = history.Restore();
+            clean[3] = Path.Combine(dir, "default.json");
+            File.Copy(Path.Combine(root, "config", "default.json"), clean[3]);
+            if (!RobotProfile.Parse(File.ReadAllText(clean[3])).IsEmpty ||
+                !RobotProfile.Parse(RobotProfile.Create().Serialize()).IsEmpty)
+                throw new Exception("Default or empty draft contains hardware");
+            studio = new StudioWindow(clean, workspace: history);
+            window = studio.Window;
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            await WaitFor(() => Get<Button>("Action").IsEnabled);
+            if (Get<TextBlock>("Project").Text != "Test Project" || File.Exists(cache) ||
+                Get<TextBlock>("StationConfigState").Text != "Not Configured" ||
+                Get<ItemsControl>("Registry").Items.Count != 0 || Get<TextBox>("StationErrors").Text != "")
+                throw new Exception("First launch did not produce a clean Test Project");
+            Snapshot(output, "empty-dashboard.png", 1020, 720);
+            Click("OpenStation");
+            Click("ConfigureRobot");
+            var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
+            if (((ItemsControl)editor.FindName("Profiles")).Items.Count != 0 ||
+                ((TextBlock)editor.FindName("Editing")).Text != "No Robot Configuration")
+                throw new Exception("Startup file appeared as a configured robot");
+            Snapshot(output, "empty-library.png");
+            studio.Configuration.ImportConfiguration(args[3]);
+            ((Button)editor.FindName("ReviewWiring")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((Button)editor.FindName("Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(() => ((DockPanel)editor.FindName("Editor")).IsEnabled);
+            if (Get<ItemsControl>("Registry").Items.Count != 10) throw new Exception("JSON import failed");
+            string export = Path.Combine(output, "roundtrip.json");
+            var saved = RobotProfile.Parse(File.ReadAllText(new ProfileStore(clean[3]).Active));
+            studio.Configuration.WriteExport(saved, export);
+            if (RobotProfile.Parse(File.ReadAllText(export)).Serialize() != saved.Serialize())
+                throw new Exception("JSON export did not round trip");
+            ConfigureTest.RowButton(window, "Profiles", 0, "Activate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(() => ((DockPanel)editor.FindName("Editor")).IsEnabled);
+            ((Button)editor.FindName("Back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (Get<TextBlock>("StationConfigState").Text != "Not Configured" ||
+                Get<ItemsControl>("Registry").Items.Count != 0) throw new Exception("Reapplying empty profile retained hardware");
+            string project = Path.GetFullPath("runtime/fixtures/configure");
+            studio.SelectWorkspace(project);
+            await WaitFor(() => Get<Button>("Action").IsEnabled);
+            studio.SelectWorkspace(dir);
+            if (Get<TextBlock>("Project").Text != "configure" || Get<TextBlock>("WorkspaceNotice").Visibility != Visibility.Visible)
+                throw new Exception("Invalid selection replaced current project");
+            window.Close();
+            history = new WorkspaceHistory(root, cache);
+            clean[2] = history.Restore();
+            if (clean[2] != project) throw new Exception("Lost last successful selection");
+            studio = new StudioWindow(clean, workspace: history);
+            window = studio.Window;
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            await WaitFor(() => Get<Button>("Action").IsEnabled);
+            if (Get<TextBlock>("Project").Text != "configure" ||
+                !Get<ComboBox>("Modes").Items.Cast<Mode>().Any(m => m.className == "fixture.ShooterProbe"))
+                throw new Exception("Restored workspace did not load TeamCode");
+            window.Close();
+            File.WriteAllText(cache, Path.Combine(dir, "missing"));
+            clean[2] = history.Restore();
+            studio = new StudioWindow(clean, workspace: history);
+            window = studio.Window;
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            await WaitFor(() => Get<Button>("Action").IsEnabled);
+            if (Get<TextBlock>("Project").Text != "Test Project" ||
+                Get<TextBlock>("WorkspaceNotice").Visibility != Visibility.Visible)
+                throw new Exception("Missing workspace warning or fallback");
+            studio.SelectWorkspace(history.TestProject);
+            await WaitFor(() => Get<Button>("Action").IsEnabled);
+            if (File.Exists(cache) || Get<TextBlock>("WorkspaceNotice").Visibility == Visibility.Visible)
+                throw new Exception("Bundled project cached as user selection");
+            window.Close();
+            Console.WriteLine("PASS WPF empty launch, JSON import/export, empty activation, Workspace switch, restore and fallback");
+        }
+
         static async void Run(string[] args)
         {
             int result = 0;
@@ -416,9 +495,12 @@ namespace Studio
                     await ConfigureTest.Reopen(args.Take(5).ToArray());
                     return;
                 }
+                await EmptyWorkspace(args);
                 // The replay baseline is the explicit -Config file, regardless
                 // of which robot the user last selected in their desktop.
-                studio = new StudioWindow(args, restoreSelection: false);
+                var history = new WorkspaceHistory(Directory.GetCurrentDirectory(),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-check", Guid.NewGuid().ToString("N"), "workspace.txt"));
+                studio = new StudioWindow(args, restoreSelection: false, workspace: history);
                 window = studio.Window;
                 if (window.Title != ShellIdentity.Name || window.Icon == null ||
                     Get<Image>("StudioLogo").Source != window.Icon)
@@ -427,8 +509,7 @@ namespace Studio
                 window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                 await WaitFor(() => Get<Button>("Action").IsEnabled);
                 var modes = Get<ComboBox>("Modes");
-                var mode = modes.Items.Cast<Mode>().First(m => m.className.EndsWith(".ShovelCheck") ||
-                    m.className == "example.EncoderBench");
+                var mode = modes.Items.Cast<Mode>().First(m => m.className == "example.EncoderBench");
                 modes.SelectedItem = mode;
                 await WaitFor(() => Get<Button>("StationInit").IsEnabled);
                 Click("Action");
@@ -464,6 +545,8 @@ namespace Studio
                 Console.WriteLine("PASS WPF lifecycle + render + export: " + mode.className);
                 await Station(modes, folder.FullName);
                 await Probe(modes, folder.FullName);
+                studio.SelectWorkspace(Path.GetFullPath("runtime/fixtures/linear"));
+                await WaitFor(() => Get<Button>("Action").IsEnabled);
                 await Linear(modes);
                 window.Close();
                 await StationFailures(args, folder.FullName);

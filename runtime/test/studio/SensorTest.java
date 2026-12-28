@@ -82,7 +82,7 @@ final class SensorTest {
         check(rgb.red() > 0 && map.colorSensor.get("auxRgb") != rgb && map.tryGet(DistanceSensor.class,"rgb") == null,
                 "I2C devices leaked capabilities or crossed Hubs");
         reject(() -> map.get("vision"), "configuration only");
-        check(map.size() == 28, "configuration-only device registered");
+        check(map.size() == 21, "configuration-only device registered");
         robot.stop();
         System.out.println("PASS independent address scopes, Adafruit color only and HuskyLens configuration only");
     }

@@ -155,7 +155,7 @@ namespace Studio
                 target == Screen.Categories ? "Device Categories" : target == Screen.Ports ? CategoryTitles[category] :
                 target == Screen.HubSettings ? "Hub Settings" : "Device Settings";
             Label("Active").ToolTip = store.Active;
-            Label("Active").Text = Path.GetFileNameWithoutExtension(store.Active) + (store.ActiveChanged ? "   ·   待重新激活" : "");
+            Label("Active").Text = store.ActiveLabel;
             Label("DraftStatus").Visibility = Show(!library);
             Label("PortHint").Visibility = Show(target == Screen.Ports);
             Message("");
@@ -175,6 +175,13 @@ namespace Studio
                 int index = list.Items.IndexOf(button.DataContext);
                 if (index >= 0) open(index);
             }));
+        }
+
+        bool CanDeleteHub {
+            get {
+                return hub != null && !draft.Legacy && (hub.Type == "ExpansionHub" || draft.Hubs.Count == 1)
+                    && !draft.Devices.Any(d => d.Hub == hub && (d.Kind != "IMU" || hub.Type != "ControlHub"));
+            }
         }
 
         void BindDevices()
@@ -223,17 +230,15 @@ namespace Studio
             };
             Btn("EditHub").Click += delegate { Navigate(Screen.HubSettings); };
             Btn("AddHub").Click += delegate {
-                int n = 1;
-                while (draft.Hubs.Any(h => h.Name == "Expansion Hub " + n)) n++;
-                hub = RobotHub.Create(false, "Expansion Hub " + n);
-                draft.Hubs.Add(hub);
+                hub = draft.AddHub();
                 dirty = true;
                 Navigate(Screen.HubSettings);
                 hubName.Focus();
                 hubName.SelectAll();
             };
             Btn("DeleteHub").Click += delegate {
-                if (hub == null || hub.Type != "ExpansionHub" || draft.Devices.Any(d => d.Hub == hub)) return;
+                if (!CanDeleteHub) return;
+                draft.Devices.RemoveAll(d => d.Hub == hub && d.Kind == "IMU");
                 draft.Hubs.Remove(hub);
                 dirty = true;
                 Back();
@@ -322,7 +327,7 @@ namespace Studio
                 Label("Editing").ToolTip = context;
                 Label("DraftStatus").Text = dirty ? "未保存" : active && store.ActiveChanged ? "待重新激活" :
                     active ? "Active" : ProfileStore.Same(path, store.Pending) ? "已保存 · 待应用" : "Inactive";
-                Label("Active").Text = Path.GetFileNameWithoutExtension(store.Active) + (store.ActiveChanged ? "   ·   待重新激活" : "");
+                Label("Active").Text = store.ActiveLabel;
                 Btn("Save").IsEnabled = valid && dirty;
                 Btn("Save").ToolTip = Original ? "启动配置受保护，修改会另存为副本。" : "保存当前配置";
                 Btn("ExportXml").IsEnabled = Btn("SaveAs").IsEnabled = valid;
@@ -333,6 +338,8 @@ namespace Studio
                 Btn("ReloadProfile").IsEnabled = previous != null;
                 Btn("ReviewWiring").Visibility = Show(screen == Screen.Hubs && draft.Legacy);
                 Btn("AddHub").Visibility = Show(screen == Screen.Hubs && !draft.Legacy);
+                Btn("AddHub").Content = draft.Hubs.Any(h => h.Type == "ControlHub")
+                    ? "Add Expansion Hub" : "Add Control Hub + IMU";
                 if (screen == Screen.Hubs) {
                     Get<ItemsControl>("Hubs").ItemsSource = draft.Hubs.Take(draft.DeclaredHubCount).Select(h => new {
                         Hub = h, Detail = HubType(h) + "   ·   " + h.Id,
@@ -341,7 +348,7 @@ namespace Studio
                     }).ToArray();
                     Label("PortHint").Visibility = Show(draft.DeclaredHubCount == 0);
                     if (draft.DeclaredHubCount == 0) {
-                        Label("PortHint").Text = draft.Legacy ? "原文件未声明 Hub。点击 Review Wiring 检查旧版配置的虚拟接线建议。" : "配置中没有 Hub。";
+                        Label("PortHint").Text = draft.Legacy ? "原文件未声明 Hub。点击 Review Wiring 检查旧版配置的虚拟接线建议。" : "No hardware has been configured yet.  点击 Add Control Hub + IMU 开始配置。";
                     }
                 } else if (screen == Screen.Categories) {
                     Get<ItemsControl>("Categories").ItemsSource = CategoryTitles.Select((title, index) => {
@@ -407,9 +414,9 @@ namespace Studio
                 int motors = draft.Devices.Count(d => d.Hub == hub && d.Bank == "Motor");
                 int servos = draft.Devices.Count(d => d.Hub == hub && d.Bank == "Servo");
                 Label("HubSlots").Text = "电机  " + motors + " / 4     舵机  " + servos + " / 6";
-                Btn("DeleteHub").Visibility = Show(hub.Type == "ExpansionHub");
-                Btn("DeleteHub").IsEnabled = !draft.Devices.Any(d => d.Hub == hub);
-                Btn("DeleteHub").ToolTip = "请先移除或转移该 Hub 上的设备。";
+                Btn("DeleteHub").Content = "删除 " + HubType(hub);
+                Btn("DeleteHub").IsEnabled = CanDeleteHub;
+                Btn("DeleteHub").ToolTip = CanDeleteHub ? "从草稿移除此 Hub 及内置 IMU" : "请先移除外接设备和下级 Hub。";
                 return;
             }
             bool motor = bank == "Motor";

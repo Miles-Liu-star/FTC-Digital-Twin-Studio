@@ -148,7 +148,7 @@ public final class VirtualHardware {
         }
         var nextScene = new Scene(config.scene);
         boolean p1 = candidate.getAsJsonObject().has("sensorVersion") || config.sensors != null;
-        String control = config.hubInfo == null ? null : config.hubInfo.entrySet().stream()
+        String control = config.hubInfo == null || config.hubInfo.isEmpty() ? null : config.hubInfo.entrySet().stream()
                 .filter(e -> e.getValue().type().equals("ControlHub")).findFirst().orElseThrow().getKey();
         var installed = new HashSet<String>();
         for (String name : config.imus) {

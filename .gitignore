@@ -5,3 +5,5 @@
 *.class
 *.log
 /replay-*.jsonl
+/developer_exports/
+/config/robots/

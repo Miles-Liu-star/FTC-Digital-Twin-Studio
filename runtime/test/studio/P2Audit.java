@@ -138,7 +138,7 @@ public final class P2Audit {
             reject("start"); reject("init");
             send("step", "gamepad1", Map.of("left_trigger",0.5), "gamepad2", Map.of("right_trigger",0.75));
         }
-        check(motor.getCurrentPosition() != 0 && device("cz2").get("position").getAsDouble() == 0.75
+        check(motor.getCurrentPosition() != 0 && device("gripper").get("position").getAsDouble() == 0.75
                 && data().get("duration").getAsDouble() == 0.5 && frame.get("time").getAsDouble() == 1, "drive or duration");
         var stopped = send("stop");
         safe();
@@ -155,7 +155,7 @@ public final class P2Audit {
         select("Count");
         send("init");
         check(lines().contains("false/false") && data().get("telemetrySequence").getAsInt() == 2
-                && device("cz2").get("position").isJsonNull(), "old context");
+                && device("gripper").get("position").isJsonNull(), "old context");
         send("start"); send("step","gamepad1",Y); state("STOPPED"); safe();
         System.out.println("PASS P2 Utility, invalid registrations, selection lock, 25 repeated INIT/START/STOP, callback counts, two pads and 106 publications");
     }

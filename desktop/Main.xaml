@@ -230,23 +230,39 @@
                 <Image Name="StudioLogo" Width="31" Height="31" Margin="0,0,10,0"
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                 <TextBlock Text="FTC Digital Twin Studio" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="19"/>
-                <Border Width="1" Background="#DFE6EF" Margin="20,4"/>
-                <Border DockPanel.Dock="Right" Background="#FFF5DC" CornerRadius="5" Margin="16,0,0,0" Padding="11,5"
-                        ToolTip="电机动态参数用于功能测试，不能作为实车性能依据。" VerticalAlignment="Center">
-                    <TextBlock Name="Profile" Text="虚拟台架  ·  未标定" Foreground="#89520B" FontSize="12" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
-                </Border>
+                <Button DockPanel.Dock="Right" Name="Browse" Margin="14,0,0,0" Padding="10,7"
+                        MaxWidth="270" ToolTipService.ShowOnDisabled="True">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#EAF0FA"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter Property="Background" Value="#CDDDF5"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <DockPanel>
+                        <TextBlock Text="Workspace: " Foreground="#526682"/>
+                        <TextBlock Name="Project" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    </DockPanel>
+                </Button>
                 <Button DockPanel.Dock="Right" Name="Export" Content="导出回放" Margin="7,0,0,0"
                         IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
                 <Button DockPanel.Dock="Right" Name="Diagnostics" Content="系统诊断" Margin="7,0,0,0"
                         Background="#E6EFFF" Foreground="#2352B4" ToolTip="查看运行环境、遥测发布及设备注册状态"/>
                 <Button DockPanel.Dock="Right" Name="Reload" Content="重新加载" Margin="7,0,0,0" ToolTip="重新读取项目和硬件配置"/>
-                <Button DockPanel.Dock="Right" Name="Browse" Content="切换项目" ToolTip="选择受信任的 FTC 工程根目录"/>
                 <Button DockPanel.Dock="Right" Name="OpenStation" Content="Driver Station" Margin="0,0,7,0"
                         Background="#2956C6" Foreground="White" BorderBrush="#2956C6" FontWeight="SemiBold"/>
-                <TextBlock Name="Project" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"
-                           VerticalAlignment="Center"/>
+                <Grid/>
             </DockPanel>
         </Border>
+        <TextBlock Name="WorkspaceNotice" DockPanel.Dock="Top" Background="#FFF5DC" Foreground="#79520B"
+                   Visibility="Collapsed" Padding="20,7" TextWrapping="Wrap"/>
         <Border Name="MonitorBar" DockPanel.Dock="Top" Padding="20,14" Background="#172944">
             <DockPanel>
                 <TextBlock Text="OpMode" Foreground="#C4D1E4" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -590,8 +606,8 @@
                                 <Path Data="M16,39 L26,45 M16,45 L26,51" Stroke="#476180" StrokeThickness="2"/>
                                 <Ellipse Canvas.Left="61" Canvas.Top="41" Width="9" Height="9" Fill="#0DA293"/>
                             </Canvas>
-                            <TextBlock Text="等待硬件初始化" HorizontalAlignment="Center" Style="{StaticResource Title}"/>
-                            <TextBlock Text="初始化后显示电机、编码器与舵机数据" Style="{StaticResource Caption}" Margin="0,7,0,0"/>
+                            <TextBlock Name="HardwareTitle" Text="等待硬件初始化" HorizontalAlignment="Center" Style="{StaticResource Title}"/>
+                            <TextBlock Name="HardwareHint" HorizontalAlignment="Center" Text="初始化后显示电机、编码器与舵机数据" Style="{StaticResource Caption}" Margin="0,7,0,0"/>
                         </StackPanel>
                         <ScrollViewer Name="Hardware" VerticalScrollBarVisibility="Auto">
                             <StackPanel>

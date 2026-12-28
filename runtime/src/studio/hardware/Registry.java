@@ -57,7 +57,7 @@ final class Registry extends HardwareMap {
             else if (!"ExpansionHub".equals(hub.type))
                 throw new IllegalArgumentException(name + ": unknown hub type " + hub.type);
         }
-        if (controllers != 1) throw new IllegalArgumentException("Expected exactly one ControlHub");
+        if (!hubs.isEmpty() && controllers != 1) throw new IllegalArgumentException("Expected exactly one ControlHub");
     }
 
     private <T extends HardwareDevice> DeviceMapping<T> diagnosticMapping(DeviceMapping<T> original) {
@@ -99,6 +99,7 @@ final class Registry extends HardwareMap {
 
     void register(String type, SimDevice device, Connection wiring) {
         String name = validName(device.getDeviceName());
+        if (wired && hubs.isEmpty()) throw new IllegalArgumentException(name + ": device requires a Hub");
         String id = wiring == null || wiring.id == null ? type + "/" + name : valid(wiring.id);
         String hub = wiring == null ? null : wiring.hub;
         Integer port = wiring == null ? null : wiring.port;

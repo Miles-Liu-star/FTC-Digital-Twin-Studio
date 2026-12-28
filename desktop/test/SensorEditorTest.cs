@@ -58,6 +58,8 @@ namespace Studio
             Click("NewProfile");
             Get<TextBox>("FileName").Text = "Sensors";
             Click("ConfirmName");
+            Click("AddHub");
+            Click("Done");
 
             var ports = Get<ItemsControl>("Ports");
             var port = Get<ComboBox>("DevicePort");

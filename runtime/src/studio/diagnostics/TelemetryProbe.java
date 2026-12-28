@@ -23,8 +23,10 @@ public final class TelemetryProbe extends OpMode {
 
     @Override public void init() {
         if (!profile.has("drive") || !profile.has("pinpoints") || profile.getAsJsonArray("pinpoints").isEmpty()
-                || profile.getAsJsonArray("imus").isEmpty())
-            throw new IllegalArgumentException("TelemetryProbe requires drive, imus and pinpoints in the active profile");
+                || profile.getAsJsonArray("imus").isEmpty()) {
+            publish("INIT");
+            return;
+        }
         var wheel = profile.getAsJsonObject("drive").getAsJsonObject("frontLeft");
         motor = hardwareMap.get(DcMotorEx.class, wheel.get("name").getAsString());
         motor.setDirection(wheel.get("reversed").getAsBoolean() ? DcMotorEx.Direction.REVERSE : DcMotorEx.Direction.FORWARD);
@@ -48,21 +50,27 @@ public final class TelemetryProbe extends OpMode {
 
     @Override public void loop() {
         loops++;
-        motor.setPower(0.35 * Math.cos(getRuntime()));
+        if (motor != null) motor.setPower(0.35 * Math.cos(getRuntime()));
         publish("RUNNING");
     }
 
     @Override public void stop() {
-        motor.setPower(0);
+        if (motor != null) motor.setPower(0);
         publish("STOPPED");
     }
 
     private void publish(String state) {
-        pinpoint.update();
         telemetry.addLine("Studio · Telemetry probe");
         telemetry.addData("State", state);
         telemetry.addData("Loop", loops);
         telemetry.addData("Time (s)", "%.3f", getRuntime());
+        if (pinpoint == null) {
+            telemetry.addData("Hardware", hardwareMap.size());
+            telemetry.addLine("Motion probe requires a drive, IMU and Pinpoint.");
+            telemetry.update();
+            return;
+        }
+        pinpoint.update();
         telemetry.addData("Power", "%.5f", motor.getPower());
         telemetry.addData("Encoder", motor.getCurrentPosition());
         telemetry.addData("Heading", "%.4f", imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES));

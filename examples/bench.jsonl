@@ -1,0 +1,5 @@
+{"cmd":"init","className":"example.EncoderBench"}
+{"cmd":"start"}
+{"cmd":"step"}
+{"cmd":"step"}
+{"cmd":"stop"}

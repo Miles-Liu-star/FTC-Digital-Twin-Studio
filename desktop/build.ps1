@@ -88,7 +88,7 @@ try {
         return
     }
 
-    $common = @(Get-Item -LiteralPath "$PSScriptRoot\build.ps1","$root\studio.ps1","$PSScriptRoot\Brand.cs","$PSScriptRoot\ShellIdentity.cs")
+    $common = @(Get-Item -LiteralPath "$PSScriptRoot\build.ps1","$root\studio.ps1","$PSScriptRoot\Brand.cs","$PSScriptRoot\ShellIdentity.cs","$PSScriptRoot\WorkspaceHistory.cs")
     $common += @(Get-ChildItem -LiteralPath "$PSScriptRoot\assets" -Recurse -File |
         Where-Object { $_.Extension -in '.ico','.png','.jpg','.jpeg','.svg','.bmp','.xaml' -and $_.Name -notmatch '^[~.]' })
     $launcher = Join-Path $root 'FTC Digital Twin Studio.exe'
@@ -100,7 +100,7 @@ try {
     $launchSources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\launcher" -Filter '*.cs' -File)
     $signature = Get-StudioFingerprint ($common + $launchSources + (Get-Item -LiteralPath "$PSScriptRoot\launcher\Splash.xaml"))
     if (!(Test-StudioBinary $launcher $signature)) {
-        Publish-StudioBinary $launcher $signature (@('Brand.cs','ShellIdentity.cs') + $launchSources.FullName) '/resource:launcher\Splash.xaml,Splash.xaml'
+        Publish-StudioBinary $launcher $signature (@('Brand.cs','ShellIdentity.cs','WorkspaceHistory.cs') + $launchSources.FullName) '/resource:launcher\Splash.xaml,Splash.xaml'
     }
     if ($LauncherOnly) { return }
 

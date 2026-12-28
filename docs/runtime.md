@@ -2,7 +2,11 @@
 
 ## 快速上手
 
-首次在项目根目录运行 `Studio.cmd -Mode Build`。之后双击 **FTC Digital Twin Studio.exe**，请保留项目目录和下方列出的开发环境。默认选择相邻的 25787 BioBuzz，找不到对应目录时会打开随附的单电机示例。也可点 **切换项目** 选择含有 TeamCode 的工程根目录。只运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
+首次在项目根目录运行 `Studio.cmd -Mode Build`，之后双击 **FTC Digital Twin Studio.exe**。首次启动打开 **Test Project**，不创建任何 Hub 或设备。点击右上角 **Workspace** 选择含 TeamCode 的工程根目录或模块目录。仅运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
+
+桌面端在项目成功加载后才把用户选择写入 `%LOCALAPPDATA%\FTC Digital Twin Studio\workspace.txt`。下次启动会恢复该路径。路径失效时回到 Test Project 并提示重新选择。手动选回 `examples/bench` 会清除项目历史。`-Project` 和 `FTC_PROJECT` 可覆盖本次启动，不改写历史。
+
+空配置显示 **Not Configured**。示例默认只发布计时遥测。若要验证编码器，可自行添加名为 `benchMotor` 的电机。已激活的有效硬件显示 **Configured**，加载失败显示 **Configuration Error**，可在驾驶站查看错误并重新导入或激活配置。
 
 ### Windows 入口与图标
 
@@ -23,7 +27,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\desktop\test\Bra
 
 更换品牌时替换 `desktop/assets/Studio.ico` 并运行 `Studio.cmd -Mode Build`。EXE 使用原生多尺寸 ICO，窗口、页眉和启动画面读取同一文件的嵌入资源。`Studio.png` 留作源图。启动器已在运行时，新图标会在下次启动时显示。
 
-GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.ps1`，等待 Java 返回程序列表和 WPF 完成首帧渲染。准备阶段限时 180 秒，桌面启动阶段限时 60 秒。启动器随后隐藏并管理本次子进程，主窗口退出后一起结束。日志保存在 `%LOCALAPPDATA%\FTC Digital Twin Studio\Logs\`。启动失败时可重试、复制详情或打开日志目录。开发调试仍使用 `Studio.cmd`，支持 Desktop、Build、List、Serve、Replay、Test 和 InputTest。
+GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并构建桌面程序，等待 Java 返回程序列表和 WPF 完成首帧渲染。准备阶段限时 180 秒，桌面启动阶段限时 60 秒。启动器随后隐藏并管理本次子进程，主窗口退出后一起结束。日志保存在 `%LOCALAPPDATA%\FTC Digital Twin Studio\Logs\`。启动失败时可重试、复制详情或打开日志目录。开发调试仍使用 `Studio.cmd`，支持 Desktop、Build、List、Serve、Replay、Test 和 InputTest。
 
 1. 在 **输入设置** 选择输入模式，观察两个 Gamepad 的输入来源。选择 OpMode，点 **初始化**。迭代式程序自动执行 `init_loop()`。点 **单步** 后改为手动推进等待阶段，START 后恢复自动调度。LinearOpMode 自动采样，待程序提示 ready 后再启动。
 2. 点 **启动**。仅键盘模式中按 **W** 可看到左摇杆 Y 变为 +1，按 **J** 可看到 A 亮起。用 **Ctrl + Shift + F** 切换键盘归属。完整说明见[三模式手柄指南](gamepads.md)。
@@ -48,12 +52,12 @@ GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.p
 点击驾驶站右上角的 **Configure Robot**。如果 OpMode 仍在初始化或运行，Studio 会先请求 STOP，等待当前程序退出后再打开编辑器。需要保留这次运行的回放时，请在应用新配置前导出。
 
 1. **Robot Configurations** 列出启动文件和配置库中的文件。**Edit** 打开草稿，**Duplicate** 复制文件，只有 **Activate** 或 **Save & Activate** 才会切换机器人。启动配置和当前配置受删除保护，其他配置删除前需要确认。
-2. **New Configuration** 新建含一个 Control Hub 和内置 IMU 的草稿。**Hub List** 按配置列出 Hub，可添加 Expansion Hub。点击 Hub 进入设备分类，**Hub Settings** 可改名、查看标识和编辑全局场景。删除 Expansion Hub 前先移走它的设备。
+2. **New Configuration** 创建空草稿。点击 **Add Control Hub + IMU** 后可以继续添加 Expansion Hub。点击 Hub 进入设备分类，在 **Hub Settings** 改名、查看标识和编辑场景。移除所有外接设备和下级 Hub 后可以删除最后一个 Control Hub。
 3. 在 **Device Categories** 选择 DC Motors、Servos、Continuous Rotation Servos、Digital Devices、Analog Devices 或 I2C Devices，再点具体端口。Servo 与 CR Servo 分开计数，共用 S0–S5。调整设备类型、名称、Hub、端口和专属参数。电机初始方向可被 Java 的 `setDirection` 覆盖。点击底部错误可定位冲突。
 4. **Done** 返回上一层并保留草稿。**Back** 或 Esc 逐级返回，离开未保存的配置前会询问是否放弃修改。**Reload** 从磁盘重新加载。**Save** 只写入文件。驾驶站提示未应用时，需显式激活要使用的配置才能 INIT。对已激活文件的修改即使重启也需要重新激活。
 5. **Activate** 让现有 Java 进程按文件重建 HardwareMap，成功后回到 IDLE。返回驾驶站，检查配置名、Hub 数和硬件注册数，再选择程序并 INIT。名称区分大小写。改名并激活后，旧名称不再可用。Studio 不会修改 TeamCode。设备找不到或类型不符时，在 Runtime Errors 查看详细信息。
 
-启动配置受保护。旧配置缺少 Hub 时，点击 **Review Wiring** 检查虚拟接线建议，核对后用 **Save As** 保存副本。直接在列表中激活原文件仍使用原始接线。默认配置库位于 `config/robots/biobuzz/`，指定其他启动文件时位于该文件旁的 `robots/<启动文件名>/`。使用命令行回放时，通过 `-Config` 指定录制时使用的 JSON。
+启动配置受保护。旧配置缺少 Hub 时，点击 **Review Wiring** 检查虚拟接线建议，核对后用 **Save As** 保存副本。直接在列表中激活原文件仍使用原始接线。默认配置库位于 `config/robots/default/`，指定其他启动文件时位于该文件旁的 `robots/<启动文件名>/`。使用命令行回放时，通过 `-Config` 指定录制时使用的 JSON。
 
 **Import Configuration** 将 FTC XML 或 Studio JSON 载入为独立草稿。可从 Hub 列表点击 **Import**，让 XML 沿用当前草稿的匹配参数。**Export** 可导出 FTC XML 接线或包含仿真参数的 Studio JSON。导出旧版接线前请先核对迁移建议。
 
@@ -61,7 +65,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.p
 
 #### V2 P1 传感器
 
-在 Hub 的设备分类页选择传感器类型。配置库中的新文件用 `sensorVersion: 1` 标记扩展字段，原始启动配置保持不变。原 BioBuzz 的手动程序使用 `imu` 和 `odo`，从该配置另存时请保留名称、四轮 drive 和已有的 Pod 标定。全新空配置没有底盘几何或轮位，静止时各传感器也保持静止。
+在 Hub 的设备分类页选择传感器类型。配置库中的新文件用 `sensorVersion: 1` 标记扩展字段。另存已有配置时请核对设备名称、四轮 drive 和 Pod 标定。全新空配置没有底盘几何或轮位。
 
 | 分类 | 录入与运行 |
 |---|---|
@@ -94,10 +98,9 @@ GUI 每个项目目录仅启动一个实例。启动器在后台运行 `studio.p
 
 Use 64-bit Windows with Windows PowerShell 5.1, .NET Framework 4.8 including WPF and its C# compiler, a full JDK 17+ and Android SDK Platform 34 or newer. This build was tested with Android Studio's JBR 25 and Platform 34. No Android emulator, ADB, robot hardware or .NET SDK is required.
 
-The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. It looks for Android platforms via ANDROID_HOME, ANDROID_SDK_ROOT, the selected project's local.properties and common install paths. Set **FTC_PROJECT** or pass **-Project** to override the default sibling checkout under java/FTC/25787-guangzhou1. The fallback example is in [examples/bench](../examples/bench).
+The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. It looks for Android platforms via ANDROID_HOME, ANDROID_SDK_ROOT, the selected project's local.properties and common install paths. Set **FTC_PROJECT** or pass **-Project** to override workspace restoration. The fallback example is in [examples/bench](../examples/bench).
 
 ~~~powershell
-.\Studio.cmd -Project "C:\robots\BioBuzz"
 .\Studio.cmd -Project .\examples\bench
 .\Studio.cmd -Mode Build -Jdk "C:\Program Files\Android\Android Studio\jbr" -AndroidSdk "C:\Android\Sdk"
 ~~~
@@ -107,7 +110,7 @@ Builds use local Gradle artifacts and the SDL3 cache by default. If packages are
 | Local dependency | Purpose |
 | --- | --- |
 | RobotCore and Hardware 12.0.0 | Official FTC interfaces, hardware map, gamepads, base classes, navigation and telemetry |
-| Pedro core and revhub 3.0.2 | For BioBuzz autonomous programs, resolve the original project dependencies locally or supply core-3.0.2.jar and revhub-3.0.2.aar in .build/dependencies. Studio verifies the local files. |
+| Pedro core and revhub 3.0.2 | For programs that use Pedro Pathing, resolve the original project dependencies locally or supply core-3.0.2.jar and revhub-3.0.2.aar in .build/dependencies. Studio verifies the local files. |
 | Android platform android.jar | Type definitions for loading the SDK on a JVM |
 | ASM 9.8 | Build the local SDK overlay |
 | Gson 2.11.0 | Profile validation and JSON messages |
@@ -119,27 +122,27 @@ See the [gamepad guide](gamepads.md) for all key bindings, device assignment, co
 
 ## Reproduce a run
 
-Run the commands from the Studio directory in PowerShell. Substitute the reference robot's root or set FTC_PROJECT. For the bundled bench, use **-Project .\examples\bench** with Test. It explicitly skips the imported BioBuzz programs.
+Run these commands from the Studio directory. Hardware tests read a separate fixture under `runtime/test`. The default replay uses the hardware-free Test Project.
 
 ~~~powershell
-.\Studio.cmd -Mode List -Project "C:\robots\BioBuzz"
-.\Studio.cmd -Mode Test -Project "C:\robots\BioBuzz"
-.\Studio.cmd -Mode Replay -Project "C:\robots\BioBuzz" -Replay .\examples\go.jsonl
-.\Studio.cmd -Mode Replay -Project "C:\robots\BioBuzz" -Replay .\replay-20261226-120000.jsonl
+.\Studio.cmd -Mode List -Project .\examples\bench
+.\Studio.cmd -Mode Test
+.\Studio.cmd -Mode Replay -Project .\examples\bench
+.\Studio.cmd -Mode Replay -Project $env:FTC_PROJECT -Config .\robot.json -Replay .\recording.jsonl
 ~~~
 
-Replace the last filename with the file exported by **导出回放**. The app buffers the current run in memory up to 64 MiB. It disables export on overflow. A recording contains the inputs, the SDK version, step size, loaded hardware profile, motor and sensor snapshots, and program telemetry. Keep the corresponding TeamCode revision separately. Playback compiles the local project and checks each recorded response, reporting the first different tick and fields. A mismatch fails the command. [The short go example](../examples/go.jsonl) contains inputs alone and prints fresh results.
+Replace the last filename with the file exported by **导出回放**. The app buffers the current run in memory up to 64 MiB. It disables export on overflow. A recording contains the inputs, the SDK version, step size, loaded hardware profile, motor and sensor snapshots, and program telemetry. Keep the corresponding TeamCode revision separately. Playback compiles the local project and checks each recorded response, reporting the first different tick and fields. A mismatch fails the command. [The short bench example](../examples/bench.jsonl) contains inputs alone and prints fresh results.
 
 **Serve** uses UTF-8 JSON Lines over standard input and output. Each command receives one reply. The desktop can send an advisory `{"signal":"interrupt"}` during a blocked callback. This signal has no reply and is followed by a normal stop or reset command. TeamCode console output goes to standard error. There is no network listener. A minimal session looks like this.
 
 ~~~jsonl
 {"cmd":"list"}
-{"cmd":"select","className":"org.firstinspires.ftc.teamcode.teleop.ShovelCheck"}
+{"cmd":"select","className":"example.EncoderBench"}
 {"cmd":"init"}
 {"cmd":"step"}
 {"cmd":"status"}
 {"cmd":"start"}
-{"cmd":"step","gamepad1":{"a":true}}
+{"cmd":"step","gamepad1":{"left_stick_y":0.5}}
 {"cmd":"step","gamepad2":{"x":true}}
 {"cmd":"stop"}
 {"cmd":"reset"}
@@ -151,10 +154,10 @@ Init, start and step accept two complete gamepad samples. Unspecified controls r
 
 ## Compatibility and evidence
 
-See the [P2 completion audit](P2_COMPLETION_AUDIT.md), [M1.6 test report](M1_6_VALIDATION.md), [SDK support matrix](SDK_COMPATIBILITY.md), [hardware inventory](BIOBUZZ_HARDWARE_INVENTORY.md) and [known limits](UNSUPPORTED_FEATURES.md). These describe the tested Java programs, supported SDK surface and timing differences.
+See the [SDK support matrix](SDK_COMPATIBILITY.md) and [known limits](UNSUPPORTED_FEATURES.md).
 
 **Import and lifecycle.** [TeamProject](../runtime/src/studio/TeamProject.java) compiles annotated Java candidates and their dependencies in memory, then verifies live SDK annotations and registration constraints without running static initializers. Invalid sources are isolated and reported when possible. A new TeamCode class loader and hardware registry are created on each initialization. The SDK and TeamCode archives are unchanged. The platform overlay redirects desktop clock, thread pool, idle yield, log, Hub detection and matrix initialization calls. LinearOpMode uses the SDK executor lifecycle. Wall-clock sleeps and third-party threads can diverge from simulated time.
 
-**Configuration.** Select a hardware profile with **-Config**. The default [biobuzz.json](../config/biobuzz.json) has eight motors, seven servos, an IMU and Pinpoint. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
+**Configuration.** Select a hardware profile with **-Config**. The default [profile](../config/default.json) has no Hubs or devices. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
 
 **Motion and measurements.** The optional drive section specifies four wheel names, shaft signs, forward and lateral velocity scales in inches per second and optional gradeX/gradeY gradients. Position is integrated from simulated shaft travel. The pose field reports local world coordinates in mm and radians. The independent Pinpoint device reports mm and degrees in its own resettable frame. The SDK driver caches data until update. The diagnostics object carries a publication sequence, simulation timestamp, controller and thread state, device reports and unsupported-operation count. A nonzero sequence with unchanged text may mean the user program published the same values again.

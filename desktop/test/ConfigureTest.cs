@@ -156,8 +156,8 @@ namespace Studio
         static void VerifyApplied(string motor)
         {
             var summary = Get<TextBlock>("StationConfigState").Text;
-            Check(summary.Contains("已应用") && summary.Contains("2 Hub") && summary.Contains("有效") &&
-                Get<TextBlock>("Profile").Text.StartsWith("Wiring") && Get<TextBlock>("StationHardware").Text.Contains("6"), summary);
+            Check(summary == "Configured · 2 Hub" &&
+                Get<TextBlock>("DiagnosticConfig").Text.EndsWith("Wiring.json") && Get<TextBlock>("StationHardware").Text.Contains("6"), summary);
             var rows = Get<ItemsControl>("Registry").Items.Cast<Registration>().ToArray();
             Check(rows.Length == 6 && rows.Any(r => r.name == "imu" && r.port == 0 && r.address == 0x28) && rows.Any(r => r.name == motor && r.port == 0) &&
                 rows.Any(r => r.name == "roller" && r.type == "CRServo" && r.port == 1) &&
@@ -200,8 +200,7 @@ namespace Studio
         {
             await Open(args);
             var modes = Get<ComboBox>("Modes");
-            var op = modes.Items.Cast<Mode>().First(m => m.className.EndsWith(".ShovelCheck") ||
-                m.className == "example.EncoderBench");
+            var op = modes.Items.Cast<Mode>().First(m => m.className == "example.EncoderBench");
             var registry = Get<ItemsControl>("Registry");
             var names = registry.Items.Cast<Registration>().Select(d => d.name).OrderBy(n => n).ToArray();
             await Edit();
@@ -217,7 +216,7 @@ namespace Studio
             Click("Apply");
             await Wait(() => Get<DockPanel>("Editor").IsEnabled, "Apply migrated wiring");
             Click("Back");
-            Check(Get<TextBlock>("Profile").Text.StartsWith("迁移样机") &&
+            Check(Get<TextBlock>("DiagnosticConfig").Text.EndsWith("迁移样机.json") &&
                 registry.Items.Cast<Registration>().Select(d => d.name).OrderBy(n => n).SequenceEqual(names),
                 "Migrated registry did not match the original");
             modes.SelectedItem = op;
@@ -254,6 +253,12 @@ namespace Studio
             Get<TextBox>("FileName").Text = "Wiring";
             Click("ConfirmName");
             var hubs = Get<ItemsControl>("Hubs");
+            Check(hubs.Items.Count == 0 && Get<Button>("Save").IsEnabled, "New draft must be empty and valid");
+            Click("AddHub");
+            Click("DeleteHub");
+            Check(hubs.Items.Count == 0 && Get<Button>("Save").IsEnabled, "Removing last Hub left an IMU");
+            Click("AddHub");
+            Click("Done");
             Check(hubs.Items.Count == 1, "Expected only the Control Hub");
             Hub(0);
             Category(0);

@@ -1,0 +1,20 @@
+{
+  "testBench": {
+    "maxTicksPerSecond": 2800, "responseSeconds": 0.1, "brakeSeconds": 0.025, "coastSeconds": 0.4
+  },
+  "hubs": [], "connections": {},
+  "motors": [
+    {"name":"lf"}, {"name":"lb"}, {"name":"rf"}, {"name":"rb"},
+    {"name":"benchMotor"}, {"name":"brakeTest","ticksPerRevolution":40}, {"name":"coastTest","ticksPerRevolution":40}
+  ],
+  "servos": ["gripper"],
+  "imus": ["imu"],
+  "drive": {
+    "frontLeft":{"name":"lf","reversed":true}, "backLeft":{"name":"lb","reversed":false},
+    "frontRight":{"name":"rf","reversed":true}, "backRight":{"name":"rb","reversed":false},
+    "forwardInchesPerSecond":80, "strafeInchesPerSecond":50
+  },
+  "pinpoints": [
+    {"name":"odo","xOffsetMm":-50,"yOffsetMm":-100,"xReversed":true,"yReversed":true}
+  ]
+}
