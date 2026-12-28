@@ -10,7 +10,7 @@
 
 ## Run the Windows preview
 
-**V2 P1 — Virtual Driver Station.** Open **Driver Station** from the toolbar, click the red OpMode selector, and use **INIT**, **START**, **STOP** and **RESET ROBOT**. Both views share one Java session, the two gamepads and the same telemetry stream. See the [driver controls and reset behavior](docs/runtime.md#virtual-driver-stationv2-p1).
+**V2 P1 — Virtual Driver Station.** Open **Driver Station** from the toolbar, choose Autonomous with the left arrow or TeleOp with the right arrow, and use **INIT**, **START**, **STOP** and **RESET ROBOT**. Both views share one Java session, the two gamepads and the same telemetry stream. See the [driver controls and reset behavior](docs/runtime.md#virtual-driver-stationv2-p1).
 
 **M1.6 supports iterative OpMode and SDK LinearOpMode.** The Windows runtime executes Team 25787 BioBuzz's original `go` and `ShovelCheck` TeleOps and loads all four of its Linear autonomous programs. The WPF dashboard shows live FTC telemetry, motor commands, encoder feedback and servo positions. Two virtual gamepads are available. Iterative programs also support pause, single-step and recording export.
 
@@ -24,7 +24,7 @@ See [Windows setup, controls, replay and limitations](docs/runtime.md) and [the 
 
 ---
 
-**Configure Robot.** From Driver Station, create or load a robot, assign motors and servos to virtual Hubs, then apply the saved profile to the Java HardwareMap. See the [configuration guide](docs/runtime.md#configure-robot).
+**Configure Robot.** Use **Edit** to open a configuration, then select a Hub, device category and port. Use **Activate** to rebuild the Java HardwareMap from the saved file. See the [configuration guide](docs/runtime.md#configure-robot).
 
 ## Overview
 

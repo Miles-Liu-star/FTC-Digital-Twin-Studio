@@ -21,7 +21,7 @@ namespace Studio
         public readonly Window Window;
         readonly string java, classpath;
         readonly ProfileStore profiles;
-        readonly ConfigureRobot configuration;
+        internal readonly ConfigureRobot Configuration;
         readonly Button configure;
         readonly TextBlock profile, configStatus;
         bool configureQueued, registrationError;
@@ -40,6 +40,8 @@ namespace Studio
         string state = "IDLE";
         string pending;
         bool paused, stopping, resetting, closeRequested, linear, startQueued;
+        bool manualInit, stepQueued, loadingList;
+        Mode confirmed;
         int stopSequence;
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DispatcherTimer timer = new DispatcherTimer();
@@ -48,14 +50,14 @@ namespace Studio
         Mode Selected { get { return (Mode)modes.SelectedItem; } }
         bool Running { get { return state == "RUNNING"; } }
         bool Active { get { return Running || state == "INIT"; } }
-        bool AutoAdvance { get { return Active && (linear || (Running && !paused)); } }
+        bool AutoAdvance { get { return Active && (linear || (Running ? !paused : !manualInit)); } }
         bool Connected { get { return client != null && client.Available; } }
         bool CanInit { get { return Connected && pads.Available && profiles.Pending == null && !Active && !stopping && pending == null &&
-            Selected != null && Selected.supported != false; } }
+            Selected != null && Selected == confirmed && Selected.supported != false; } }
         bool CanStart { get { return Connected && state == "INIT" && !stopping && !startQueued &&
-            (pending == null || (linear && pending == "step")); } }
+            (pending == null || pending == "step" || pending == "status"); } }
         bool CanStop { get { return Connected && !stopping && (Active || pending == "init"); } }
-        bool CanReset { get { return Connected && !stopping && (pending == null || pending == "step"); } }
+        bool CanReset { get { return Connected && !stopping && (pending == null || pending == "step" || pending == "status"); } }
 
         bool starting;
 
@@ -96,10 +98,10 @@ namespace Studio
             dashboard = new Dashboard(Window);
             diagnostics = new SystemDiagnostics(Window, profiles.Active);
             station = new DriverStation(Window, Initialize, Start, Stop, ResetRobot);
-            configuration = new ConfigureRobot(Window, profiles, ApplyConfiguration, Controls, confirmConfiguration);
+            Configuration = new ConfigureRobot(Window, profiles, ApplyConfiguration, Controls, confirmConfiguration);
             configure.Click += delegate {
                 if (Active) { configureQueued = true; Stop(); }
-                else configuration.Enter();
+                else Configuration.Enter();
             };
             if (profiles.StartupError != null) station.Report("HARDWARE_REGISTRATION", profiles.StartupError);
             if (starting) Console.WriteLine("STAGE Initializing input devices...");
@@ -116,7 +118,7 @@ namespace Studio
                 Window.Dispatcher.BeginInvoke(new Action(Reload));
             } else Window.Loaded += delegate { Reload(); };
             Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
-                if (!configuration.CanLeave()) { e.Cancel = true; return; }
+                if (!Configuration.CanLeave()) { e.Cancel = true; return; }
                 if (!Active && pending != "init") return;
                 e.Cancel = true;
                 closeRequested = true;
@@ -146,18 +148,33 @@ namespace Studio
                     Reload();
                 }
             };
-            modes.SelectionChanged += delegate { dashboard.Select(Selected); Controls(); };
+            modes.SelectionChanged += delegate {
+                if (loadingList) return;
+                dashboard.Select(Selected);
+                if (Selected != null && Selected.supported != false && Connected && !Active && !stopping && pending == null) {
+                    confirmed = null;
+                    Request("select");
+                } else Controls();
+            };
             action.Click += delegate {
                 if (Running) {
                     if (linear) return;
                     paused = !paused;
                     nextStep = clock.ElapsedMilliseconds;
-                    if (paused) timer.Stop(); else timer.Start();
+                    timer.Start();
+                    // The latest completed step may have skipped the 80 ms render window.
+                    // Obtain its exact frame before enabling single-step on a paused run.
+                    if (paused && pending == null) Request("status");
                     Controls();
                 } else if (state == "INIT") Start();
                 else Initialize();
             };
-            step.Click += delegate { Request("step"); };
+            step.Click += delegate {
+                if (!step.IsEnabled || stopping) return;
+                manualInit = state == "INIT";
+                if (pending == "step" || pending == "status") stepQueued = true;
+                else Request("step");
+            };
             stop.Click += delegate { Stop(); };
 
             // Track deadlines against elapsed wall time, not response time. Never
@@ -165,9 +182,9 @@ namespace Studio
             timer.Interval = TimeSpan.FromMilliseconds(5);
             timer.Tick += delegate {
                 long now = clock.ElapsedMilliseconds;
-                if (!AutoAdvance || stopping || pending != null || now < nextStep) return;
-                nextStep = Math.Max(nextStep + 20, now - 20);
-                Request("step");
+                if (!Active || stopping || pending != null || now < nextStep) return;
+                nextStep = AutoAdvance ? Math.Max(nextStep + 20, now - 20) : now + 100;
+                Request(AutoAdvance ? "step" : "status");
             };
         }
 
@@ -180,6 +197,8 @@ namespace Studio
         void Reload()
         {
             Disconnect();
+            confirmed = null;
+            station.Observe(null);
             hubCount = null;
             registrationError = false;
             projectName.Text = new DirectoryInfo(project).Name;
@@ -221,7 +240,7 @@ namespace Studio
             if (closeRequested) Window.Dispatcher.BeginInvoke(new Action(Window.Close));
         }
 
-        void Fail(string message, string category = null)
+        void Fail(string message, string category = null, Reply reply = null)
         {
             configureQueued = false;
             station.Report(category ?? (Active ? "OPMODE_EXECUTION" : "RUNTIME_INITIALIZATION"), message);
@@ -235,7 +254,14 @@ namespace Studio
             resetting = stopping = paused = startQueued = false;
             timer.Stop();
             pads.Clear();
-            dashboard.Clear();
+            if (reply == null) {
+                dashboard.Clear();
+                station.Observe(null);
+            } else {
+                dashboard.Render(reply);
+                station.Telemetry(reply);
+                station.Observe(reply.diagnostics);
+            }
             dashboard.Display(message, true);
             diagnostics.Fail(message, client == null);
             Controls();
@@ -287,6 +313,7 @@ namespace Studio
                 station.ClearTelemetry();
                 diagnostics.Render(reply);
                 dashboard.Render(reply);
+                station.Observe(reply.diagnostics);
                 station.CheckDevices(reply, true);
                 pads.Clear();
                 Controls();
@@ -296,7 +323,7 @@ namespace Studio
         void Start()
         {
             if (!CanStart) return;
-            if (pending == "step") {
+            if (pending == "step" || pending == "status") {
                 // Finish the in-flight INIT sample before sending START on the same pipe.
                 startQueued = true;
                 Controls();
@@ -321,17 +348,21 @@ namespace Studio
             int sequence = ++stopSequence;
             resetting = reset;
             stopping = true;
-            startQueued = false;
+            startQueued = stepQueued = false;
             timer.Stop();
             pads.Clear();
             Controls();
             if (pending == null) Request(reset ? "reset" : "stop");
-            // javac can take longer than the stop deadline. During INIT the
-            // runtime's command watchdog is active; do not kill a healthy JVM
-            // before we can send STOP on the same pipe.
-            while (pending == "init" && client == current && stopping && sequence == stopSequence)
-                await Task.Delay(50);
-            await Task.Delay(1200);
+            // A blocked callback cannot read the next command. Bound this wait even during INIT.
+            long deadline = clock.ElapsedMilliseconds + (pending == "init" ? 2000 : 1500);
+            while (clock.ElapsedMilliseconds < deadline) {
+                await Task.Delay(150);
+                if (client != current || !stopping || sequence != stopSequence) return;
+                if (pending == "init" || pending == "start" || pending == "step") {
+                    try { current.InterruptCallback(); }
+                    catch (IOException) { break; }
+                }
+            }
             if (client != current || !stopping || sequence != stopSequence) return;
             Disconnect();
             Fail("Java 进程没有响应" + (reset ? "重置" : "停止") + "指令，已终止。点击「重新加载」后可重新初始化。");
@@ -342,20 +373,27 @@ namespace Studio
             if (client == null || pending != null) return;
             var current = client;
             pending = command;
-            bool autoStep = command == "step" && AutoAdvance;
+            bool autoStep = command == "status" || command == "step" && AutoAdvance;
             if (!autoStep) Controls();
             object body = new { cmd = command };
-            if (command == "list" && profiles.ActiveChanged)
-                body = new { cmd = command, discoverOnly = true };
-            if (command == "init") {
+            if (command == "list")
+                body = new { cmd = command, discoverOnly = profiles.ActiveChanged, autoSelect = true };
+            if (command == "select") {
+                station.Observe(null);
+                body = new { cmd = command, className = Selected.className };
+            } else if (command == "init") {
+                manualInit = stepQueued = false;
+                station.Observe(null);
                 station.ClearTelemetry();
                 diagnostics.Reset("初始化中");
                 dashboard.Clear();
                 dashboard.Display("正在编译并初始化 " + Selected.name + "…");
-                body = new { cmd = command, className = Selected.className };
+                body = pads.Frame(command);
             } else if (command == "start" || command == "step") body = pads.Frame(command);
             try {
-                Reply reply = await current.Send(command, body);
+                Reply reply = await current.Send(command, body,
+                    command == "step" || command == "start" ? dashboard.TakeInputs() : null,
+                    command == "init" ? Selected.className : null);
                 if (current != client) return;
                 pending = null;
                 state = reply.state;
@@ -365,24 +403,42 @@ namespace Studio
                 if (command == "list" || command == "reset" || command == "init")
                     registrationError = reply.errorCategory == "HARDWARE_REGISTRATION" &&
                         (reply.diagnostics == null || reply.diagnostics.devices == null || reply.diagnostics.devices.Length == 0);
-                if (state == "ERROR") {
+                if (state == "ERROR" || reply.rejected) {
                     diagnostics.Render(reply);
-                    Fail(reply.error ?? "运行失败。", reply.errorCategory);
+                    string message = (String.IsNullOrEmpty(reply.stage) ? "" : "[" + reply.stage + "] ") +
+                        (reply.error ?? "运行失败。") + Environment.NewLine + reply.stackTrace;
+                    if (reply.rejected || reply.diagnostics != null && reply.diagnostics.reloadRequired) Disconnect();
+                    Fail(message, reply.errorCategory, reply);
                     return;
+                }
+                if (command != "list" && Selected != null) {
+                    var actual = reply.diagnostics == null ? null : reply.diagnostics.current;
+                    if (actual == null || actual.className != Selected.className ||
+                        actual.name != Selected.name || actual.kind != Selected.kind)
+                        throw new InvalidDataException("Java Runtime 返回的程序与选择不一致。");
                 }
                 if (command == "list") {
                     diagnostics.Render(reply);
                     var entries = reply.opModes ?? new Mode[0];
+                    loadingList = true;
                     modes.ItemsSource = entries;
                     station.ResetFilter();
-                    modes.SelectedItem = entries.FirstOrDefault(m => m.supported != false && m.kind == "TeleOp")
-                        ?? entries.FirstOrDefault(m => m.supported != false) ?? entries.FirstOrDefault();
+                    var target = reply.diagnostics.current;
+                    confirmed = entries.Single(m => m.className == target.className && m.kind == target.kind && m.name == target.name);
+                    modes.SelectedItem = confirmed;
+                    loadingList = false;
+                    station.Observe(reply.diagnostics);
                     dashboard.Select(Selected);
                     station.CheckDevices(reply, true);
                     if (!String.IsNullOrEmpty(reply.error)) {
                         station.Report(reply.errorCategory, reply.error);
                         dashboard.Display(reply.error, true);
                     }
+                } else if (command == "select") {
+                    confirmed = Selected;
+                    linear = false;
+                    station.Observe(reply.diagnostics);
+                    diagnostics.Render(reply);
                 } else {
                     linear = reply.linear;
                     if (command == "reset") {
@@ -393,6 +449,7 @@ namespace Studio
                     if (!autoStep || !AutoAdvance || now >= nextRender) {
                         dashboard.Render(reply);
                         diagnostics.Render(reply);
+                        station.Observe(reply.diagnostics);
                         station.CheckDevices(reply, command == "init" || command == "reset");
                         station.Telemetry(reply);
                         UpdateStation();
@@ -415,16 +472,20 @@ namespace Studio
                     Request("stop");
                     return;
                 } else if (startQueued && state == "INIT") {
-                    startQueued = false;
+                    startQueued = stepQueued = false;
                     Request("start");
+                    return;
+                } else if (stepQueued) {
+                    stepQueued = false;
+                    Request("step");
                     return;
                 }
                 if (!autoStep || !AutoAdvance) Controls();
                 if (configureQueued && !Active && !closeRequested) {
                     configureQueued = false;
-                    configuration.Enter();
+                    Configuration.Enter();
                 }
-                if (starting && command == "list") {
+                if (starting && (command == "list" || command == "select")) {
                     Console.WriteLine("STAGE Opening Studio...");
                     Window.Show();
                 }
@@ -437,13 +498,13 @@ namespace Studio
 
         void UpdateStation()
         {
-            station.Status(Selected, Connected, state, pending, stopping, paused, linear);
+            station.Status(Connected, state, pending, stopping, paused, linear);
         }
 
         void Controls()
         {
             bool ready = pending == null && !stopping;
-            bool busy = pending != null && pending != "step";
+            bool busy = pending != null && pending != "step" && pending != "status";
             bool selectable = ready && !Active;
             configure.IsEnabled = !busy && !stopping && !startQueued;
             profile.Text = Path.GetFileNameWithoutExtension(profiles.Active) + "  ·  虚拟台架 / 未标定";
@@ -458,7 +519,7 @@ namespace Studio
             modes.IsEnabled = selectable && modes.Items.Count > 0;
             UpdateStation();
             browse.IsEnabled = reload.IsEnabled = selectable;
-            bool recorded = ready && state == "STOPPED" && client != null && client.Recording != null;
+            bool recorded = ready && (state == "STOPPED" || state == "SELECTED") && client != null && client.Recording != null;
             bool full = recorded && client.Recording.Full;
             export.IsEnabled = recorded && !full;
             export.Content = full ? "回放超限" : "导出回放";
@@ -468,12 +529,16 @@ namespace Studio
             action.Content = Running ? (linear ? "独立运行" : paused ? "继续" : "暂停") : state == "INIT" ? "启动" : "初始化";
             action.IsEnabled = CanInit || CanStart || (Running && Connected && !linear && !stopping && !busy);
             station.Commands(CanInit, CanStart, CanStop, CanReset && profiles.Pending == null);
+            ((Button)Window.FindName("StationInit")).ToolTip = pending == "list" ? "正在加载程序列表" :
+                !Connected ? "请重新加载 Java Runtime" : profiles.Pending != null ? "请在 Configure Robot 中激活配置" :
+                !pads.Available ? "请检查手柄与输入设置" : Selected == null ? "项目中没有可选择的程序" :
+                Selected.supported == false ? Selected.reason : "编译并初始化 " + Selected.className;
             step.IsEnabled = ready && Active && !linear && (!Running || paused);
             step.ToolTip = linear ? "LinearOpMode 按独立线程执行，不支持暂停或单步。"
-                : state == "INIT" ? "调用一次 init_loop()" : "执行一次 loop()（20 ms）";
+                : state == "INIT" ? "切换到手动步进并调用一次 init_loop()" : "执行一次 loop()（20 ms）";
             stop.IsEnabled = CanStop;
             status.Text = resetting ? "重置中" : stopping ? "停止中" : pending == "list" ? "加载中" : pending == "init" ? "初始化中"
-                : pending == "start" || startQueued ? "启动中" : state == "ERROR" ? "出错"
+                : pending == "select" ? "选择中" : pending == "start" || startQueued ? "启动中" : state == "ERROR" ? "出错"
                 : Running ? (paused ? "已暂停" : "运行中") : state == "INIT" ? "已初始化"
                 : state == "STOPPED" ? "已停止" : Selected == null ? "无程序"
                 : Selected.supported == false ? "暂不支持" : "就绪";

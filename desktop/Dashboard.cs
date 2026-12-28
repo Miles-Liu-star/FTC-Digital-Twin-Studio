@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using System.Windows.Automation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -32,8 +34,11 @@ namespace Studio
 
     internal sealed class Dashboard
     {
-        readonly TextBlock sensors, time, tick, heading, source;
-        readonly StackPanel empty;
+        readonly TextBlock sensors, stationSensors, time, tick, heading, source;
+        readonly StackPanel empty, liveInputs;
+        readonly SensorView scene;
+        readonly Dictionary<string,FrameworkElement> inputRows = new Dictionary<string,FrameworkElement>();
+        Dictionary<string,object> inputs = new Dictionary<string,object>();
         readonly TextBox log;
         readonly ScrollViewer hardware;
         readonly ItemsControl motors, servos;
@@ -41,7 +46,10 @@ namespace Studio
 
         public Dashboard(Window window)
         {
+            scene = new SensorView(window);
             sensors = (TextBlock)window.FindName("Sensors");
+            stationSensors = (TextBlock)window.FindName("StationSensors");
+            liveInputs = (StackPanel)window.FindName("LiveInputs");
             empty = (StackPanel)window.FindName("Empty");
             time = (TextBlock)window.FindName("Time");
             tick = (TextBlock)window.FindName("Tick");
@@ -58,7 +66,11 @@ namespace Studio
         {
             hardware.Visibility = Visibility.Collapsed;
             empty.Visibility = Visibility.Visible;
-            sensors.Text = "";
+            sensors.Text = stationSensors.Text = "";
+            scene.Clear();
+            liveInputs.Children.Clear();
+            inputRows.Clear();
+            inputs.Clear();
             time.Text = "0.00 s";
             tick.Text = "0 ticks";
             motors.Items.Clear();
@@ -97,6 +109,7 @@ namespace Studio
             if (reply.hardware == null) return;
             hardware.Visibility = Visibility.Visible;
             empty.Visibility = Visibility.Collapsed;
+            scene.Render(reply);
             var readings = new List<string>();
             foreach (var pair in reply.hardware) {
                 var data = pair.Value;
@@ -106,7 +119,7 @@ namespace Studio
                 }
                 if (data.type == "imu") {
                     readings.Add(String.Format("{0}   航向 {1}°   俯仰 {2}°   横滚 {3}°   Z 轴 {4}°/s",
-                        pair.Key, Number(data.yaw), Number(data.pitch), Number(data.roll), Number(data.yawRate)));
+                        pair.Key + " · " + data.model, Number(data.yaw), Number(data.pitch), Number(data.roll), Number(data.yawRate)));
                     continue;
                 }
                 if (data.type == "pinpoint") {
@@ -114,7 +127,13 @@ namespace Studio
                         pair.Key, data.status, Number(data.x), Number(data.y), Number(data.heading)));
                     continue;
                 }
-                if (data.type != "motor" && data.type != "servo") continue;
+                if (data.type != "motor" && data.type != "servo") {
+                    string text = SensorReading(data);
+                    if (text != null) readings.Add(pair.Key + "   " + text);
+                    if (data.type == "analog" || data.type == "touch" || data.type == "digital")
+                        InputRow(pair.Key, data, reply.state == "RUNNING" || reply.state == "INIT");
+                    continue;
+                }
                 DeviceRow row;
                 if (!rows.TryGetValue(pair.Key, out row)) {
                     rows.Add(pair.Key, row = new DeviceRow(pair.Key, data));
@@ -122,6 +141,73 @@ namespace Studio
                 } else row.Update(data);
             }
             sensors.Text = String.Join(Environment.NewLine, readings);
+            stationSensors.Text = reply.hardware.Values.Any(d => SensorReading(d) != null) ? sensors.Text : "";
+        }
+
+        static string SensorReading(Device d)
+        {
+            switch (d.type) {
+                case "analog": return d.voltage.ToString("F2") + " V";
+                case "touch": return d.pressed ? "● Pressed" : "○ Not Pressed";
+                case "digital": return d.mode + (d.high ? " · HIGH" : " · LOW");
+                case "led": return d.lit ? "● LED ON" : "○ LED OFF";
+                case "color":
+                case "distance":
+                    string range = !d.hasRange ? "" : d.distanceMm.HasValue ? Number(d.distanceMm) + " mm" : "超出量程";
+                    return d.type == "distance" ? range : String.Format("RGBA {0}/{1}/{2}/{3}   色号 {4}   {5}",
+                        d.red,d.green,d.blue,d.alpha,d.colorNumber,range);
+                default: return null;
+            }
+        }
+
+        public Dictionary<string,object> TakeInputs()
+        {
+            if (inputs.Count == 0) return null;
+            var frame = inputs;
+            inputs = new Dictionary<string,object>();
+            return frame;
+        }
+
+        void InputRow(string name, Device data, bool active)
+        {
+            FrameworkElement row;
+            bool analog = data.type == "analog";
+            if (!inputRows.TryGetValue(name, out row)) {
+                var panel = new DockPanel { Margin = new Thickness(0,3,0,3) };
+                panel.Children.Add(new TextBlock { Text = name, Width = 88, ToolTip = name,
+                    TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                FrameworkElement control;
+                if (analog) {
+                    var slider = new Slider { Minimum = 0, Maximum = 3.3, TickFrequency = 0.01, IsSnapToTickEnabled = true,
+                        AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft,
+                        AutoToolTipPrecision = 2, Value = data.voltage, VerticalAlignment = VerticalAlignment.Center };
+                    slider.ValueChanged += delegate { inputs[name] = slider.Value; };
+                    control = slider;
+                } else {
+                    var toggle = new CheckBox { Content = data.type == "touch" ? "Pressed" : "HIGH",
+                        IsChecked = data.type == "touch" ? data.pressed : data.high, VerticalAlignment = VerticalAlignment.Center };
+                    toggle.Click += delegate { inputs[name] = toggle.IsChecked == true; };
+                    control = toggle;
+                }
+                AutomationProperties.SetName(control,name);
+                if (data.source == "SCENE") {
+                    var follow = new CheckBox { Content = "跟随场景", IsChecked = true, Margin = new Thickness(10,0,0,0),
+                        VerticalAlignment = VerticalAlignment.Center };
+                    control.IsEnabled = false;
+                    follow.Click += delegate {
+                        control.IsEnabled = follow.IsChecked != true;
+                        inputs[name] = !control.IsEnabled ? null : analog ? (object)((Slider)control).Value : ((CheckBox)control).IsChecked;
+                    };
+                    DockPanel.SetDock(follow,Dock.Right);
+                    panel.Children.Add(follow);
+                }
+                panel.Children.Add(control);
+                liveInputs.Children.Add(panel);
+                inputRows.Add(name, row = panel);
+            }
+            row.Visibility = data.mode == "OUTPUT" ? Visibility.Collapsed : Visibility.Visible;
+            row.IsEnabled = active && data.mode != "OUTPUT";
+            if (!row.IsEnabled) inputs.Remove(name);
         }
 
         static string Number(double? value) { return value.HasValue ? value.Value.ToString("F1") : "—"; }

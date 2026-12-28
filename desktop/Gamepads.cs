@@ -18,6 +18,7 @@ namespace Studio
         readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Input);
         readonly ComboBox modes, inputs;
         readonly TextBox search;
+        readonly Border modePicker;
         readonly Grid configuration;
         readonly Action<string> reportError;
         string lastError;
@@ -61,6 +62,7 @@ namespace Studio
             backend = new SdlBackend();
             modes = (ComboBox)window.FindName("Modes");
             search = (TextBox)window.FindName("StationSearch");
+            modePicker = (Border)window.FindName("ModePicker");
             configuration = (Grid)window.FindName("ConfigureHost");
             configuration.IsVisibleChanged += delegate { FocusChanged(); };
             monitor = new InputMonitor(window, ChangeMode);
@@ -121,7 +123,7 @@ namespace Studio
         bool PassThrough(KeyEventArgs args)
         {
             return inactive || configuration.Visibility == Visibility.Visible || modes.IsDropDownOpen || inputs.IsDropDownOpen ||
-                router.Mode == InputMode.TwoControllers || composing || search.IsKeyboardFocusWithin ||
+                router.Mode == InputMode.TwoControllers || composing || modePicker.IsKeyboardFocusWithin ||
                 Editable(args.KeyboardDevice.FocusedElement) || Editable(args.OriginalSource as IInputElement) ||
                 args.Key == Key.ImeProcessed || args.Key == Key.DeadCharProcessed;
         }

@@ -14,15 +14,19 @@ namespace Studio
         public string hub { get; set; }
         public int? port { get; set; }
         public string implementation { get; set; }
+        public int? bus { get; set; }
+        public int? address { get; set; }
+        public string support { get; set; }
         public string status { get; set; }
         public string reason { get; set; }
 
-        public string HubPort { get { return (hub ?? "—") + " / " + (port.HasValue ? port.ToString() : "—"); } }
+        public string HubPort { get { return (hub ?? "—") + " / " + (port.HasValue ? port.ToString() : "—") + (bus.HasValue && address.HasValue ? " · Bus " + bus + " · 0x" + address.Value.ToString("X2") : ""); } }
         public Visibility ReasonVisibility { get { return String.IsNullOrEmpty(reason) ? Visibility.Collapsed : Visibility.Visible; } }
 
         public bool Matches(Registration other)
         {
             return id == other.id && name == other.name && type == other.type && hub == other.hub &&
+                bus == other.bus && address == other.address && support == other.support &&
                 port == other.port && implementation == other.implementation && status == other.status && reason == other.reason;
         }
     }
@@ -30,6 +34,10 @@ namespace Studio
     internal sealed class RuntimeDiagnostics
     {
         public string controller { get; set; }
+        public Mode current { get; set; }
+        public string lifecycle { get; set; }
+        public double duration { get; set; }
+        public bool reloadRequired { get; set; }
         public string thread { get; set; }
         public string config { get; set; }
         public long? telemetrySequence { get; set; }
@@ -90,6 +98,10 @@ namespace Studio
         public void Render(Reply reply)
         {
             mode.Text = reply.state;
+            if (reply.state != "ERROR") {
+                error.Text = "";
+                error.Visibility = Visibility.Collapsed;
+            }
             connection.Text = "Java 通信正常";
             var d = reply.diagnostics;
             if (d == null) {
@@ -120,7 +132,7 @@ namespace Studio
                 rows.Zip(next, (a, b) => a.Matches(b)).All(ok => ok))) return;
             rows = next;
             registry.ItemsSource = rows;
-            int count = rows.Count(r => !String.IsNullOrEmpty(r.id));
+            int count = rows.Count(r => !String.IsNullOrEmpty(r.id) && r.status != "CONFIG_ONLY");
             int ready = rows.Count(r => !String.IsNullOrEmpty(r.id) && r.status == "READY");
             int issues = rows.Count(r => r.status == "ERROR" || r.status == "NOT_CONFIGURED");
             hardware.Text = count + " 注册   " + ready + " 就绪" + (issues == 0 ? "" : "   " + issues + " 异常");

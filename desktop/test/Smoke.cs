@@ -27,6 +27,7 @@ namespace Studio
         static async Task Probe(ComboBox modes, string folder)
         {
             modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             Click("Diagnostics");
             Click("Action");
             await WaitFor(() => Get<Button>("Step").IsEnabled);
@@ -83,30 +84,44 @@ namespace Studio
         static async Task Station(ComboBox modes, string folder)
         {
             Click("OpenStation");
-            Click("SelectMode");
             var choices = Get<ListBox>("StationModes");
             var search = Get<TextBox>("StationSearch");
-            var tabs = Get<StackPanel>("Categories").Children.Cast<RadioButton>().ToArray();
-            if (choices.Items.Count != modes.Items.Count || Get<Border>("ModePicker").Visibility != Visibility.Visible)
-                throw new Exception("Incomplete Driver Station list");
-            Snapshot(folder, "picker.png");
-            foreach (var tab in tabs.Skip(1)) {
-                tab.IsChecked = true;
-                if (!choices.Items.Cast<Mode>().SequenceEqual(modes.Items.Cast<Mode>().Where(m => m.Category == (string)tab.Content)))
-                    throw new Exception("Bad category " + tab.Content);
+            var picker = Get<Border>("ModePicker");
+            foreach (var kind in new[] { "Autonomous", "TeleOp", "Autonomous", "TeleOp" }) {
+                Click("Select" + kind);
+                var expected = modes.Items.Cast<Mode>().Where(m => m.kind == kind).ToArray();
+                if (picker.Visibility != Visibility.Visible || !choices.Items.Cast<Mode>().SequenceEqual(expected) ||
+                    Get<TextBlock>("PickerTitle").Text != (kind == "TeleOp" ? "Select TeleOp" : "Select Auto"))
+                    throw new Exception("Wrong picker " + kind);
+                Snapshot(folder, "picker-" + kind + ".png");
+                if (kind == "TeleOp") Snapshot(folder, "picker-small.png", 1002, 620);
+                var before = modes.SelectedItem;
+                search.Text = "no-such-studio-program";
+                if (choices.Items.Count != 0 || modes.SelectedItem != before || Get<Button>("ConfirmMode").IsEnabled)
+                    throw new Exception("Search changed INIT target");
+                search.Clear();
+                if (expected.Length == 0) { Click("ClosePicker"); continue; }
+                var label = Get<TextBlock>("StationMode");
+                if (choices.SelectedItem != (expected.Contains(before) ? before : null))
+                    throw new Exception("Picker retained a previous selection " + kind);
+                choices.SelectedItem = expected[0];
+                Click("ClosePicker");
+                if (modes.SelectedItem != before) throw new Exception("Cancel changed INIT target");
+                Click("Select" + kind);
+                choices.SelectedItem = expected[0];
+                Click("ConfirmMode");
+                await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+                if (modes.SelectedItem != expected[0] || label.Text != expected[0].name ||
+                    Get<TextBlock>("StationKind").Text != kind ||
+                    picker.Visibility != Visibility.Collapsed || Get<Button>("StationStart").IsEnabled ||
+                    Get<Button>("StationStop").IsEnabled || !Get<Button>("StationInit").IsEnabled)
+                    throw new Exception("Bad selection " + kind);
             }
-            tabs.Single(t => (string)t.Content == "Test").IsChecked = true;
-            search.Text = "no-such-studio-program";
-            if (choices.Items.Count != 0 || modes.SelectedItem != null || Get<Button>("StationInit").IsEnabled)
-                throw new Exception("INIT available without visible selection");
-            search.Text = "telemetryprobe";
-            var probe = choices.Items.Cast<Mode>().Single();
-            choices.SelectedItem = probe;
-            Click("ClosePicker");
-            if (modes.SelectedItem != probe || Get<TextBlock>("StationMode").Text != probe.name ||
-                Get<Button>("StationStart").IsEnabled || Get<Button>("StationStop").IsEnabled)
-                throw new Exception("Unexpected Driver Station selection or controls");
-
+            Snapshot(folder, "driver-station.png");
+            // Diagnostics are available through the monitor only.
+            var probe = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+            modes.SelectedItem = probe;
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             var inputs = Get<ComboBox>("InputModes");
             int original = inputs.SelectedIndex, changed = (original + 1) % inputs.Items.Count;
             inputs.SelectedIndex = changed;
@@ -115,9 +130,13 @@ namespace Studio
             var runtime = Get<TextBlock>("StationRuntime");
             Click("StationInit");
             await WaitFor(() => Get<Button>("StationStart").IsEnabled && Field("State") == "INIT");
-            if (Get<Button>("SelectMode").IsEnabled || Get<Button>("StationInit").IsEnabled ||
+            if (Get<Button>("SelectAutonomous").IsEnabled || Get<Button>("SelectTeleOp").IsEnabled || Get<Button>("StationInit").IsEnabled ||
                 !Get<Button>("CancelInit").IsEnabled || telemetry.Text != Log || runtime.Text != "INIT")
                 throw new Exception("Invalid INIT controls or telemetry");
+            string initTick = Tick;
+            await WaitFor(() => Tick != initTick);
+            if (Get<TextBlock>("StationTime").Text != "0.00 s")
+                throw new Exception("Waiting time counted as running");
             Click("StationStart");
             await WaitFor(() => runtime.Text == "RUNNING" && Field("State") == "RUNNING" && Tick != "0 ticks");
             string first = updated.Text;
@@ -131,9 +150,11 @@ namespace Studio
                 throw new Exception("Gamepads did not return with Driver Station");
             Click("StationStop");
             await WaitFor(() => runtime.Text == "STOPPED" && Field("State") == "STOPPED");
+            string duration = Get<TextBlock>("StationTime").Text;
+            if (duration == "0.00 s") throw new Exception("Missing runtime duration");
             string stopped = updated.Text;
             await Task.Delay(120);
-            if (updated.Text != stopped || telemetry.Text != Log || !Get<Button>("Export").IsEnabled)
+            if (Get<TextBlock>("StationTime").Text != duration || updated.Text != stopped || telemetry.Text != Log || !Get<Button>("Export").IsEnabled)
                 throw new Exception("Bad STOP publication or replay");
             for (int i = 0; i < 2; i++) {
                 if (i == 1) {
@@ -166,6 +187,21 @@ namespace Studio
             string source = Directory.CreateDirectory(Path.Combine(root, "src", "main", "java")).FullName;
             string profile = Path.Combine(root, "hardware.json");
             File.WriteAllText(profile, "{}");
+            string marker = Path.Combine(root, "entered-" + Guid.NewGuid().ToString("N"));
+            string trigger = Path.Combine(root, "trigger-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(Path.Combine(source, "PausedFailure.java"),
+                "import com.qualcomm.robotcore.eventloop.opmode.*; @TeleOp public class PausedFailure extends OpMode {" +
+                "public void init(){} public void start(){ new Thread(() -> {" +
+                "while (!java.nio.file.Files.exists(java.nio.file.Path.of(\"" + trigger.Replace("\\", "/") + "\"))) " +
+                "try{Thread.sleep(10);}catch(InterruptedException done){return;}" +
+                "throw new IllegalStateException(\"paused child fault\"); }).start(); } public void loop(){} }");
+            File.WriteAllText(Path.Combine(source, "Blocked.java"),
+                "import com.qualcomm.robotcore.eventloop.opmode.*; @TeleOp public class Blocked extends OpMode {" +
+                "public void init() {try {java.nio.file.Files.createFile(java.nio.file.Path.of(\"" +
+                marker.Replace("\\", "/") + "\")); Thread.sleep(30000);}" +
+                "catch(InterruptedException e){telemetry.addLine(\"interrupted\");}" +
+                "catch(java.io.IOException e){throw new RuntimeException(e);} } public void loop(){}" +
+                "public void stop(){telemetry.addLine(\"cleaned\");}}");
             foreach (var program in new[] {
                 new { name = "InitFailure", init = "throw new IllegalStateException(\"INIT failed\");", loop = "" },
                 new { name = "LoopFailure", init = "", loop = "throw new IllegalStateException(\"loop failed\");" },
@@ -175,6 +211,17 @@ namespace Studio
                     "import com.qualcomm.robotcore.eventloop.opmode.*; @TeleOp(group=\"Test\") public class " +
                     program.name + " extends OpMode { public void init() {" + program.init +
                     "} public void loop() {" + program.loop + "} }");
+            }
+            foreach (string id in new[] { "AutoPass1", "Test1", "AutoPass3" }) {
+                string kind = id == "Test1" ? "TeleOp" : "Autonomous";
+                string display = id.Replace("AutoPass", "Auto Pass ");
+                File.WriteAllText(Path.Combine(source, id + ".java"),
+                    "import com.qualcomm.robotcore.eventloop.opmode.*; @" + kind + "(name=\"" + display +
+                    "\", group=\"Test\") public class " + id + " extends OpMode {" +
+                    "public void init() { telemetry.addData(\"Init\", getClass().getSimpleName()); telemetry.update(); }" +
+                    "int waits; public void init_loop() {telemetry.addData(\"Init\",getClass().getSimpleName());" +
+                    "telemetry.addData(\"Waits\", ++waits); telemetry.update();}" +
+                    "public void loop() { telemetry.addData(\"Running\", getClass().getSimpleName()); telemetry.update(); } }");
             }
             var invalid = new StudioWindow(new[] { args[0], args[1], root, profile, profile });
             if (!((TextBox)invalid.Window.FindName("StationErrors")).Text.Contains("Input Error"))
@@ -190,16 +237,77 @@ namespace Studio
                 throw new Exception("Bad profile blocked discovery or failed to report its cause");
             Click("ConfigureRobot");
             var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
-            if (((Button)editor.FindName("Apply")).IsEnabled || ((TextBlock)editor.FindName("Feedback")).Text.Length == 0 ||
+            ConfigureTest.RowButton(window, "Profiles", 0, "Edit").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (((TextBlock)editor.FindName("Feedback")).Text.Length == 0 ||
                 ((Grid)editor.FindName("DraftFields")).Visibility == Visibility.Visible)
-                throw new Exception("Invalid hardware can still be edited or applied");
+                throw new Exception("Invalid hardware can still be edited");
             File.Copy(args[3], profile, true);
-            ((Button)editor.FindName("ReloadProfile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (!((Button)editor.FindName("Apply")).IsEnabled) throw new Exception("Could not recover after invalid JSON");
+            ConfigureTest.RowButton(window, "Profiles", 0, "Edit").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (((Grid)editor.FindName("DraftFields")).Visibility != Visibility.Visible ||
+                !((Button)editor.FindName("Apply")).IsEnabled) throw new Exception("Could not recover after invalid JSON");
             ((Button)editor.FindName("Back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((Button)editor.FindName("Back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // Three selections without INIT in between. Run only the last confirmed class.
+            foreach (string id in new[] { "AutoPass1", "Test1", "AutoPass3" }) {
+                Click(id == "Test1" ? "SelectTeleOp" : "SelectAutonomous");
+                var choices = Get<ListBox>("StationModes");
+                choices.SelectedItem = choices.Items.Cast<Mode>().Single(m => m.className == id);
+                Click("ConfirmMode");
+                await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+                if (Get<TextBlock>("StationRuntime").Text != "SELECTED" ||
+                    Get<TextBlock>("StationMode").Text != id.Replace("AutoPass", "Auto Pass ") ||
+                    Get<TextBox>("StationTelemetry").Text.Length != 0) throw new Exception("Unconfirmed selection " + id);
+            }
+            Burst("StationInit");
+            await WaitFor(() => Field("Init") == "AutoPass3" && Field("Waits") != null && Int32.Parse(Field("Waits")) >= 3);
+            Burst("StationStart");
+            await WaitFor(() => Field("Running") == "AutoPass3");
+            Burst("StationStop");
+            await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "STOPPED");
+            Console.WriteLine("PASS three consecutive WPF selections, only Auto Pass 3 initialized and running");
+
+            foreach (string id in new[] { "AutoPass1", "Test1", "AutoPass3" }) {
+                string kind = id == "Test1" ? "TeleOp" : "Autonomous";
+                Click("Select" + kind);
+                var choices = Get<ListBox>("StationModes");
+                if (choices.Items.Cast<Mode>().Any(m => m.kind != kind))
+                    throw new Exception("Mixed selector kinds");
+                choices.SelectedItem = choices.Items.Cast<Mode>().Single(m => m.className == id);
+                Click("ConfirmMode");
+                await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+                var name = Get<TextBlock>("StationMode");
+                if (name.Text != id.Replace("AutoPass", "Auto Pass ") || Get<TextBlock>("StationKind").Text != kind)
+                    throw new Exception("Wrong current OpMode " + id);
+                Snapshot(folder, "select-" + id + ".png");
+                var content = (FrameworkElement)window.Content;
+                var center = name.TranslatePoint(new Point(name.ActualWidth / 2, name.ActualHeight / 2), content);
+                // The smoke window is rendered off-screen and does not receive OS input.
+                DependencyObject hit = null;
+                VisualTreeHelper.HitTest(content, item => {
+                    var element = item as UIElement;
+                    return element != null && (element.Visibility != Visibility.Visible || !element.IsHitTestVisible)
+                        ? HitTestFilterBehavior.ContinueSkipSelfAndChildren : HitTestFilterBehavior.Continue;
+                }, result => {
+                    hit = result.VisualHit;
+                    return HitTestResultBehavior.Stop;
+                }, new PointHitTestParameters(center));
+                if (hit != name) throw new Exception("Unexpected hit at program name: " + hit);
+                for (; hit != null; hit = VisualTreeHelper.GetParent(hit))
+                    if (hit is Button) throw new Exception("OpMode name opens a selector");
+                Click("StationInit");
+                await WaitFor(() => Get<Button>("StationStart").IsEnabled && Field("Init") == id);
+                Click("StationStart");
+                await WaitFor(() => Field("Running") == id && Tick != "0 ticks");
+                if (Get<Button>("SelectAutonomous").IsEnabled || Get<Button>("SelectTeleOp").IsEnabled)
+                    throw new Exception("Running OpMode can be replaced");
+                Click("StationStop");
+                await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "STOPPED");
+            }
+            Console.WriteLine("PASS Auto Pass 1 -> Test1 -> Auto Pass 3: single display, hit test, Java INIT and RUNNING identities");
             foreach (string name in new[] { "InitFailure", "LoopFailure", "PublishFailure" }) {
                 var modes = Get<ComboBox>("Modes");
                 modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.name == name && m.Category == "Test");
+                await WaitFor(() => Get<Button>("StationInit").IsEnabled);
                 Click("StationInit");
                 if (name != "InitFailure") {
                     await WaitFor(() => Get<Button>("StationStart").IsEnabled);
@@ -208,7 +316,8 @@ namespace Studio
                 await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "ERROR");
                 string title = name == "InitFailure" ? "Runtime Initialization Error" :
                     name == "LoopFailure" ? "OpMode Execution Error" : "Telemetry Error";
-                if (!errors.Text.Split('\n')[0].Contains(title) || errors.Visibility != Visibility.Visible ||
+                if (!errors.Text.Contains("at " + name + ".") || !errors.Text.Contains(name == "InitFailure" ? "[init]" : "[loop]") ||
+                    !errors.Text.Split('\n')[0].Contains(title) || errors.Visibility != Visibility.Visible ||
                     !System.Text.RegularExpressions.Regex.IsMatch(errors.Text, @"^\d\d:\d\d:\d\d\.\d{3}") ||
                     Get<Button>("StationStart").IsEnabled || !Get<Button>("StationInit").IsEnabled)
                     throw new Exception("Invalid error panel or controls: " + errors.Text);
@@ -219,9 +328,45 @@ namespace Studio
             Click("ToggleErrors");
             Click("StationReset");
             await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "IDLE");
+            if (Get<TextBox>("RuntimeError").Text != "" || Get<TextBlock>("StationTime").Text != "0.00 s")
+                throw new Exception("Active error survived RESET");
             if (!errors.Text.Contains("loop failed") || !errors.Text.Contains("INIT failed"))
                 throw new Exception("Missing error detail after reset");
             Console.WriteLine("PASS Driver Station five real error categories, timestamps, history and recovery");
+            var all = Get<ComboBox>("Modes");
+            all.SelectedItem = all.Items.Cast<Mode>().Single(m => m.name == "Blocked");
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+            Click("StationInit");
+            await WaitFor(() => File.Exists(marker));
+            Click("StationStop");
+            await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "STOPPED");
+            File.Delete(marker);
+            if (!Log.Contains("cleaned") || !Get<Button>("StationInit").IsEnabled || Get<Button>("Export").IsEnabled)
+                throw new Exception("Blocked init did not clean up safely");
+            Console.WriteLine("PASS WPF STOP interrupts an entered 30s init callback, cleanup runs, connection stays usable");
+            all.SelectedItem = all.Items.Cast<Mode>().Single(m => m.name == "PausedFailure");
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+            Click("StationInit");
+            await WaitFor(() => Get<Button>("StationStart").IsEnabled);
+            Click("StationStart");
+            await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "RUNNING");
+            Click("Action");
+            await WaitFor(() => Get<Button>("Step").IsEnabled);
+            var pausedTick = Tick;
+            File.WriteAllText(trigger, "release");
+            await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "ERROR");
+            File.Delete(trigger);
+            if (!errors.Text.Contains("paused child fault") || !errors.Text.Contains("[background]") || Tick != pausedTick ||
+                Get<TextBlock>("StationThread").Text != "TERMINATED") throw new Exception("Stale paused state " +
+                    pausedTick + " -> " + Tick + ", thread " + Get<TextBlock>("StationThread").Text + " " + errors.Text);
+            Console.WriteLine("PASS WPF paused child failure, no clock advance, stopped thread and visible stack");
+        }
+
+        static void Burst(string name)
+        {
+            Click(name);
+            var button = Get<Button>(name);
+            for (int i = 0; i < 12; i++) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
         static async Task Linear(ComboBox modes)
@@ -229,6 +374,7 @@ namespace Studio
             var auto = modes.Items.Cast<Mode>().FirstOrDefault(m => m.className == "org.firstinspires.ftc.teamcode.AutoPath2");
             if (auto == null) return;
             modes.SelectedItem = auto;
+            await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             Click("Action");
             await WaitFor(() => Log.Contains("AutoPath2 ready") && Tick != "0 ticks");
             if (Get<Button>("Step").IsEnabled || Get<TextBlock>("ModeState").Text != "INIT")
@@ -284,6 +430,7 @@ namespace Studio
                 var mode = modes.Items.Cast<Mode>().First(m => m.className.EndsWith(".ShovelCheck") ||
                     m.className == "example.EncoderBench");
                 modes.SelectedItem = mode;
+                await WaitFor(() => Get<Button>("StationInit").IsEnabled);
                 Click("Action");
                 await WaitFor(() => Get<Button>("Step").IsEnabled);
                 Click("Action");

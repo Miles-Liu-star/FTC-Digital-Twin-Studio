@@ -262,16 +262,19 @@ try {
             Invoke-StudioJava studio.GamepadTest $Config "$build\input-check\frames.jsonl"
             if ($Mode -eq 'InputTest') { break }
             Invoke-StudioJava studio.LinearTest $Config
+            Invoke-StudioJava studio.P2Audit $Config
             Invoke-StudioJava studio.hardware.RegistryTest
             Invoke-StudioJava studio.hardware.BioBuzzTest $Config
             Invoke-StudioJava studio.hardware.HardwareTest $Config
             Invoke-StudioJava studio.hardware.PinpointTest
             Invoke-StudioJava studio.hardware.MotionTest $Config
             Invoke-StudioJava studio.ConfigureRobotTest $Config
+            Invoke-StudioJava studio.SensorTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
             & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig
             if ($LASTEXITCODE -ne 0) { throw 'WPF smoke test failed.' }
+            Invoke-StudioJava studio.XmlTest "$build\desktop-check\p1.xml"
             Invoke-StudioJava studio.Main replay $Project $Config "$build\desktop-check\last.jsonl" | Out-Null
             Write-Host 'PASS WPF recording replayed with matching hardware and telemetry'
         }

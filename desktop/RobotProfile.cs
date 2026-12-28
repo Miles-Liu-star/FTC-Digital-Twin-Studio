@@ -24,7 +24,7 @@ namespace Studio
         public override string ToString() { return Name; }
     }
 
-    internal sealed class RobotDevice
+    internal sealed partial class RobotDevice
     {
         public string Id { get; set; }
         public string Name { get; set; }
@@ -42,8 +42,8 @@ namespace Studio
                 Kind = kind, Hub = hub, Port = port };
         }
 
-        internal string Bank { get { return Kind == "CRServo" ? "Servo" : Kind; } }
-        internal int PortCount { get { return Bank == "Motor" ? 4 : Bank == "Servo" ? 6 : 0; } }
+        internal string Bank { get { return SensorCatalog.Bank(Kind); } }
+        internal int PortCount { get { return SensorCatalog.Count(Bank); } }
     }
 
     internal sealed class ProfileIssue
@@ -58,11 +58,14 @@ namespace Studio
 
     // Editable view of the runtime profile. References follow the device or hub
     // object through renames, and only become name-based when writing JSON.
-    internal sealed class RobotProfile
+    internal sealed partial class RobotProfile
     {
         public List<RobotHub> Hubs = new List<RobotHub>();
         public List<RobotDevice> Devices = new List<RobotDevice>();
         public bool Legacy;
+        // Legacy migration may suggest additional virtual Hubs. Only show them
+        // after the operator explicitly opens the proposed wiring.
+        internal int DeclaredHubCount { get { return Legacy ? Items(original, "hubs", true).Count : Hubs.Count; } }
         readonly Json original;
         readonly Dictionary<string, RobotDevice> wheels = new Dictionary<string, RobotDevice>();
         static readonly string[] WheelKeys = { "frontLeft", "backLeft", "frontRight", "backRight" };
@@ -82,6 +85,7 @@ namespace Studio
                 { "model", "Uncalibrated virtual bench for software tests." }, { "testBench", SyntheticBench() }
             });
             result.Hubs.Add(RobotHub.Create(true, "Control Hub"));
+            result.EnsureImu();
             return result;
         }
 
@@ -134,9 +138,19 @@ namespace Studio
             result.ReadDevices("CRServo", Items(data, "crServos", true), wires);
             result.ReadDevices("IMU", Items(data, "imus"), wires);
             result.ReadDevices("Pinpoint", Items(data, "pinpoints", true), wires);
+            if (data.ContainsKey("sensorVersion") && !Object.Equals(data["sensorVersion"], 1))
+                throw new FormatException("不支持的传感器配置版本。");
+            foreach (var item in Items(data, "sensors", true)) {
+                var spec = item as Json;
+                if (spec == null) throw new FormatException("传感器记录必须为对象。");
+                string kind = Field(spec, "kind") as string;
+                if (!SensorCatalog.IsProbe(kind)) throw new FormatException("Not Supported · 缺少驱动 " + kind);
+                result.ReadDevices(kind, new object[] { item }, wires);
+            }
             foreach (var key in wires.Keys)
                 if (!result.Devices.Any(d => d.Name == key)) throw new FormatException("connections 包含未注册设备 " + key);
             if (result.Legacy) result.SuggestWiring();
+            if (!data.ContainsKey("sensorVersion") && !data.ContainsKey("sensors")) result.MigrateSensors();
             if (Field(data, "testBench") == null && !result.Devices.Any(d => d.Kind == "Motor"))
                 data["testBench"] = SyntheticBench();
             if (Field(data, "drive") != null) {
@@ -152,7 +166,7 @@ namespace Studio
         void ReadDevices(string kind, IList records, Json wires)
         {
             foreach (var item in records) {
-                bool structured = kind == "Motor" || kind == "Pinpoint";
+                bool structured = kind == "Motor" || kind == "Pinpoint" || SensorCatalog.IsProbe(kind);
                 if (structured ? !(item is Json) : !(item is string))
                     throw new FormatException("无效的 " + kind + " 设备记录。");
                 var details = item as Json ?? new Json();
@@ -179,7 +193,7 @@ namespace Studio
         {
             if (Hubs.Count == 0) Hubs.Add(RobotHub.Create(true, "Control Hub"));
             int suffix = 1;
-            foreach (var device in Devices.Where(d => d.PortCount > 0 && d.Port == null)) {
+            foreach (var device in Devices.Where(d => (d.Bank == "Motor" || d.Bank == "Servo") && d.Port == null)) {
                 foreach (var hub in Hubs) {
                     if (device.Hub != null && hub != device.Hub) continue;
                     var free = Enumerable.Range(0, device.PortCount).Where(p =>
@@ -240,16 +254,16 @@ namespace Studio
                 .Where(group => group.Count() > 1).Select(group => group.Key));
             foreach (var d in Devices) {
                 if (!ValidName(d.Name)) issues.Add(Error("设备名不能为空、首尾带空格或包含非法字符 · " + d.Name, d));
-                else if (duplicates.Contains(d.Name)) issues.Add(Error("重复的设备名称 · " + d.Name, d));
+                else if (duplicates.Contains(d.Name) || Hubs.Any(h => h.Name == d.Name)) issues.Add(Error("重复的设备名称 · " + d.Name, d));
                 if (String.IsNullOrWhiteSpace(d.Id) || d.Id != d.Id.Trim() || !ids.Add(d.Id))
                     issues.Add(Error("设备标识无效或重复 · " + d.Name, d));
-                if (d.PortCount == 0 && d.Kind != "IMU" && d.Kind != "Pinpoint")
+                if (d.PortCount == 0)
                     issues.Add(Error("不支持的设备类型 · " + d.Kind, d));
                 if ((d.PortCount > 0 || d.Hub != null || d.Port.HasValue) && !Hubs.Contains(d.Hub))
                     issues.Add(Error("未分配有效 Hub · " + d.Name, d));
                 if ((d.PortCount > 0 && (!d.Port.HasValue || d.Port >= d.PortCount)) || d.Port < 0)
                     issues.Add(Error("端口超出范围 · " + d.Name, d));
-                if (d.Port.HasValue && d.Hub != null && Devices.Any(other => d != other &&
+                if (d.Bank != "I2C" && d.Port.HasValue && d.Hub != null && Devices.Any(other => d != other &&
                     d.Hub == other.Hub && d.Bank == other.Bank && d.Port == other.Port))
                     issues.Add(Error("端口冲突 · " + d.Hub.Name + " / " + d.Bank + " " + d.Port + " · " + d.Name, d));
                 if (d.Kind == "Motor") {
@@ -261,6 +275,7 @@ namespace Studio
                     || !(Field(d.Details, "xReversed") is bool) || !(Field(d.Details, "yReversed") is bool)))
                     issues.Add(Error("Pinpoint 缺少有效偏移量或方向 · " + d.Name, d));
             }
+            ValidateSensors(issues);
             var bench = Field(original, "testBench") as Json;
             if (bench == null || new[] { "maxTicksPerSecond", "responseSeconds", "brakeSeconds", "coastSeconds" }
                 .Any(key => !Number(bench, key, true))) issues.Add(Error("testBench 缺少有效的虚拟电机运动参数。"));
@@ -299,6 +314,7 @@ namespace Studio
             var wires = new Json();
             var motors = new List<Json>();
             var pinpoints = new List<Json>();
+            var sensors = new List<Json>();
             foreach (var d in Devices) {
                 var wire = new Json(d.Wiring);
                 wire["id"] = d.Id;
@@ -311,6 +327,7 @@ namespace Studio
                     details["direction"] = d.Direction;
                     motors.Add(details);
                 } else if (d.Kind == "Pinpoint") pinpoints.Add(details);
+                else if (SensorCatalog.IsProbe(d.Kind)) { details["kind"] = d.Kind; sensors.Add(details); }
             }
             result["connections"] = wires;
             result["motors"] = motors;
@@ -318,6 +335,8 @@ namespace Studio
             result["crServos"] = Devices.Where(d => d.Kind == "CRServo").Select(d => d.Name).ToArray();
             result["imus"] = Devices.Where(d => d.Kind == "IMU").Select(d => d.Name).ToArray();
             result["pinpoints"] = pinpoints;
+            result["sensorVersion"] = 1;
+            result["sensors"] = sensors;
             if (DriveRemoved) result.Remove("drive");
             else if (wheels.Count != 0) {
                 var drive = new Json(ObjectField(original, "drive"));

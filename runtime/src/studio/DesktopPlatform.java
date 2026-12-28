@@ -39,9 +39,20 @@ public final class DesktopPlatform {
         public void check() {
             if (failure != null) throw new IllegalStateException("SDK worker failed", failure);
         }
+
+        public boolean waitingForStart() {
+            Thread current = thread;
+            if (current == null || current.getState() != Thread.State.WAITING) return false;
+            for (var frame : current.getStackTrace())
+                if (frame.getClassName().equals("com.qualcomm.robotcore.eventloop.opmode.LinearOpMode")
+                        && frame.getMethodName().equals("waitForStart")) return true;
+            return false;
+        }
     }
 
     public static ExecutorService newSingleThreadExecutor(String name) { return new Worker(name); }
+    // Windows can immediately reschedule a yielding SDK idle loop. Park briefly, still interruptible.
+    public static void yield() { java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L); }
     public static void logThreadLifeCycle(String name, Runnable task) { task.run(); }
     public static int println(int level, String tag, String text) {
         System.err.println(tag + " " + text);
@@ -53,6 +64,8 @@ public final class DesktopPlatform {
 
     public static long nanoTime() { return nanos; }
     public static boolean isRevControlHub() { return false; }
+    // Only the XML type constants are available. Android localized resources remain unavailable.
+    public static android.app.Application getDefContext() { return null; }
 
     public static void setIdentityM(float[] matrix, int offset) {
         for (int i = 0; i < 16; i++) matrix[offset + i] = i % 5 == 0 ? 1f : 0f;

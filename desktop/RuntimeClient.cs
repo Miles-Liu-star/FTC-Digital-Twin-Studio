@@ -45,6 +45,20 @@ namespace Studio
         public double? y { get; set; }
         public double? heading { get; set; }
         public string status { get; set; }
+        public string mode { get; set; }
+        public string source { get; set; }
+        public string model { get; set; }
+        public double voltage { get; set; }
+        public bool pressed { get; set; }
+        public bool lit { get; set; }
+        public bool high { get; set; }
+        public bool hasRange { get; set; }
+        public double? distanceMm { get; set; }
+        public int red { get; set; }
+        public int green { get; set; }
+        public int blue { get; set; }
+        public int alpha { get; set; }
+        public int colorNumber { get; set; }
     }
 
     internal sealed class ProfileInfo
@@ -58,6 +72,9 @@ namespace Studio
         public bool linear { get; set; }
         public string error { get; set; }
         public string errorCategory { get; set; }
+        public string stage { get; set; }
+        public string stackTrace { get; set; }
+        public bool rejected { get; set; }
         public int? hubCount { get; set; }
         public ProfileInfo profile { get; set; }
         public Mode[] opModes { get; set; }
@@ -65,6 +82,8 @@ namespace Studio
         public double time { get; set; }
         public string[] telemetry { get; set; }
         public Dictionary<string, Device> hardware { get; set; }
+        public SensorView.Layout scene { get; set; }
+        public SensorView.Pose pose { get; set; }
         public RuntimeDiagnostics diagnostics { get; set; }
     }
 
@@ -108,6 +127,7 @@ namespace Studio
         readonly StreamWriter input;
         readonly StreamReader output;
         readonly StringBuilder errors = new StringBuilder();
+        volatile bool interrupted;
         public ReplayBuffer Recording { get; private set; }
         public event Action Exited;
         public bool Available { get { return !process.HasExited; } }
@@ -148,11 +168,16 @@ namespace Studio
             return "\"" + path + new string('\\', path.Length - path.TrimEnd('\\').Length) + "\"";
         }
 
-        public Task<Reply> Send(string command, object body)
+        public Task<Reply> Send(string command, object body, Dictionary<string, object> inputs = null, string target = null)
         {
+            if (command == "init") interrupted = false;
             return Task.Run(delegate {
                 var request = json.Serialize(body);
-                input.WriteLine(request);
+                if (target != null)
+                    request = request.Substring(0, request.Length - 1) + ",\"className\":" + json.Serialize(target) + "}";
+                if (inputs != null && inputs.Count > 0)
+                    request = request.Substring(0, request.Length - 1) + ",\"inputs\":" + json.Serialize(inputs) + "}";
+                lock (input) input.WriteLine(request);
                 var line = output.ReadLine();
                 if (line == null) {
                     lock (errors) throw new IOException("Java 进程已断开。\n" + errors);
@@ -161,11 +186,18 @@ namespace Studio
                 if (reply == null || String.IsNullOrEmpty(reply.state))
                     throw new InvalidDataException("Java 进程未返回有效状态。");
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
-                if (command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
+                if (interrupted || command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
                 else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
-                if (command != "list" && Recording != null) Recording.Append(request, line);
+                if (command != "list" && command != "select" && command != "status" && Recording != null)
+                    Recording.Append(request, line);
                 return reply;
             });
+        }
+
+        public void InterruptCallback()
+        {
+            interrupted = true;
+            lock (input) input.WriteLine("{\"signal\":\"interrupt\"}");
         }
 
         public void Dispose()

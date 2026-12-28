@@ -21,6 +21,7 @@ namespace Studio
         readonly string directory, marker;
         public bool ActiveChanged { get; private set; }
         public readonly string Original;
+        internal string LibraryDirectory { get { return directory; } }
         public string Active { get; private set; }
         public string Pending { get; private set; }
         public string StartupError { get; private set; }

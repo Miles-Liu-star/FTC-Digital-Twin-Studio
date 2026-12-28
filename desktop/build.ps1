@@ -76,11 +76,12 @@ try {
     if ($InputTest -or $Test) {
         if ($InputTest) {
             $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter '*.cs' -File |
-                Where-Object { $_.Name -notin 'Smoke.cs','ConfigureTest.cs' } | ForEach-Object FullName)
+                Where-Object { $_.Name -notin 'Smoke.cs','ConfigureTest.cs','SensorEditorTest.cs' } | ForEach-Object FullName)
             $target = @('/target:exe', '/main:Studio.InputTest', "/out:$output\InputTest.exe")
         } else {
             $files += 'test\Smoke.cs'
             $files += 'test\ConfigureTest.cs'
+            $files += 'test\SensorEditorTest.cs'
             $target = @('/target:exe', '/main:Studio.Smoke', "/out:$output\StudioSmoke.exe")
         }
         Invoke-StudioCompiler ($target + '/resource:Main.xaml,Main.xaml') $files

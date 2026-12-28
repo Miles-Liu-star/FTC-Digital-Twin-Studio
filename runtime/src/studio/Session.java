@@ -13,20 +13,32 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
-/** The caller drives the clock by sending step commands. Pausing sends no commands. */
+/** One serialized command stream. Only step advances the simulation clock. */
 final class Session implements AutoCloseable {
-    private enum State { IDLE, INIT, RUNNING, STOPPED }
-    enum ErrorCategory { RUNTIME_INITIALIZATION, HARDWARE_REGISTRATION, OPMODE_EXECUTION, INPUT, TELEMETRY }
+    private enum State { IDLE, SELECTED, INITIALIZING, INIT, RUNNING, STOPPING, STOPPED, ERROR }
+    enum ErrorCategory { RUNTIME_INITIALIZATION, HARDWARE_REGISTRATION, HARDWARE_EXECUTION, OPMODE_EXECUTION, INPUT, TELEMETRY }
+    static final class Rejected extends IllegalStateException {
+        Rejected(String message) { super(message); }
+    }
 
     private final TeamProject project;
+    private final ReentrantLock commands = new ReentrantLock(true);
     private Path config;
+    private TeamProject.Mode selected;
+    private boolean explicitSelection;
     private OpMode mode;
+    private boolean linearMode;
     private VirtualHardware hardware;
     private DesktopServices services;
-    private State state = State.IDLE;
+    private volatile RunThreads threads;
+    private volatile State state = State.IDLE;
     private ErrorCategory phase = ErrorCategory.RUNTIME_INITIALIZATION;
-    private long tick;
+    private String stage = "list";
+    private Map<String,Object> lastError;
+    private boolean unsafe;
+    private long tick, startedAt = -1;
 
     Session(Path root, Path config) throws IOException {
         this.project = new TeamProject(root);
@@ -34,74 +46,133 @@ final class Session implements AutoCloseable {
     }
 
     Map<String, Object> execute(JsonObject request) throws ReflectiveOperationException, IOException {
+        if (!commands.tryLock()) {
+            if (!"stop".equals(required(request, "cmd"))) throw new Rejected("Command in progress: " + state);
+            interruptCallback();
+            commands.lock();
+        }
+        try {
+            if (unsafe) throw new Rejected("Thread cleanup failed. Reload the runtime.");
+            return dispatch(request);
+        } catch (Rejected invalid) {
+            throw invalid;
+        } catch (ReflectiveOperationException | IOException | RuntimeException | Error error) {
+            abort(error);
+            throw error;
+        } finally {
+            commands.unlock();
+        }
+    }
+
+    void interruptCallback() {
+        var group = threads;
+        if (group != null && state != State.STOPPING) group.interruptCallback();
+    }
+
+    private Map<String,Object> dispatch(JsonObject request) throws IOException, ReflectiveOperationException {
         phase = ErrorCategory.RUNTIME_INITIALIZATION;
-        String command = required(request, "cmd");
+        String command = stage = required(request, "cmd");
         switch (command) {
             case "list" -> {
+                require(!active(), command);
+                project.refresh();
+                if (selected != null && !project.modes().contains(selected)) {
+                    selected = null;
+                    explicitSelection = false;
+                    clearRun();
+                    state = State.IDLE;
+                }
                 var reply = new LinkedHashMap<String, Object>();
-                reply.put("state", state);
                 reply.put("opModes", project.modes());
-                // On a desktop restart with a saved but unapplied edit, only
-                // enumerate programs. The editor will explicitly apply a file.
                 if (state == State.IDLE && !(request.has("discoverOnly") && request.get("discoverOnly").getAsBoolean())) {
-                    // A bad robot profile must not prevent the desktop from opening or
-                    // discovering programs. INIT will read the corrected file again.
-                    try { registerHardware(); }
+                    try { registerHardware(config); lastError = null; }
                     catch (IOException | RuntimeException | LinkageError error) {
+                        lastError = Main.detail(error, this);
                         reply.put("errorCategory", ErrorCategory.HARDWARE_REGISTRATION);
                         reply.put("error", error.toString());
                     }
                 }
+                if (selected == null && request.has("autoSelect") && request.get("autoSelect").getAsBoolean()) {
+                    var enabled = project.modes().stream().filter(TeamProject.Mode::supported).toList();
+                    selected = enabled.stream().filter(m -> m.kind().equals("TeleOp")).findFirst().orElse(enabled.get(0));
+                    explicitSelection = true;
+                    state = State.SELECTED;
+                }
+                reply.put("state", state);
                 reply.put("diagnostics", diagnostics());
                 if (hardware != null) reply.put("hubCount", hardware.hubCount());
                 return reply;
             }
-            case "init" -> init(required(request, "className"));
+            case "select" -> {
+                require(!active(), command);
+                var choice = project.resolve(required(request, "className"));
+                if (!choice.supported()) throw new Rejected(choice.reason());
+                clearRun();
+                explicitSelection = true;
+                selected = choice;
+                state = State.SELECTED;
+            }
+            case "init" -> init(request);
             case "start" -> {
                 require(state == State.INIT, command);
+                if (ended()) break;
+                sensorInput(request);
                 phase = ErrorCategory.OPMODE_EXECUTION;
-                if (mode instanceof LinearOpMode linear) {
-                    if (services.finished(linear)) { close(); break; }
+                stage = "start";
+                startedAt = tick;
+                state = State.RUNNING;
+                if (mode instanceof LinearOpMode) {
                     applyInput(request);
-                    state = State.RUNNING;
                     services.start(mode);
                 } else {
                     services.start(mode);
                     applyInput(request);
-                    state = State.RUNNING;
                     callback(mode::start);
                 }
             }
             case "step" -> {
                 require(active(), command);
+                if (ended()) break;
+                sensorInput(request);
                 phase = ErrorCategory.OPMODE_EXECUTION;
-                // Evolve the previous command over the elapsed interval, then sample and control.
+                stage = "hardware.advance";
                 hardware.advance(DesktopPlatform.STEP_NS / 1e9);
                 DesktopPlatform.advance();
                 tick++;
                 if (mode instanceof LinearOpMode linear) {
+                    stage = "runOpMode";
                     services.iterate(linear, Gamepads.sample(request, "gamepad1"), Gamepads.sample(request, "gamepad2"));
-                    if (services.finished(linear)) close();
+                    ended();
                 } else {
                     applyInput(request);
-                    callback(state == State.INIT ? mode::init_loop : mode::loop);
+                    boolean waiting = state == State.INIT;
+                    stage = waiting ? "init_loop" : "loop";
+                    callback(() -> {
+                        if (waiting) mode.init_loop(); else mode.loop();
+                    });
                 }
             }
+            case "status" -> { if (active()) ended(); }
             case "stop" -> {
                 require(active() || state == State.STOPPED, command);
-                phase = ErrorCategory.OPMODE_EXECUTION;
-                close();
+                if (active()) {
+                    phase = ErrorCategory.OPMODE_EXECUTION;
+                    if (!ended()) finish(true);
+                }
             }
-            case "reset" -> resetRobot();
+            case "reset" -> resetRobot(config);
             case "apply" -> {
                 phase = ErrorCategory.HARDWARE_REGISTRATION;
-                Path path = Path.of(required(request, "config")).toAbsolutePath().normalize();
-                resetRobot(path);
+                resetRobot(Path.of(required(request, "config")).toAbsolutePath().normalize());
             }
-            default -> throw new IllegalArgumentException("Unknown command " + command);
+            default -> throw new Rejected("Unknown command " + command);
         }
         var frame = snapshot();
         if (command.equals("apply") || command.equals("reset")) frame.put("hubCount", hardware.hubCount());
+        if (command.equals("init") || command.equals("apply") || command.equals("reset")) {
+            var scene = hardware.sceneLayout();
+            if (scene != null) frame.put("scene", scene);
+        }
         if (command.equals("init")) {
             frame.put("profile", hardware.profile());
             frame.put("sdk", "12.0.0");
@@ -119,71 +190,121 @@ final class Session implements AutoCloseable {
     private boolean active() { return state == State.INIT || state == State.RUNNING; }
 
     private void require(boolean valid, String cmd) {
-        if (!valid) throw new IllegalStateException("Cannot " + cmd + " in " + state);
-    }
-
-    private void registerHardware() throws IOException {
-        registerHardware(config);
+        if (!valid) throw new Rejected("Cannot " + cmd + " in " + state);
     }
 
     private void registerHardware(Path candidate) throws IOException {
         phase = ErrorCategory.HARDWARE_REGISTRATION;
+        VirtualHardware replacement;
+        try { replacement = new VirtualHardware(candidate); }
+        catch (IOException | RuntimeException | LinkageError failure) {
+            // An invalid edited active file must not inherit the last registry's ready counts.
+            if (candidate.equals(config) && hardware != null) {
+                hardware.stop();
+                hardware = null;
+            }
+            throw failure;
+        }
         if (hardware != null) hardware.stop();
-        services = null;
-        hardware = null;
-        mode = null;
-        hardware = new VirtualHardware(candidate);
-        // Commit the new path only after the entire SDK registry was built.
+        hardware = replacement;
         config = candidate;
         phase = ErrorCategory.RUNTIME_INITIALIZATION;
     }
 
-    /** Stop and join the SDK worker before replacing hardware or resetting its clock. */
-    private void resetRobot() throws IOException {
-        resetRobot(config);
+    private void clearRun() {
+        services = null;
+        mode = null;
+        linearMode = false;
+        threads = null;
+        lastError = null;
+        tick = 0;
+        startedAt = -1;
+        DesktopPlatform.reset();
     }
 
     private void resetRobot(Path candidate) throws IOException {
-        if (active()) {
-            phase = ErrorCategory.OPMODE_EXECUTION;
-            close();
-        }
-        state = State.IDLE;
-        tick = 0;
-        DesktopPlatform.reset();
+        if (active() && !ended()) finish(true);
+        stage = "reset";
+        clearRun();
         OpMode.blackboard.clear();
+        if (!explicitSelection) selected = null;
         registerHardware(candidate);
+        state = State.IDLE;
     }
 
-    private void init(String id) throws IOException, ReflectiveOperationException {
+    private void init(JsonObject request) throws IOException {
         require(!active(), "init");
-        if (id.isBlank()) throw new IllegalArgumentException("Select an OpMode before INIT");
-        resetRobot();
-        mode = id.equals(TelemetryProbe.class.getName()) ? new TelemetryProbe(hardware.profile().getAsJsonObject())
-                : project.load(id);
-        services = new DesktopServices(mode, hardware.hardwareMap());
-        state = State.INIT;
-        mode.resetRuntime();
-        if (mode instanceof LinearOpMode linear) services.initLinear(linear);
-        else callback(mode::init);
+        String id = request.has("className") ? required(request, "className")
+                : selected == null ? "" : selected.className();
+        if (id.isBlank()) throw new Rejected("Select an OpMode before INIT");
+        // Legacy JSONL recordings select and initialize atomically. A separate select locks the target.
+        if (explicitSelection && !id.equals(selected.className())) throw new Rejected("INIT target differs from selection");
+        state = State.INITIALIZING;
+        clearRun();
+        project.refresh();
+        var target = project.resolve(id);
+        if (explicitSelection && !selected.equals(target))
+            throw new IllegalStateException("TeamCode registration changed. Reload the program list.");
+        selected = target;
+        if (!target.supported()) throw new IllegalArgumentException(target.reason());
+        OpMode.blackboard.clear();
+        registerHardware(config);
+        threads = new RunThreads();
+        threads.invoke(() -> {
+            try {
+                mode = id.equals(TelemetryProbe.class.getName()) ? new TelemetryProbe(hardware.profile().getAsJsonObject())
+                        : project.load(id);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Cannot instantiate " + id, error);
+            }
+            services = new DesktopServices(mode, hardware.hardwareMap());
+            mode.resetRuntime();
+            applyInput(request);
+            if (mode instanceof LinearOpMode linear) {
+                linearMode = true;
+                services.initLinear(linear);
+            }
+        }, false);
+        if (!(mode instanceof LinearOpMode)) callback(() -> { mode.internalPreInit(); mode.init(); });
+        if (state == State.INITIALIZING) state = State.INIT;
+    }
+
+    private boolean ended() {
+        phase = ErrorCategory.OPMODE_EXECUTION;
+        stage = "background";
+        threads.check();
+        if (mode instanceof LinearOpMode linear) {
+            stage = "runOpMode";
+            if (!services.finished(linear)) return false;
+        } else if (!services.stopping()) return false;
+        finish(true);
+        return true;
     }
 
     // Lookups and publications can fail inside arbitrary TeamCode callbacks or the
     // asynchronous SDK worker. Identify the failing subsystem across wrapped causes.
     ErrorCategory errorCategory(Throwable error) {
-        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable,Boolean>());
+        for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
             for (var frame : cause.getStackTrace()) {
                 String type = frame.getClassName();
                 if (type.equals(Gamepads.class.getName())) return ErrorCategory.INPUT;
                 if (type.equals("studio.hardware.Registry") || type.startsWith("studio.hardware.Registry$"))
                     return ErrorCategory.HARDWARE_REGISTRATION;
+                if (type.startsWith("studio.hardware.Virtual") || type.startsWith("studio.hardware.Optical"))
+                    return phase == ErrorCategory.HARDWARE_REGISTRATION ? phase : ErrorCategory.HARDWARE_EXECUTION;
                 if (type.startsWith("org.firstinspires.ftc.robotcore.internal.opmode.Telemetry")
                         || type.equals(DesktopServices.class.getName()) && frame.getMethodName().equals("refreshUserTelemetry"))
                     return ErrorCategory.TELEMETRY;
             }
-            if (cause == cause.getCause()) break;
         }
         return phase;
+    }
+
+    private void sensorInput(JsonObject request) {
+        if (!request.has("inputs")) return;
+        phase = ErrorCategory.INPUT;
+        hardware.inputs(request.getAsJsonObject("inputs"));
     }
 
     private void applyInput(JsonObject request) {
@@ -194,74 +315,136 @@ final class Session implements AutoCloseable {
     private void callback(Runnable action) {
         mode.time = mode.getRuntime();
         try {
-            var before = services.latest();
-            action.run();
-            if (services.latest() == before) mode.telemetry.update();
-            if (services.stopping()) close();
+            threads.invoke(() -> {
+                var before = services.latest();
+                action.run();
+                if (services.latest() == before) mode.telemetry.update();
+                if (stage.equals("init_loop")) mode.internalPostInitLoop();
+                if (stage.equals("loop")) mode.internalPostLoop();
+            }, false);
+            stage = "background";
+            threads.check();
+            if (services.stopping()) finish(true);
         } catch (ForceStopException terminated) {
-            state = State.STOPPED;
-            services.seal();
-            hardware.stop();
+            finish(false);
         }
     }
+
+    String stage() { return stage; }
+    TeamProject.Mode current() { return selected; }
+    boolean unsafe() { return unsafe; }
 
     Map<String, Object> diagnostics() {
         return diagnostics(services == null ? null : services.latest());
     }
 
-    private Map<String, Object> diagnostics(DesktopServices.Publication publication) {
-        return Map.of("controller", state == State.IDLE ? "READY" : state.name(),
-                "thread", services == null ? "NOT_APPLICABLE" : services.thread(),
-                "config", config.toString(),
-                "devices", hardware == null ? List.of() : hardware.reports(),
-                "unsupportedCount", hardware == null ? 0 : hardware.unsupportedCount(),
-                "telemetrySequence", publication == null ? 0 : publication.sequence(),
-                "telemetryTime", publication == null ? 0 : publication.seconds());
+    // P1 recordings measured only the SDK executor. Validate every original diagnostic, including that field.
+    void replaySchema(JsonObject expected, JsonObject actual) {
+        if (!expected.has("diagnostics") || !expected.get("diagnostics").isJsonObject()) return;
+        var keys = expected.getAsJsonObject("diagnostics").keySet();
+        if (!keys.equals(java.util.Set.of("controller", "thread", "config", "devices", "unsupportedCount",
+                "telemetrySequence", "telemetryTime"))) return;
+        var data = actual.getAsJsonObject("diagnostics");
+        for (String field : List.of("current","lifecycle","duration","lastError","reloadRequired")) data.remove(field);
+        data.addProperty("thread", services == null ? "NOT_APPLICABLE" : services.thread());
     }
 
-    private Map<String, Object> snapshot() {
+    private Map<String, Object> diagnostics(DesktopServices.Publication publication) {
+        var data = new LinkedHashMap<String,Object>();
+        data.put("controller", state == State.IDLE ? "READY" : state.name());
+        data.put("current", selected);
+        data.put("lifecycle", state != State.INIT ? state.name() : services.waitingForStart()
+                ? "WAITING_FOR_START" : "INITIALIZED");
+        data.put("duration", startedAt < 0 ? 0.0 : (tick - startedAt) * DesktopPlatform.STEP_NS / 1e9);
+        data.put("thread", unsafe ? "UNRESPONSIVE" : threads == null ? "NOT_APPLICABLE" :
+                linearMode && services != null ? services.thread() : threads.status());
+        data.put("config", config.toString());
+        data.put("devices", hardware == null ? List.of() : hardware.reports());
+        data.put("unsupportedCount", hardware == null ? 0 : hardware.unsupportedCount());
+        data.put("telemetrySequence", publication == null ? 0 : publication.sequence());
+        data.put("telemetryTime", publication == null ? 0 : publication.seconds());
+        data.put("lastError", lastError);
+        data.put("reloadRequired", unsafe);
+        return data;
+    }
+
+    Map<String, Object> snapshot() {
         var publication = services == null ? null : services.latest();
         var data = new LinkedHashMap<String, Object>();
         data.put("state", state);
-        data.put("linear", mode instanceof LinearOpMode);
+        data.put("linear", linearMode);
         data.put("diagnostics", diagnostics(publication));
         data.put("tick", tick);
         data.put("time", DesktopPlatform.nanoTime() / 1e9);
         data.put("telemetry", publication == null ? List.of() : publication.lines());
-        data.put("hardware", hardware.snapshot());
-        data.put("pose", hardware.pose());
+        if (hardware != null) {
+            data.put("hardware", hardware.snapshot());
+            data.put("pose", hardware.pose());
+        }
         return data;
     }
 
-    /** Avoid invoking further user callbacks after an exception. */
-    void abort() {
-        if (active() && mode instanceof LinearOpMode linear) {
-            try { services.stopLinear(linear); }
-            catch (RuntimeException | LinkageError ignored) { /* already reported by caller */ }
+    // Preserve the original failure, including failures from cleanup. Never re-enter a failing callback.
+    void abort(Throwable error) {
+        String failedAt = stage;
+        var category = errorCategory(error);
+        if (active() || state == State.INITIALIZING) {
+            try { finish(false); }
+            catch (RuntimeException | Error cleanup) { if (cleanup != error) error.addSuppressed(cleanup); }
+        } else if (hardware != null) hardware.stop();
+        phase = category;
+        stage = failedAt;
+        state = State.ERROR;
+        lastError = Main.detail(error, this);
+    }
+
+    private void finish(boolean notify) {
+        state = State.STOPPING;
+        stage = "stop";
+        phase = ErrorCategory.OPMODE_EXECUTION;
+        Throwable failure = null;
+        try {
+            if (services != null && mode instanceof LinearOpMode linear)
+                threads.invoke(() -> services.stopLinear(linear), true);
+            else if (services != null && notify) {
+                mode.time = mode.getRuntime();
+                threads.invoke(() -> {
+                    var before = services.latest();
+                    mode.stop();
+                    if (services.latest() == before) mode.telemetry.update();
+                }, true);
+            }
+        } catch (RuntimeException | Error error) {
+            failure = error;
+        } finally {
+            if (services != null) services.seal();
+            if (hardware != null) hardware.stop();
+            if (threads != null) {
+                try { threads.shutdown(); }
+                catch (RuntimeException error) {
+                    unsafe = true;
+                    if (failure == null) failure = error;
+                    else failure.addSuppressed(error);
+                }
+                try { threads.check(); }
+                catch (RuntimeException error) {
+                    if (failure == null) { failure = error; stage = "background"; }
+                    else if (error != failure) failure.addSuppressed(error);
+                }
+            }
         }
-        if (hardware != null) hardware.stop();
-        if (services != null) services.seal();
-        state = State.IDLE;
-        mode = null;
+        if (!unsafe && mode != null) {
+            if (mode.gamepad1 != null) mode.gamepad1.reset();
+            if (mode.gamepad2 != null) mode.gamepad2.reset();
+            mode = null;
+        }
+        state = failure == null ? State.STOPPED : State.ERROR;
+        if (failure instanceof RuntimeException runtime) throw runtime;
+        if (failure instanceof Error error) throw error;
     }
 
     @Override public void close() {
-        if (!active()) {
-            if (hardware != null) hardware.stop();
-            return;
-        }
-        state = State.STOPPED;
-        try {
-            mode.time = mode.getRuntime();
-            if (mode instanceof LinearOpMode linear) services.stopLinear(linear);
-            else {
-                var before = services.latest();
-                mode.stop();
-                if (services.latest() == before) mode.telemetry.update();
-            }
-        } finally {
-            services.seal();
-            hardware.stop();
-        }
+        if (active()) finish(true);
+        else if (hardware != null) hardware.stop();
     }
 }

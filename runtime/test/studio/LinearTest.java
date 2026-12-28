@@ -120,6 +120,14 @@ public final class LinearTest {
         } catch (IllegalStateException expected) {
             check(expected.getMessage().contains("Cannot init"), expected.toString());
         }
+        send(STEP);
+        state("INIT");
+        flags(true, false, false);
+        send("{\"cmd\":\"start\"}");
+        await("awake", STEP);
+        state("RUNNING");
+        send("{\"cmd\":\"stop\"}");
+        stopped();
 
         start();
         try {

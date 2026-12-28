@@ -112,6 +112,19 @@ public final class PinpointTest {
         } catch (IllegalStateException expected) {
             check(expected.getMessage().contains("closed"), "closed");
         }
+        var custom = new VirtualPinpoint("custom", 0, 0, false, true, 12.5);
+        custom.integrate(80, 40, 0, .1);
+        custom.update();
+        check(custom.getEncoderX() == 1000 && custom.getEncoderY() == -500, "physical pod resolution and polarity");
+        near(custom.getPosX(MM), 80, .001);
+        near(custom.getPosY(MM), 40, .001);
+        custom.recalibrateIMU();
+        custom.integrate(0, 0, 0, .3);
+        custom.update();
+        near(custom.getPosX(MM), 80, .001);
+        near(custom.getVelX(MM), 0, .001);
+        check(custom.getDeviceStatus() == DeviceStatus.READY, "recalibrate without rebase");
+        custom.close();
         System.out.println("PASS Pinpoint: SDK bulk reads, units, pose, pod geometry, calibration and faults");
     }
 }

@@ -31,7 +31,9 @@ public final class RuntimeTest {
     private void init(String id) throws Exception {
         send("init", "\"className\":\"" + id + "\"", "INIT");
         near(0, frame.get("time").getAsDouble());
-        check(devices().size() == 17, "expected 8 motors, 7 servos, IMU and Pinpoint");
+        int extra = frame.getAsJsonObject("profile").has("sensors")
+                ? frame.getAsJsonObject("profile").getAsJsonArray("sensors").size() : 0;
+        check(devices().size() == 17 + extra, "expected BioBuzz drivetrain and configured sensors");
     }
 
     private void step(String fields) throws Exception { send("step", fields, "RUNNING"); }
@@ -379,6 +381,14 @@ public final class RuntimeTest {
         check(modes.contains(GO) && modes.contains(SHOVEL) && !modes.contains("testAndroid"), "BioBuzz discovery: " + modes);
         missingSensor(root, config);
         for (String program : List.of("AutoCreep", "AutoPath", "AutoPath3", "AutoPath2")) run.auto(program);
+        Path wired = Files.createTempFile("p1-biobuzz-", ".json");
+        try {
+            Files.writeString(wired,SensorTest.profile(config).toString());
+            var configured = new RuntimeTest(root,wired);
+            configured.go();
+            configured.auto("AutoPath2");
+            System.out.println("PASS original BioBuzz go and Pedro AutoPath2 on P1 wiring with extra sensors");
+        } finally { Files.deleteIfExists(wired); }
         run.shovel();
         run.go();
         var frames = run.replay();

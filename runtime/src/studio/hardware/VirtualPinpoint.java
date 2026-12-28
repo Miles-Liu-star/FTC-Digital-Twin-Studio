@@ -26,7 +26,8 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     private boolean closed;
     // Same 4-bar pod as the project profile and Hardware 12.0.0 preset. The installation
     // is fixed. Writing a different driver calibration must not change the physical pods.
-    private static final double POD_TICKS_MM = 19.89436789f;
+    static final double POD_TICKS_MM = 19.89436789f;
+    private final double podTicksMm;
     private double ticksMm = POD_TICKS_MM, yawScalar = 1;
     private double offsetX, offsetY, countX, countY;
     private int directionX, directionY;
@@ -35,13 +36,20 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     private boolean sampled;
 
     VirtualPinpoint(String name, double xOffsetMm, double yOffsetMm, boolean xReversed, boolean yReversed) {
-        this(new Bus(), name, xOffsetMm, yOffsetMm, xReversed, yReversed);
+        this(name, xOffsetMm, yOffsetMm, xReversed, yReversed, POD_TICKS_MM);
+    }
+
+    VirtualPinpoint(String name, double xOffsetMm, double yOffsetMm, boolean xReversed, boolean yReversed, double resolution) {
+        this(new Bus(), name, xOffsetMm, yOffsetMm, xReversed, yReversed, resolution);
     }
 
     private VirtualPinpoint(Bus bus, String name, double xOffsetMm, double yOffsetMm,
-                            boolean xReversed, boolean yReversed) {
+                            boolean xReversed, boolean yReversed, double resolution) {
         super(bus.client(), false);
         bus.sensor = this;
+        if (!Double.isFinite(resolution) || resolution <= 0)
+            throw new IllegalArgumentException(name + ": invalid encoder resolution (ticks/mm)");
+        ticksMm = podTicksMm = resolution;
         this.name = name;
         // The loaded calibration is the power-on calibration. TeamCode may override it.
         offsetX = mountX = xOffsetMm;
@@ -51,7 +59,8 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
     }
 
     @Override public String getDeviceName() { return name; }
-    @Override public String getConnectionInfo() { return "virtual/" + name; }
+    String connection;
+    @Override public String getConnectionInfo() { return connection == null ? "virtual/" + name : connection; }
 
     // HardwareMap initializes I2C drivers lazily. No Android I2C warning manager or Lynx bus on desktop.
     @Override protected synchronized void initializeIfNecessary() {
@@ -135,8 +144,8 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
         loopMicros = Math.max(1, (int) Math.round(seconds * 1e6));
         calibrating = Math.max(0, calibrating - seconds);
         long oldX = Math.round(countX), oldY = Math.round(countY);
-        countX += (forwardMm - mountX * turnRadians) * polarityX * POD_TICKS_MM;
-        countY += (leftMm + mountY * turnRadians) * polarityY * POD_TICKS_MM;
+        countX += (forwardMm - mountX * turnRadians) * polarityX * podTicksMm;
+        countY += (leftMm + mountY * turnRadians) * polarityY * podTicksMm;
         double turn = turnRadians * yawScalar;
         double f = (Math.round(countX) - oldX) * directionX / ticksMm + offsetX * turn;
         double l = (Math.round(countY) - oldY) * directionY / ticksMm - offsetY * turn;
@@ -196,6 +205,7 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
             case 1 -> b.putInt(1); // Device ID
             case 2 -> b.putInt(2); // Fixed bulk read protocol
             case 10 -> b.putFloat((float) heading);
+            case 14 -> b.putFloat((float) ticksMm);
             case 15 -> b.putFloat((float) offsetX);
             case 16 -> b.putFloat((float) offsetY);
             case 17 -> b.putFloat((float) yawScalar);
@@ -256,7 +266,12 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
                             if ((boolean) args[0]) throw sensor.unsupported(method.getName());
                             yield null;
                         }
-                        case "setI2cAddress" -> { address = (I2cAddr) args[0]; yield null; }
+                        case "setI2cAddress" -> {
+                            I2cAddr next = (I2cAddr) args[0];
+                            if (next.get7Bit() != 0x31) throw new IllegalArgumentException("Pinpoint address is fixed");
+                            address = next;
+                            yield null;
+                        }
                         case "getI2cAddress" -> address;
                         case "read" -> {
                             if (args.length != 2) throw sensor.unsupported(method.toString());

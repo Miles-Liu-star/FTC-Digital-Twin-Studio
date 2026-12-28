@@ -20,6 +20,7 @@ public final class SdkAdapter {
         try (var jar = new JarFile(args[0])) {
             Path output = Path.of(args[1]);
             adapt(jar, output, CORE + "eventloop/opmode/OpMode", "java/lang/System", "nanoTime", "()J");
+            adapt(jar, output, CORE + "eventloop/opmode/LinearOpMode", "java/lang/Thread", "yield", "()V");
             adapt(jar, output, CORE + "eventloop/opmode/OpModeInternal", CORE + "util/ThreadPool",
                     "newSingleThreadExecutor", "(Ljava/lang/String;)Ljava/util/concurrent/ExecutorService;",
                     "logThreadLifeCycle", "(Ljava/lang/String;Ljava/lang/Runnable;)V");
@@ -27,6 +28,9 @@ public final class SdkAdapter {
                     "(ILjava/lang/String;Ljava/lang/String;)I");
             adapt(jar, output, CORE + "util/ElapsedTime", "java/lang/System", "nanoTime", "()J");
             adapt(jar, output, CORE + "hardware/HardwareMap", CORE + "util/Device", "isRevControlHub", "()Z");
+            // SDK XML device configuration loads the built-in enum even without an Android UI.
+            adapt(jar, output, CORE + "hardware/configuration/BuiltInConfigurationType",
+                    "org/firstinspires/ftc/robotcore/internal/system/AppUtil", "getDefContext", "()Landroid/app/Application;");
             adapt(jar, output, "org/firstinspires/ftc/robotcore/external/matrices/OpenGLMatrix",
                     "android/opengl/Matrix", "setIdentityM", "([FI)V");
         }

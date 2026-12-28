@@ -45,6 +45,7 @@ public final class DesktopServices implements OpModeServices {
     }
 
     public String thread() { return worker == null ? "NOT_APPLICABLE" : worker.status(); }
+    public boolean waitingForStart() { return worker != null && worker.waitingForStart(); }
 
     public void stopLinear(LinearOpMode mode) {
         if (worker == null) return;
@@ -58,7 +59,9 @@ public final class DesktopServices implements OpModeServices {
         }
         worker.check();
         // Pedro wraps interrupted initialization sleeps when STOP arrives before START.
-        if (mode.exception != null && mode.exception.getCause() instanceof InterruptedException) return;
+        if (mode.exception != null && mode.exception.getCause() instanceof InterruptedException
+                && !mode.isStarted && java.util.Arrays.stream(mode.exception.getStackTrace())
+                .anyMatch(frame -> frame.getClassName().startsWith("com.pedropathing."))) return;
         mode.internalThrowOpModeExceptionIfPresent();
     }
 

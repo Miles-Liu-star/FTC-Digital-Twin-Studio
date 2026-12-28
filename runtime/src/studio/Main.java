@@ -45,18 +45,19 @@ public final class Main {
                 switch (args[0]) {
                     case "list" -> out.println(process(session, "{\"cmd\":\"list\"}"));
                     case "serve" -> {
-                        var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                        var commands = readCommands(session);
                         String line;
-                        while ((line = reader.readLine()) != null) {
+                        while ((line = commands.take()) != EOF) {
                             var deadline = watchdog.schedule(timeout, 20, TimeUnit.SECONDS);
                             try {
                                 out.println(process(session, line));
-                            } catch (Exception | LinkageError | AssertionError error) {
+                            } catch (Exception | Error error) {
                                 out.println(report(error, session));
                             } finally {
                                 deadline.cancel(false);
                             }
                             if (out.checkError()) break;
+                            if (session.unsafe()) Runtime.getRuntime().halt(125);
                         }
                     }
                     case "replay" -> {
@@ -74,7 +75,7 @@ public final class Main {
                 }
                 watchdog.schedule(timeout, 20, TimeUnit.SECONDS);
             }
-        } catch (Exception | LinkageError | AssertionError error) {
+        } catch (Exception | Error error) {
             out.println(report(error, current));
             failed = true;
         }
@@ -82,14 +83,47 @@ public final class Main {
         System.exit(failed ? 1 : 0);
     }
 
+    private static final String EOF = new String();
+
+    // Keep ordinary JSONL commands and responses serialized. An advisory interrupt can arrive while
+    // a callback is blocked. It has no reply and cannot replace the subsequent STOP or RESET.
+    private static java.util.concurrent.BlockingQueue<String> readCommands(Session session) {
+        var commands = new java.util.concurrent.ArrayBlockingQueue<String>(16);
+        var input = new Thread(() -> {
+            var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+            try {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.equals("{\"signal\":\"interrupt\"}")) session.interruptCallback();
+                    else commands.put(line);
+                }
+            } catch (IOException error) {
+                error.printStackTrace(System.err);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                try { commands.put(EOF); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+        }, "studio-input");
+        input.setDaemon(true);
+        input.start();
+        return commands;
+    }
+
     static String process(Session session, String line) throws ReflectiveOperationException, IOException {
+        boolean executed = false;
+        boolean parsed = false;
         try {
             var request = JSON.fromJson(line, JsonObject.class);
             if (request == null) throw new IllegalArgumentException("Expected a JSON command object");
+            parsed = true;
             var frame = session.execute(request);
+            executed = true;
             if (request.has("expected")) {
                 var actual = JSON.toJsonTree(frame).getAsJsonObject();
                 var expected = request.getAsJsonObject("expected");
+                session.replaySchema(expected, actual);
                 if (!expected.equals(actual)) {
                     var keys = new java.util.LinkedHashSet<>(expected.keySet());
                     keys.addAll(actual.keySet());
@@ -99,16 +133,16 @@ public final class Main {
                 }
             }
             return JSON.toJson(frame);
-        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError | AssertionError error) {
-            session.abort();
+        } catch (ReflectiveOperationException | IOException | RuntimeException | Error error) {
+            if (executed || !parsed) session.abort(error);
             throw error;
         }
     }
 
-    private static String report(Throwable error, Session session) {
-        error.printStackTrace(System.err);
+    static Map<String,Object> detail(Throwable error, Session session) {
         Throwable cause = error;
-        while (cause.getCause() != null && cause != cause.getCause()) cause = cause.getCause();
+        var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable,Boolean>());
+        while (cause.getCause() != null && seen.add(cause)) cause = cause.getCause();
         String text = error == cause ? cause.toString() : error + " — " + cause;
         for (var frame : cause.getStackTrace()) {
             if (frame.getClassName().startsWith("org.firstinspires.ftc.teamcode.")) {
@@ -116,10 +150,25 @@ public final class Main {
                 break;
             }
         }
-        var diagnostic = new java.util.LinkedHashMap<String, Object>();
-        if (session != null) diagnostic.putAll(session.diagnostics());
-        diagnostic.put("controller", "ERROR");
-        var category = session == null ? Session.ErrorCategory.RUNTIME_INITIALIZATION : session.errorCategory(error);
-        return JSON.toJson(Map.of("state", "ERROR", "error", text, "errorCategory", category, "diagnostics", diagnostic));
+        var trace = new StringWriter();
+        error.printStackTrace(new PrintWriter(trace));
+        var detail = new java.util.LinkedHashMap<String,Object>();
+        detail.put("error", text);
+        detail.put("errorType", cause.getClass().getName());
+        detail.put("stage", session == null ? "startup" : session.stage());
+        detail.put("opMode", session == null ? null : session.current());
+        detail.put("stackTrace", trace.toString());
+        detail.put("errorCategory", session == null ? Session.ErrorCategory.RUNTIME_INITIALIZATION : session.errorCategory(error));
+        return detail;
+    }
+
+    static String report(Throwable error, Session session) {
+        error.printStackTrace(System.err);
+        var reply = new java.util.LinkedHashMap<String,Object>();
+        if (session != null) reply.putAll(session.snapshot());
+        reply.putAll(detail(error, session));
+        if (error instanceof Session.Rejected) reply.put("rejected", true);
+        else reply.put("state", "ERROR");
+        return JSON.toJson(reply);
     }
 }

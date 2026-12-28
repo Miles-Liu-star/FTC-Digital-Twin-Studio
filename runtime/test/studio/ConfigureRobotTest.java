@@ -106,9 +106,9 @@ public final class ConfigureRobotTest {
                 check(stopped.get() && !original.isMotorEnabled() && original.getPower() == 0,
                         "Apply did not stop the previous OpMode and retire its devices");
                 var devices = applied.getAsJsonObject("hardware");
-                check(devices.size() == 5 && devices.has("Flywheel") && !devices.has("shooter0")
+                check(devices.size() == 6 && devices.has("imu") && devices.has("Flywheel") && !devices.has("shooter0")
                         && applied.get("hubCount").getAsInt() == 2
-                        && applied.getAsJsonObject("diagnostics").getAsJsonArray("devices").size() == 5
+                        && applied.getAsJsonObject("diagnostics").getAsJsonArray("devices").size() == 6
                         && applied.get("tick").getAsLong() == 0 && applied.getAsJsonArray("telemetry").isEmpty()
                         && applied.getAsJsonObject("diagnostics").get("config").getAsString().equals(after.toString()),
                         "Stale profile after apply: " + applied);
@@ -124,8 +124,21 @@ public final class ConfigureRobotTest {
                     reject(session, Map.of("cmd", "apply", "config", conflict.toString()), "port");
                 }
                 runFlywheel(session);
+                var reset = send(session, Map.of("cmd","reset"), "IDLE");
+                check(reset.equals(applied) && Files.readString(after).equals(robot.toString()),
+                        "RESET changed applied Hub, port, device name or saved profile");
+                runFlywheel(session);
+                System.out.println("PASS P2 RESET matches applied two-Hub snapshot, saved bytes and SDK ports after restart");
                 var finalDevices = send(session, Map.of("cmd", "stop"), "STOPPED").getAsJsonObject("hardware");
                 check(finalDevices.getAsJsonObject("roller").get("power").getAsDouble() == 0, "CRServo did not stop");
+                Files.writeString(after, "{}");
+                reject(session, NEW, "motors");
+                var failed = send(session, Map.of("cmd","status"), "ERROR");
+                check(!failed.has("hardware") && failed.getAsJsonObject("diagnostics").getAsJsonArray("devices").isEmpty(),
+                        "Failed profile retained stale registry");
+                Files.writeString(after, robot.toString());
+                runFlywheel(session);
+                System.out.println("PASS P2 failed profile invalidates stale devices, same-session repair and rerun");
             }
             // A fresh SDK session must work with the saved file alone.
             try (Session reopened = new Session(PROJECT, after)) { runFlywheel(reopened); }
