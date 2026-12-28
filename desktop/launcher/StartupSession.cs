@@ -294,6 +294,7 @@ namespace Studio
                 output.WriteLine("root=" + result.Root);
                 output.WriteLine("desktop=" + result.DesktopPath);
                 output.WriteLine("java=" + result.JavaPath);
+                output.WriteLine("classpath=" + result.Classpath);
                 output.WriteLine("project=" + result.Project);
                 output.WriteLine("config=" + result.Config);
                 output.WriteLine("input=" + result.InputConfig);

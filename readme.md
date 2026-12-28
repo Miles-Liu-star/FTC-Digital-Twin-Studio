@@ -8,17 +8,27 @@
 
 ---
 
-## Run the Windows preview
+## Install on Windows
+
+**[GitHub Releases](https://github.com/Miles-Liu-star/FTC-Digital-Twin-Studio/releases)** · Windows 10 version 1809 or later or Windows 11 · x64 · .NET Framework 4.8+
+
+1. Open a release and expand **Assets**. Download **`FTC-Digital-Twin-Studio-Setup.exe`**. If the EXE is missing, that release has no installer. The source ZIP is for developers.
+2. Run Setup and choose a writable folder or accept the default. Java, the TeamCode compiler, FTC dependencies and SDL3 are included. No separate JDK, Android SDK or Gradle setup is required.
+3. Launch **FTC Digital Twin Studio** from the desktop or Start menu. Try **Encoder bench** or open a trusted project through **Workspace**.
+
+The v1.6.1 installer is unsigned. Check the download against the release’s SHA-256 file before running it. To upgrade, close Studio and run the newer installer in the same folder. Uninstall through Windows Settings. Profiles and logs stay under `%LOCALAPPDATA%\FTC Digital Twin Studio`. Your projects stay in their original folders.
+
+## Using Studio
 
 **V2 P1 — Virtual Driver Station.** Open **Driver Station** from the toolbar, choose Autonomous with the left arrow or TeleOp with the right arrow, and use **INIT**, **START**, **STOP** and **RESET ROBOT**. Both views share one Java session, the two gamepads and the same telemetry stream. See the [driver controls and reset behavior](docs/runtime.md#virtual-driver-stationv2-p1).
 
 Studio supports iterative OpMode and SDK LinearOpMode. The WPF dashboard shows live FTC telemetry, motor commands, encoder feedback and servo positions. Iterative programs support pause, single-step and recording export.
 
-On a configured Windows PC run `Studio.cmd -Mode Build` once, then double-click **FTC Digital Twin Studio.exe** in the project root. Keep the project folder and toolchain in place. The [Windows guide](docs/runtime.md) covers prerequisites, shortcuts, logs and the [Studio.cmd](Studio.cmd) developer entry point.
+**For developers only** — Follow the [Windows toolchain guide](docs/runtime.md), run `Studio.cmd -Mode Build -Fetch` and open **FTC Digital Twin Studio.exe** in the project root. Keep the source and toolchain in place. See the [packaging guide](installer/windows/README.md) to build a new installer when shipping changes.
 
 Choose an input mode under **输入设置**, select an OpMode, click **初始化**, then **启动**. Click **停止** to end the session. Only run trusted projects. TeamCode executes locally with your account's permissions.
 
-**[Three-mode gamepad input](docs/gamepads.md)** supports one keyboard-controlled slot, one controller plus a keyboard, or two exclusively assigned controllers. Use **Ctrl + Shift + F** to switch keyboard slots or **Start (Menu / Options) + A (×) or B (○)** to claim a controller slot. Physical input requires SDL3. Run `Studio.cmd -Mode Build -Fetch` once if it is missing. The [input configuration](config/input.json) is independent of the robot profile.
+**[Gamepad input](docs/gamepads.md)** supports keyboard only, one controller with keyboard, or two controllers. Use **Ctrl + Shift + F** to switch keyboard slots or **Start (Menu / Options) + A (×) or B (○)** to claim a controller slot.
 
 See [Windows setup and controls](docs/runtime.md), [the simulator comparison](docs/references.md), [SDK coverage](docs/SDK_COMPATIBILITY.md) and [limitations](docs/UNSUPPORTED_FEATURES.md).
 
@@ -38,7 +48,7 @@ The ultimate goal is to create a digital twin that closely represents the physic
 
 # NOW — Current Project Status
 
-**v1.6 · Windows preview**
+**v1.6.1 · Windows preview**
 
 You can run Java TeamCode on Windows, control it from a virtual Driver Station and inspect the feedback your OpMode receives. Start with the built-in **Encoder bench** or open a trusted FTC project through **Workspace**.
 
@@ -62,7 +72,7 @@ The motor model approximates acceleration, braking and coasting. The chassis mod
 
 ### Next Priorities
 
-1. **Windows Installer Release** — Package dependencies, streamline first launch and support installation, upgrades and removal on clean Windows systems.
+1. **Windows release validation** — Verify the installer on clean Windows 10 and 11 systems, then test the public download and first launch.
 2. **Realistic Physics Engine** — Model rigid-body motion, wheel contact, friction, motor loads and collisions, then compare simulated trajectories with measured robot runs.
 
 ## Key Features
@@ -195,26 +205,13 @@ This allows individual modules to evolve without requiring a complete redesign o
 
 ## Technology Stack
 
-The final technology stack will be determined after evaluating existing FTC simulation projects and validating their compatibility with Windows.
-
-Current architectural preferences:
-
-| Component | Preferred Technology |
+| Component | Current implementation |
 |---|---|
-| FTC Runtime | Java / Android |
-| FTC SDK Integration | Official FTC SDK |
-| Desktop Development | C# / .NET |
-| Desktop Interface | WPF |
-| 3D Simulation | Existing FTC simulator or Unity |
-| Physics | Physics engine + custom robotics models |
-| Communication | Local IPC / TCP |
-| Configuration | JSON |
-| Data Storage | SQLite |
-| Development Environment | VS Code / Android Studio |
-
-Existing open-source FTC simulation implementations will be evaluated and reused where their functionality, licensing, and architecture are suitable.
-
-The project does not intend to unnecessarily recreate existing working solutions.
+| Windows desktop | C# and WPF on .NET Framework 4.8 |
+| FTC runtime | Local JVM, in-memory Java compilation and FTC SDK 12.0.0 desktop adapter |
+| Communication | JSON over the Java process’s standard streams |
+| Configuration | JSON profiles and supported FTC XML import and export |
+| Windows distribution | PowerShell build, Java runtime linked with `jlink`, Inno Setup 7 |
 
 ---
 
@@ -232,7 +229,7 @@ The project will be developed incrementally.
 | Phase 6 | FTC Competition Field | Planned |
 | Phase 7 | Mechanism and Game Element Physics | Planned |
 | Phase 8 | Advanced Testing and Fault Injection | Planned |
-| Phase 9 | Complete Windows Desktop Application | Planned |
+| Phase 9 | Windows desktop and installer | Local install, upgrade and removal verified. Clean Windows validation pending. |
 
 ### Phase 1 — FTC Runtime Foundation
 
@@ -296,9 +293,7 @@ These projects serve as technical references and potential foundations. Their co
 
 ---
 
-## Project Status
-
-**Windows preview · Runtime and virtual hardware testing**
+## Developer verification
 
 Studio compiles TeamCode in memory and runs it against FTC SDK 12.0.0 with a desktop adapter. Run `Studio.cmd -Mode Test` to check the empty Test Project, SDK lifecycle, hardware, telemetry and configuration editor. The hardware regressions use isolated test fixtures.
 

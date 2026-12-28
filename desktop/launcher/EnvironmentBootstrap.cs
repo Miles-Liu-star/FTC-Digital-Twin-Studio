@@ -235,6 +235,11 @@ namespace Studio
         {
             try {
                 Stage("Checking environment...");
+                // Installed images contain no source tree. Never probe the host toolchain
+                // or allow an inherited FTC_STUDIO_ROOT to redirect this installation.
+                string image = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+                if (File.Exists(Path.Combine(image, "app", "studio.install")))
+                    return InstalledImage(image);
                 root = LocateRoot();
                 build = Path.Combine(root, ".build");
                 Log("Project root: " + root);
@@ -272,6 +277,57 @@ namespace Studio
                 throw new StartupFailureException(StartupFailureKind.InitializationFailed,
                     "Unexpected initialization error: " + error.Message, error);
             }
+        }
+
+        BootstrapResult InstalledImage(string image)
+        {
+            root = image;
+            if (root.Contains(";"))
+                throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
+                    "The Java class path cannot contain a semicolon. Choose another installation folder.");
+            var options = LauncherOptions.Parse(args, root);
+            string app = Path.Combine(root, "app");
+            string java = Path.Combine(root, "java", "bin", "java.exe");
+            string desktop = Path.Combine(app, "Studio.exe");
+            Stage("Checking bundled runtime...");
+            CheckReadableFile(java, "Bundled Java");
+            CheckReadableFile(Path.Combine(root, "java", "lib", "modules"), "Java modules");
+            CheckReadableFile(desktop, "Studio desktop");
+            var libraries = new List<string>();
+            // Adapter classes must precede the stock FTC SDK. Ignore stray jars.
+            foreach (var name in new[] { "studio", "RobotCore", "Hardware", "gson",
+                                         "asm", "core", "revhub", "android" }) {
+                string file = Path.Combine(app, "lib", name + ".jar");
+                CheckReadableFile(file, name);
+                libraries.Add(file);
+            }
+            string project = ResolveProject(options);
+            string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (String.IsNullOrEmpty(data))
+                throw new StartupFailureException(StartupFailureKind.PermissionDenied, "Local AppData is unavailable.");
+            string directory = Path.Combine(data, ShellIdentity.Name, "config");
+            string config = options.Config ?? SeedConfiguration(directory, "default.json");
+            string input = options.InputConfig ?? SeedConfiguration(directory, "input.json");
+            ValidateConfiguration(project, config, input);
+            Log("Installed image: " + root + " version " + Brand.Version);
+            return new BootstrapResult {
+                Root = root, DesktopPath = desktop, JavaPath = java,
+                Classpath = String.Join(";", libraries), Project = project, Config = config, InputConfig = input
+            };
+        }
+
+        string SeedConfiguration(string directory, string name)
+        {
+            string target = Path.Combine(directory, name);
+            if (File.Exists(target)) return target;
+            Directory.CreateDirectory(directory);
+            string temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
+            try {
+                File.Copy(Path.Combine(root, "config", name), temporary);
+                try { File.Move(temporary, target); }
+                catch (IOException) { if (!File.Exists(target)) throw; }
+            } finally { TryDelete(temporary); }
+            return target;
         }
 
         string ResolveProject(LauncherOptions options)

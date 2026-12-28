@@ -184,6 +184,10 @@ namespace Studio
                 string key = AppDomain.CurrentDomain.BaseDirectory.ToUpperInvariant().GetHashCode().ToString("X8");
                 string activation = @"Local\" + ShellIdentity.AppId + "." + key;
                 bool owner;
+                // Let Setup and Uninstall detect a running installed copy without
+                // blocking a developer build in another folder.
+                using (var installed = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app", "studio.install"))
+                    ? new Mutex(false, @"Local\" + ShellIdentity.AppId + ".Installed") : null)
                 using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, activation, out owner)) {
                     if (!owner) { signal.Set(); return 0; }
                     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };

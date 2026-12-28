@@ -5,12 +5,17 @@ using System.Windows.Media.Imaging;
 
 [assembly: AssemblyTitle(Studio.ShellIdentity.Name)]
 [assembly: AssemblyProduct(Studio.ShellIdentity.Name)]
-[assembly: AssemblyInformationalVersion("M1.6")]
+[assembly: AssemblyCompany(Studio.Brand.Publisher)]
+[assembly: AssemblyVersion(Studio.Brand.Version)]
+[assembly: AssemblyFileVersion(Studio.Brand.Version + ".0")]
+[assembly: AssemblyInformationalVersion(Studio.Brand.Version)]
 
 namespace Studio
 {
     internal static class Brand
     {
+        internal const string Version = "1.6.1";
+        internal const string Publisher = "Miles-Liu-star";
         internal static readonly BitmapFrame Logo = Load();
 
         static BitmapFrame Load()
