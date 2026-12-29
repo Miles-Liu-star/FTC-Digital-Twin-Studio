@@ -196,7 +196,7 @@ namespace Studio
         {
             var pad = new PadState {
                 left_stick_x = Digital("left_stick_right") - Digital("left_stick_left"),
-                left_stick_y = Digital("left_stick_up") - Digital("left_stick_down"),
+                left_stick_y = Digital("left_stick_down") - Digital("left_stick_up"),
                 right_stick_x = Digital("right_stick_right") - Digital("right_stick_left"),
                 right_stick_y = Digital("right_stick_up") - Digital("right_stick_down"),
                 left_trigger = Digital("left_trigger"), right_trigger = Digital("right_trigger")

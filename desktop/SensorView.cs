@@ -55,9 +55,9 @@ namespace Studio
             host.Visibility = Visibility.Collapsed;
         }
 
-        static Point Project(double forward, double left)
+        static Point Project(double forward, double right)
         {
-            return new Point(Origin.X - left * Scale, Origin.Y - forward * Scale);
+            return new Point(Origin.X + right * Scale, Origin.Y - forward * Scale);
         }
 
         public void Render(Reply reply)
@@ -94,11 +94,11 @@ namespace Studio
                 foreach (var probe in geometry.probes) {
                     Device d;
                     if (!reply.hardware.TryGetValue(probe.name,out d)) continue;
-                    var start = Project(probe.forwardMm,probe.leftMm);
+                    var start = Project(probe.forwardMm,-probe.leftMm);
                     if (d.distanceMm.HasValue) {
                         double a = probe.bearingDeg * Math.PI / 180;
                         var end = Project(probe.forwardMm + d.distanceMm.Value * Math.Cos(a),
-                            probe.leftMm + d.distanceMm.Value * Math.Sin(a));
+                            -probe.leftMm - d.distanceMm.Value * Math.Sin(a));
                         g.DrawLine(new Pen(Brushes.DarkCyan,2),start,end);
                         g.DrawEllipse(Brushes.White,new Pen(Brushes.DarkCyan,1),end,2,2);
                     }

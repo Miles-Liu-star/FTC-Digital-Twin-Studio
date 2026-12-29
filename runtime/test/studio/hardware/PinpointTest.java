@@ -67,8 +67,8 @@ public final class PinpointTest {
         driver.update();
         near(driver.getHeading(DEGREES), 90, .001);
         near(driver.getPosX(INCH), 72, .003);
-        near(driver.getPosY(INCH), 38, .003);
-        near((double) sensor.snapshot().get("y"), 38 * 25.4, .1);
+        near(driver.getPosY(INCH), 36, .003);
+        near((double) sensor.snapshot().get("y"), 36 * 25.4, .1);
         driver.setHeading(0, DEGREES);
         driver.update(GoBildaPinpointDriver.ReadData.ONLY_UPDATE_HEADING);
         near(driver.getHeading(DEGREES), 0, 0);
@@ -115,7 +115,7 @@ public final class PinpointTest {
         var custom = new VirtualPinpoint("custom", 0, 0, false, true, 12.5);
         custom.integrate(80, 40, 0, .1);
         custom.update();
-        check(custom.getEncoderX() == 1000 && custom.getEncoderY() == -500, "physical pod resolution and polarity");
+        check(custom.getEncoderX() == 1000 && custom.getEncoderY() == 500, "physical pod resolution and polarity");
         near(custom.getPosX(MM), 80, .001);
         near(custom.getPosY(MM), 40, .001);
         custom.recalibrateIMU();

@@ -2,7 +2,7 @@ package studio.hardware;
 
 import java.util.List;
 
-/** Shared top-down scene. Coordinates in mm, +X forward at startup, +Y left.
+/** Shared top-down scene. Coordinates in mm, +X forward at startup, +Y right.
  * A probe is a point on the robot and an outward ray. No collision response. */
 final class Scene {
     record Target(Double xMm, Double yMm, Double radiusMm, String color) {
@@ -26,11 +26,12 @@ final class Scene {
     List<Target> targets() { return targets; }
 
     Hit observe(PlanarDrive.Pose pose, SensorSpec probe) {
-        double a = pose.headingRad(), ca = Math.cos(a), sa = Math.sin(a);
-        double x = pose.xMm() + probe.forwardMm() * ca - probe.leftMm() * sa;
-        double y = pose.yMm() + probe.forwardMm() * sa + probe.leftMm() * ca;
+        double a = pose.headingRad();
+        var mount = PlanarDrive.project(probe.forwardMm(), -probe.leftMm(), a);
+        double x = pose.xMm() + mount.x();
+        double y = pose.yMm() + mount.y();
         double angle = a + Math.toRadians(probe.bearingDeg());
-        double dx = Math.cos(angle), dy = Math.sin(angle);
+        double dx = Math.cos(angle), dy = -Math.sin(angle);
         var hit = new Hit(Double.POSITIVE_INFINITY, 0);
         for (var target : targets) {
             double rx = target.xMm - x, ry = target.yMm - y;

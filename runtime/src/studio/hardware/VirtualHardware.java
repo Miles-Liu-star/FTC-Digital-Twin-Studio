@@ -258,7 +258,7 @@ public final class VirtualHardware {
             if (entry.implementation() instanceof SensorSpec.Probe probe)
                 probe.sample(scene.observe(drive.pose(), probe.spec()));
             if (entry.implementation() instanceof VirtualPinpoint odo)
-                odo.integrate(motion.forward(), motion.left(), motion.turn(), seconds);
+                odo.integrate(motion.forward(), motion.right(), motion.turn(), seconds);
         }
     }
 
