@@ -1,0 +1,18 @@
+{
+  "source": "field-cad-step.step",
+  "sha256": "05b35961c7df847741031f00fda73ddd068537f809e92a11b1cd59a94bcc8331",
+  "sourceUnit": "m",
+  "tessellation": {
+    "linearUnit": "millimeter",
+    "linearDeflectionType": "absolute_value",
+    "linearDeflection": 0.65,
+    "angularDeflection": 0.55
+  },
+  "assemblyLinks": 1076,
+  "leafInstances": 993,
+  "failed": [],
+  "unsimplified": [],
+  "rawTriangles": 2253908,
+  "visualTriangles": 2193528,
+  "viewportTriangles": 373786
+}

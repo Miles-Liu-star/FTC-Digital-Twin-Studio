@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -34,11 +35,11 @@ namespace Studio
         readonly TextBlock status, projectName;
         readonly Border statusBox;
         readonly Gamepads pads;
-        readonly Dashboard dashboard;
+        internal readonly Dashboard dashboard;
         readonly SystemDiagnostics diagnostics;
         readonly DriverStation station;
 
-        RuntimeClient client;
+        internal SimulationRuntime client;
         string state = "IDLE";
         string pending;
         bool paused, stopping, resetting, closeRequested, linear, startQueued;
@@ -47,7 +48,7 @@ namespace Studio
         int stopSequence;
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DispatcherTimer timer = new DispatcherTimer();
-        long nextStep, nextRender;
+        long nextRender;
 
         Mode Selected { get { return (Mode)modes.SelectedItem; } }
         bool Running { get { return state == "RUNNING"; } }
@@ -115,6 +116,11 @@ namespace Studio
             pads = new Gamepads(Window, args.Length >= 5 ? args[4] : Path.Combine("config", "input.json"),
                 message => station.Report("INPUT", message));
 
+            Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None)
+                    e.Handled = HandleTab(e.OriginalSource as IInputElement, e.IsRepeat);
+            };
+
             if (supervised) {
                 Window.ContentRendered += delegate {
                     if (!starting) return;
@@ -166,11 +172,7 @@ namespace Studio
                 if (Running) {
                     if (linear) return;
                     paused = !paused;
-                    nextStep = clock.ElapsedMilliseconds;
-                    timer.Start();
-                    // The latest completed step may have skipped the 80 ms render window.
-                    // Obtain its exact frame before enabling single-step on a paused run.
-                    if (paused && pending == null) Request("status");
+                    Request("status");
                     Controls();
                 } else if (state == "INIT") Start();
                 else Initialize();
@@ -183,15 +185,23 @@ namespace Studio
             };
             stop.Click += delegate { Stop(); };
 
-            // Track deadlines against elapsed wall time, not response time. Never
-            // queue steps when the JVM is busy or replay a backlog after a stall.
-            timer.Interval = TimeSpan.FromMilliseconds(5);
+            // Sample the latest completed frame. Never schedule Java ticks from WPF.
+            timer.Interval = TimeSpan.FromMilliseconds(32);
             timer.Tick += delegate {
-                long now = clock.ElapsedMilliseconds;
-                if (!Active || stopping || pending != null || now < nextStep) return;
-                nextStep = AutoAdvance ? Math.Max(nextStep + 20, now - 20) : now + 100;
-                Request(AutoAdvance ? "step" : "status");
+                if (!Active || stopping || pending != null || client == null) return;
+                Reply frame;
+                try { frame = client.Take(); }
+                catch (Exception error) { Disconnect(); Fail(error.Message); return; }
+                if (frame != null) Request(AutoAdvance ? "step" : "status", frame);
             };
+        }
+
+        internal bool HandleTab(IInputElement target, bool repeat)
+        {
+            if (((Grid)Window.FindName("ConfigureHost")).Visibility == Visibility.Visible ||
+                !pads.AllowsOverlay(target)) return false;
+            if (!repeat) station.ToggleOverlay();
+            return true;
         }
 
         internal void SaveReplay(string path)
@@ -247,7 +257,8 @@ namespace Studio
             diagnostics.Reset(state);
             try {
                 if (starting) Console.WriteLine("STAGE Starting Java runtime and reading TeamCode...");
-                client = new RuntimeClient(java, classpath, requestedProject ?? project, profiles.Active);
+                client = new SimulationRuntime(java, classpath, requestedProject ?? project, profiles.Active,
+                    pads.StepFrame, dashboard.TakeInputs);
                 var current = client;
                 current.Exited += delegate {
                     Window.Dispatcher.BeginInvoke(new Action(delegate {
@@ -399,7 +410,7 @@ namespace Studio
             while (clock.ElapsedMilliseconds < deadline) {
                 await Task.Delay(150);
                 if (client != current || !stopping || sequence != stopSequence) return;
-                if (pending == "init" || pending == "start" || pending == "step") {
+                if (pending == "init" || pending == "start" || pending == "step" || pending == "stop" || pending == "reset") {
                     try { current.InterruptCallback(); }
                     catch (IOException) { break; }
                 }
@@ -417,12 +428,12 @@ namespace Studio
                 reply.diagnostics.devices != null && !reply.diagnostics.devices.Any(d => !String.IsNullOrEmpty(d.id));
         }
 
-        async void Request(string command)
+        async void Request(string command, Reply sample = null)
         {
             if (client == null || pending != null) return;
             var current = client;
             pending = command;
-            bool autoStep = command == "status" || command == "step" && AutoAdvance;
+            bool autoStep = sample != null;
             if (!autoStep) Controls();
             object body = new { cmd = command };
             if (command == "list")
@@ -438,9 +449,9 @@ namespace Studio
                 dashboard.Clear();
                 dashboard.Display("正在编译并初始化 " + Selected.name + "…");
                 body = pads.Frame(command);
-            } else if (command == "start" || command == "step") body = pads.Frame(command);
+            } else if (!autoStep && (command == "start" || command == "step")) body = pads.Frame(command);
             try {
-                Reply reply = await current.Send(command, body,
+                Reply reply = sample ?? await current.Send(command, body,
                     command == "step" || command == "start" ? dashboard.TakeInputs() : null,
                     command == "init" ? Selected.className : null);
                 if (current != client) return;
@@ -496,7 +507,7 @@ namespace Studio
                         station.ClearTelemetry();
                     }
                     var now = clock.ElapsedMilliseconds;
-                    if (!autoStep || !AutoAdvance || now >= nextRender) {
+                    if (!autoStep || !Active || now >= nextRender) {
                         dashboard.Render(reply);
                         diagnostics.Render(reply);
                         station.Observe(reply.diagnostics);
@@ -504,9 +515,9 @@ namespace Studio
                         station.Telemetry(reply);
                         UpdateStation();
                         nextRender = now + 80;
-                    }
-                    if ((command == "start" || command == "init") && AutoAdvance && !stopping) {
-                        nextStep = now + 20;
+                    } else dashboard.Viewport.Update(reply.pose);
+                    if (!autoStep && Active && !stopping && !startQueued && !stepQueued) {
+                        current.Run(AutoAdvance);
                         timer.Start();
                     }
                 }
@@ -530,7 +541,7 @@ namespace Studio
                     Request("step");
                     return;
                 }
-                if (!autoStep || !AutoAdvance) Controls();
+                if (!autoStep || !Active) Controls();
                 if (configureQueued && !Active && !closeRequested) {
                     configureQueued = false;
                     Configuration.Enter();

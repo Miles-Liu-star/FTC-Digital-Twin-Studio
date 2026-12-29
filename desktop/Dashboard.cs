@@ -37,7 +37,9 @@ namespace Studio
         readonly TextBlock sensors, stationSensors, time, tick, heading, source;
         readonly StackPanel empty, liveInputs;
         readonly SensorView scene;
+        internal readonly SimulationViewport Viewport;
         readonly Dictionary<string,FrameworkElement> inputRows = new Dictionary<string,FrameworkElement>();
+        readonly object inputLock = new object();
         Dictionary<string,object> inputs = new Dictionary<string,object>();
         readonly TextBox log;
         readonly ScrollViewer hardware;
@@ -46,6 +48,7 @@ namespace Studio
 
         public Dashboard(Window window)
         {
+            Viewport = new SimulationViewport(window);
             scene = new SensorView(window);
             sensors = (TextBlock)window.FindName("Sensors");
             stationSensors = (TextBlock)window.FindName("StationSensors");
@@ -68,9 +71,10 @@ namespace Studio
             empty.Visibility = Visibility.Visible;
             sensors.Text = stationSensors.Text = "";
             scene.Clear();
+            Viewport.Update(null);
             liveInputs.Children.Clear();
             inputRows.Clear();
-            inputs.Clear();
+            lock (inputLock) inputs.Clear();
             time.Text = "0.00 s";
             tick.Text = "0 ticks";
             motors.Items.Clear();
@@ -102,6 +106,7 @@ namespace Studio
 
         public void Render(Reply reply)
         {
+            Viewport.Update(reply.pose);
             time.Text = reply.time.ToString("F2") + " s";
             tick.Text = reply.tick + " ticks";
             if (reply.telemetry != null)
@@ -162,10 +167,12 @@ namespace Studio
 
         public Dictionary<string,object> TakeInputs()
         {
-            if (inputs.Count == 0) return null;
-            var frame = inputs;
-            inputs = new Dictionary<string,object>();
-            return frame;
+            lock (inputLock) {
+                if (inputs.Count == 0) return null;
+                var frame = inputs;
+                inputs = new Dictionary<string,object>();
+                return frame;
+            }
         }
 
         void InputRow(string name, Device data, bool active)
@@ -181,12 +188,12 @@ namespace Studio
                     var slider = new Slider { Minimum = 0, Maximum = 3.3, TickFrequency = 0.01, IsSnapToTickEnabled = true,
                         AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft,
                         AutoToolTipPrecision = 2, Value = data.voltage, VerticalAlignment = VerticalAlignment.Center };
-                    slider.ValueChanged += delegate { inputs[name] = slider.Value; };
+                    slider.ValueChanged += delegate { lock (inputLock) inputs[name] = slider.Value; };
                     control = slider;
                 } else {
                     var toggle = new CheckBox { Content = data.type == "touch" ? "Pressed" : "HIGH",
                         IsChecked = data.type == "touch" ? data.pressed : data.high, VerticalAlignment = VerticalAlignment.Center };
-                    toggle.Click += delegate { inputs[name] = toggle.IsChecked == true; };
+                    toggle.Click += delegate { lock (inputLock) inputs[name] = toggle.IsChecked == true; };
                     control = toggle;
                 }
                 AutomationProperties.SetName(control,name);
@@ -196,7 +203,7 @@ namespace Studio
                     control.IsEnabled = false;
                     follow.Click += delegate {
                         control.IsEnabled = follow.IsChecked != true;
-                        inputs[name] = !control.IsEnabled ? null : analog ? (object)((Slider)control).Value : ((CheckBox)control).IsChecked;
+                        lock (inputLock) inputs[name] = !control.IsEnabled ? null : analog ? (object)((Slider)control).Value : ((CheckBox)control).IsChecked;
                     };
                     DockPanel.SetDock(follow,Dock.Right);
                     panel.Children.Add(follow);
@@ -207,7 +214,7 @@ namespace Studio
             }
             row.Visibility = data.mode == "OUTPUT" ? Visibility.Collapsed : Visibility.Visible;
             row.IsEnabled = active && data.mode != "OUTPUT";
-            if (!row.IsEnabled) inputs.Remove(name);
+            if (!row.IsEnabled) lock (inputLock) inputs.Remove(name);
         }
 
         static string Number(double? value) { return value.HasValue ? value.Value.ToString("F1") : "—"; }

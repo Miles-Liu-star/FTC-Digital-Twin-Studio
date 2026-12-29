@@ -270,6 +270,8 @@ namespace Studio
             return name == "a" ? "×/A" : name == "b" ? "○/B" : name.ToUpperInvariant();
         }
 
+        readonly object sampleLock = new object();
+
         void Publish()
         {
             string status = suspended ? "窗口未激活 · 输入已清零" : notice;
@@ -286,11 +288,13 @@ namespace Studio
             };
             // Monitoring continues during a pause. Even if ownership changes twice before
             // the next SDK step, the previous owner must generate a release edge.
-            if (View != null) {
-                if (View.Mode != Mode || View.Source1 != next.Source1 || suspended) needsRelease[0] |= sentInput[0];
-                if (View.Mode != Mode || View.Source2 != next.Source2 || suspended) needsRelease[1] |= sentInput[1];
+            lock (sampleLock) {
+                if (View != null) {
+                    if (View.Mode != Mode || View.Source1 != next.Source1 || suspended) needsRelease[0] |= sentInput[0];
+                    if (View.Mode != Mode || View.Source2 != next.Source2 || suspended) needsRelease[1] |= sentInput[1];
+                }
+                View = next;
             }
-            View = next;
         }
 
         PadState ForSdk(int index, PadState value, bool starting)
@@ -304,7 +308,7 @@ namespace Studio
 
         public object Frame(string command)
         {
-            return new { cmd = command,
+            lock (sampleLock) return new { cmd = command,
                 gamepad1 = ForSdk(0, View.One, command == "start"),
                 gamepad2 = ForSdk(1, View.Two, command == "start") };
         }

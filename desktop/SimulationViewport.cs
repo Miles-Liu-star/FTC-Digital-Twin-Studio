@@ -1,0 +1,230 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+
+namespace Studio
+{
+    internal sealed class SimulationViewport
+    {
+        readonly PerspectiveCamera camera = new PerspectiveCamera { FieldOfView = 46, NearPlaneDistance = .02, FarPlaneDistance = 90 };
+        readonly TranslateTransform3D offset = new TranslateTransform3D();
+        readonly AxisAngleRotation3D heading = new AxisAngleRotation3D(new Vector3D(0,0,1), 0);
+        readonly ModelVisual3D field = new ModelVisual3D();
+        readonly TextBlock status, error, pose;
+        readonly Grid surface;
+        bool closed, pan, fit;
+        Point last;
+        Point3D target;
+        double azimuth, elevation, distance;
+        Vector3D right, up;
+        readonly Button retry;
+        readonly Dispatcher dispatcher;
+        bool started;
+        internal Model3D Field { get; private set; }
+
+        public SimulationViewport(Window window)
+        {
+            dispatcher = window.Dispatcher;
+            retry = (Button)window.FindName("RetryField");
+            retry.Click += delegate { BeginLoad(); };
+            var view = (Viewport3D)window.FindName("World");
+            surface = (Grid)window.FindName("OrbitSurface");
+            status = (TextBlock)window.FindName("FieldStatus");
+            error = (TextBlock)window.FindName("FieldError");
+            pose = (TextBlock)window.FindName("WorldPose");
+            view.Camera = camera;
+            var lights = new Model3DGroup();
+            lights.Children.Add(new AmbientLight(Color.FromRgb(157,164,178)));
+            lights.Children.Add(new DirectionalLight(Color.FromRgb(220,218,210), new Vector3D(.4,.6,-1)));
+            lights.Children.Add(new DirectionalLight(Color.FromRgb(105,115,140), new Vector3D(-1,-.6,-.4)));
+            view.Children.Add(new ModelVisual3D { Content = lights });
+            var transform = new Transform3DGroup();
+            transform.Children.Add(new RotateTransform3D(heading));
+            transform.Children.Add(offset);
+            view.Children.Add(new ModelVisual3D { Content = Marker(), Transform = transform });
+            view.Children.Add(field);
+            ((Button)window.FindName("CameraHome")).Click += delegate { Home(false); };
+            ((Button)window.FindName("CameraTop")).Click += delegate { Home(true); };
+            surface.SizeChanged += delegate { Camera(); };
+            surface.MouseDown += delegate(object sender, MouseButtonEventArgs e) {
+                if (e.ChangedButton != MouseButton.Left && e.ChangedButton != MouseButton.Right) return;
+                pan = e.ChangedButton == MouseButton.Right;
+                last = e.GetPosition(surface);
+                surface.Focus();
+                surface.CaptureMouse();
+                e.Handled = true;
+            };
+            surface.MouseUp += delegate { surface.ReleaseMouseCapture(); };
+            surface.MouseMove += delegate(object sender, MouseEventArgs e) {
+                if (!surface.IsMouseCaptured) return;
+                Point current = e.GetPosition(surface);
+                Drag(current-last, pan);
+                last = current;
+            };
+            surface.MouseWheel += delegate(object sender, MouseWheelEventArgs e) { Zoom(e.Delta); e.Handled = true; };
+            window.Closed += delegate {
+                closed = true;
+                field.Children.Clear();
+                Field = null;
+                view.Children.Clear();
+            };
+            Home(false);
+            Update(null);
+            // StudioWindow can be constructed before Application.Run installs a
+            // DispatcherSynchronizationContext. Never rely on an implicit capture.
+            window.Loaded += delegate { if (!started) BeginLoad(); };
+        }
+
+        void BeginLoad()
+        {
+            dispatcher.VerifyAccess();
+            started = true;
+            retry.Visibility = Visibility.Collapsed;
+            error.Text = "";
+            status.Text = "检查场地资源…";
+            Load();
+        }
+
+        void Progress(string message)
+        {
+            if (!dispatcher.HasShutdownStarted)
+                dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate {
+                    if (!closed && Field == null && error.Text.Length == 0) status.Text = message;
+                }));
+        }
+
+        async void Load()
+        {
+            var clock = Stopwatch.StartNew();
+            string stage = null;
+            Exception failure;
+            try {
+                var model = await FieldAsset.Acquire(Progress).ConfigureAwait(false);
+                // Yield between independent modules. WPF owns actual GPU transfers.
+                int count = model.Children.Count;
+                for (int i = 0; i < count; i++) {
+                    int index = i;
+                    stage = "挂接场地 " + (i+1) + "/" + count;
+                    bool attached = await dispatcher.InvokeAsync(delegate {
+                        if (closed) return false;
+                        field.Children.Add(new ModelVisual3D { Content = model.Children[index] });
+                        status.Text = stage;
+                        if (index+1 == count) {
+                            Field = model;
+                            Camera();
+                            status.Text = "am-5850   ·   993 件";
+                            FieldAsset.Log("Ready modules=" + count + " ms=" + clock.ElapsedMilliseconds +
+                                " tier=" + (RenderCapability.Tier >> 16) + " loads=" + FieldAsset.Loads);
+                        }
+                        return true;
+                    }, DispatcherPriority.Background).Task.ConfigureAwait(false);
+                    if (!attached) return;
+                }
+                return;
+            } catch (Exception ex) { failure = ex; }
+            if (dispatcher.HasShutdownStarted) return;
+            string failed = stage ?? FieldAsset.Stage ?? "读取场地";
+            FieldAsset.Log("FAILED " + failed + Environment.NewLine + failure);
+            // The failure path must marshal too. The dispatcher can be
+            // shutting down while an I/O operation completes.
+            try {
+                await dispatcher.InvokeAsync(delegate {
+                    if (closed) return;
+                    field.Children.Clear();
+                    Field = null;
+                    status.Text = "场地加载失败";
+                    error.Text = failed + " · " + failure.Message + Environment.NewLine + "日志  " + FieldAsset.LogPath;
+                    retry.Visibility = Visibility.Visible;
+                }).Task.ConfigureAwait(false);
+            } catch (Exception shutdown) { FieldAsset.Log("Error display: " + shutdown); }
+        }
+
+        internal void Update(SensorView.Pose value)
+        {
+            offset.OffsetX = value == null ? 0 : value.xMm / 1000;
+            offset.OffsetY = value == null ? 0 : value.yMm / 1000;
+            heading.Angle = value == null ? 0 : value.headingRad * 180 / Math.PI;
+            pose.Text = value == null ? "等待 Java 位姿  ·  原点标记" :
+                String.Format("X  {0:F1} mm    Y  {1:F1} mm    Heading  {2:F1}°", value.xMm, value.yMm, heading.Angle);
+        }
+
+        void Home(bool top)
+        {
+            fit = true;
+            target = new Point3D(0,0,top ? 0 : .36);
+            azimuth = top ? -Math.PI/2 : -1.32;
+            elevation = top ? Math.PI/2 : .60;
+            Camera();
+        }
+
+        internal void Drag(Vector delta, bool translate)
+        {
+            fit = false;
+            if (translate) target += (up * delta.Y - right * delta.X) * (distance * .849 / Math.Max(1,surface.ActualWidth));
+            else {
+                azimuth -= delta.X * .007;
+                elevation = Math.Max(.035, Math.Min(Math.PI/2, elevation + delta.Y*.007));
+            }
+            Camera();
+        }
+
+        internal void Zoom(int delta)
+        {
+            fit = false;
+            distance = Math.Max(.15, Math.Min(45, distance * Math.Pow(.86,delta/120.0)));
+            Camera();
+        }
+
+        void Camera()
+        {
+            var eye = new Vector3D(Math.Cos(azimuth)*Math.Cos(elevation),
+                Math.Sin(azimuth)*Math.Cos(elevation), Math.Sin(elevation));
+            right = new Vector3D(-Math.Sin(azimuth), Math.Cos(azimuth), 0);
+            up = Vector3D.CrossProduct(eye,right);
+            if (fit) {
+                distance = 1;
+                var box = Field == null ? new Rect3D(-2,-2,0,4,4,1) : Field.Bounds;
+                double aspect = surface.ActualWidth / Math.Max(1,surface.ActualHeight);
+                double scale = 1.05 / Math.Tan(camera.FieldOfView * Math.PI / 360);
+                for (int i=0; i<8; i++) {
+                    var p = new Point3D(box.X+(i%2)*box.SizeX, box.Y+((i/2)%2)*box.SizeY,
+                        box.Z+(i/4)*box.SizeZ) - target;
+                    distance = Math.Max(distance, Vector3D.DotProduct(p,eye) + scale *
+                        Math.Max(Math.Abs(Vector3D.DotProduct(p,right)), aspect*Math.Abs(Vector3D.DotProduct(p,up))));
+                }
+            }
+            camera.Position = target + distance*eye;
+            camera.LookDirection = -eye;
+            camera.UpDirection = up;
+        }
+
+        // Purely a pose glyph, never used for collision, dimensions or sensor data.
+        static Model3DGroup Marker()
+        {
+            var model = new Model3DGroup();
+            Box(model,0,0,.096,.37,.31,.12,Color.FromRgb(0,201,214));
+            foreach (int x in new[]{-1,1}) foreach (int y in new[]{-1,1})
+                Box(model,.12*x,.18*y,.072,.134,.066,.144,Color.FromRgb(27,39,56));
+            Box(model,.146,0,.166,.05,.26,.02,Colors.White);
+            Box(model,0,0,.166,.21,.045,.02,Colors.White);
+            model.Freeze();
+            return model;
+        }
+
+        static void Box(Model3DGroup model, double x, double y, double z, double w, double d, double h, Color color)
+        {
+            var mesh = new MeshGeometry3D();
+            for (int i=0; i<8; i++)
+                mesh.Positions.Add(new Point3D(x+(i%2-.5)*w,y+((i/2)%2-.5)*d,z+(i/4-.5)*h));
+            mesh.TriangleIndices = new Int32Collection(new[]{0,2,3,0,3,1,4,5,7,4,7,6,0,1,5,0,5,4,
+                2,6,7,2,7,3,0,4,6,0,6,2,1,3,7,1,7,5});
+            model.Children.Add(new GeometryModel3D(mesh, new DiffuseMaterial(new SolidColorBrush(color))));
+        }
+    }
+}

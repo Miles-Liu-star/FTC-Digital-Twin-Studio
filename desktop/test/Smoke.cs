@@ -66,6 +66,7 @@ namespace Studio
             root.Arrange(new Rect(size));
             root.UpdateLayout();
             if (Get<DockPanel>("Workspace").Visibility == Visibility.Visible && Get<Grid>("Station").Visibility == Visibility.Visible) {
+                if (Get<Grid>("Station").RenderSize != size) throw new Exception("Overlay is not full window");
                 foreach (string name in new[] { "Gamepad1", "Gamepad2", "StationReset", "StationTelemetry" }) {
                     var element = Get<FrameworkElement>(name);
                     var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
@@ -80,8 +81,92 @@ namespace Studio
             using (var file = File.Create(Path.Combine(folder, fileName))) png.Save(file);
         }
 
+        static async Task Continuity(string folder)
+        {
+            var viewport = studio.dashboard.Viewport;
+            await WaitFor(() => viewport.Field != null || Get<TextBlock>("FieldError").Text != "");
+            var field = viewport.Field;
+            var world = Get<Viewport3D>("World");
+            var camera = world.Camera as System.Windows.Media.Media3D.PerspectiveCamera;
+            var robot = world.Children[1];
+            var run = studio.client;
+            var recording = run.Recording;
+            if (field == null || !field.IsFrozen || Math.Abs(field.Bounds.SizeX - 6.38302) > .0001 ||
+                Math.Abs(field.Bounds.SizeY - 3.647124) > .0001 || recording == null)
+                throw new Exception("Field failed: " + Get<TextBlock>("FieldError").Text);
+            if (studio.HandleTab(Get<TextBox>("StationSearch"),false)) throw new Exception("Intercepted search");
+            Click("CameraTop");
+            var top = camera.Position;
+            viewport.Drag(new Vector(33,-22),false);
+            var orbit = camera.Position;
+            viewport.Drag(new Vector(8,12),true);
+            var pan = camera.Position;
+            viewport.Zoom(120);
+            if (top == orbit || orbit == pan || pan == camera.Position) throw new Exception("Camera did not move");
+            Click("CameraHome");
+            var panel = Get<Grid>("Station");
+            var monitor = Get<Grid>("Monitor");
+            using (var source = new System.Windows.Interop.HwndSource(
+                new System.Windows.Interop.HwndSourceParameters("V3 Tab") { WindowStyle = 0 })) {
+                Action tab = delegate {
+                    var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                        source, 0, System.Windows.Input.Key.Tab) {
+                            RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent
+                        };
+                    window.RaiseEvent(key);
+                    if (!key.Handled) throw new Exception("Tab did not reach overlay");
+                };
+                tab();
+                if (panel.Visibility == Visibility.Visible) throw new Exception("Tab did not hide DS");
+                tab();
+                if (panel.Visibility != Visibility.Visible) throw new Exception("Tab did not restore DS");
+            }
+            var initial = Int32.Parse(Tick.Split(' ')[0]);
+            var startOfBlock = run.LastCompletedTick;
+            var pose = Get<TextBlock>("WorldPose").Text;
+            var encoder = Field("Encoder");
+            var imu = Field("Heading");
+            var x = Field("X (mm)");
+            // No dispatcher pumping while the same JVM keeps stepping.
+            System.Threading.Thread.Sleep(320);
+            var latest = run.Latest;
+            if (latest == null || latest.tick < startOfBlock+4 || latest.state != "RUNNING" ||
+                Math.Abs(latest.time - latest.tick*.02) > .00001 || latest.pose == null ||
+                latest.hardware["lf"].velocity == 0 || latest.hardware["odo"].x == null ||
+                latest.hardware["imu"].yaw == null) throw new Exception("Simulation depends on WPF");
+            int previous = initial;
+            for (int i=0; i<20; i++) {
+                var before = monitor.Visibility;
+                bool show = i%2 != 0;
+                if (!studio.HandleTab(world,false) || !studio.HandleTab(world,true) ||
+                    (panel.Visibility == Visibility.Visible) != show || monitor.Visibility != before)
+                    throw new Exception("Tab changed mode or repeated");
+                bool driver = (i/2)%2 == 1;
+                Click((show ? "Overlay" : "") + (driver ? "DriverMode" : "OutputMode"));
+                if ((panel.Visibility == Visibility.Visible) != show ||
+                    (monitor.Visibility == Visibility.Visible) == driver) throw new Exception("Mode changed overlay");
+                await Task.Delay(42);
+                int tick = Int32.Parse(Tick.Split(' ')[0]);
+                if (tick < previous || studio.client != run || run.Recording != recording ||
+                    world.Children[1] != robot || viewport.Field != field || world.Camera != camera ||
+                    Field("State") != "RUNNING" || Get<TextBox>("StationTelemetry").Text != Log)
+                    throw new Exception("Runtime or world replaced");
+                previous = tick;
+                if (i == 0 || i == 2 || i == 3)
+                    Snapshot(folder, i==0 ? "output-v3.png" : i==2 ? "driver-v3.png" : "overlay-v3.png");
+            }
+            if (previous <= initial || pose == Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
+                imu == Field("Heading") || x == Field("X (mm)")) throw new Exception("Stale pose, motors or sensors");
+            Click("OverlayOutputMode");
+            Console.WriteLine("PASS V3 one field, camera, 20 Tab toggles + repeats, both modes, blocked WPF " +
+                startOfBlock + " -> " + latest.tick + ", end " + previous + ", encoder " + encoder + " -> " +
+                Field("Encoder") + ", yaw " + imu + " -> " + Field("Heading") + ", X " + x + " -> " + Field("X (mm)"));
+        }
+
         static async Task Station(ComboBox modes, string folder)
         {
+            if (Get<Grid>("Station").Visibility == Visibility.Visible || Get<Grid>("Monitor").Visibility == Visibility.Visible)
+                throw new Exception("Expected full-width Driver Station world on startup");
             Click("OpenStation");
             var choices = Get<ListBox>("StationModes");
             var search = Get<TextBox>("StationSearch");
@@ -140,6 +225,7 @@ namespace Studio
             await WaitFor(() => runtime.Text == "RUNNING" && Field("State") == "RUNNING" && Tick != "0 ticks");
             string first = updated.Text;
             await WaitFor(() => updated.Text != first && telemetry.Text == Log && Field("Encoder") != "0");
+            await Continuity(folder);
             Snapshot(folder, "station-small.png", 1002, 620);
             Snapshot(folder, "station.png");
             Click("Diagnostics");
@@ -558,11 +644,87 @@ namespace Studio
             } finally { Application.Current.Shutdown(result); }
         }
 
+        // Match StudioWindow.Main: construct before Application.Run, with no
+        // DispatcherSynchronizationContext. The old offscreen tests missed this.
+        static async void Startup(string[] args)
+        {
+            try {
+                bool rendered = false;
+                window.ContentRendered += delegate { rendered = true; };
+                window.Show();
+                var view = studio.dashboard.Viewport;
+                bool expectFailure = args.Length > 5 && args[5] == "--field-error";
+                await WaitFor(() => rendered && (view.Field != null || Get<TextBlock>("FieldError").Text.Length > 0));
+                if (expectFailure) {
+                    if (view.Field != null || Get<Button>("RetryField").Visibility != Visibility.Visible)
+                        throw new Exception("Corruption did not enter diagnostics");
+                    await WaitFor(() => Get<Button>("Action").IsEnabled);
+                    Click("OpenStation");
+                    Click("CloseStation");
+                    Console.WriteLine("PASS safe error with live controls: " + Get<TextBlock>("FieldError").Text);
+                } else {
+                    var original = view.Field as System.Windows.Media.Media3D.Model3DGroup;
+                    if (original == null || !original.IsFrozen || original.Children.Count != 13 ||
+                        Math.Abs(original.Bounds.SizeX-6.38302) > .0001 || FieldAsset.Loads != 1)
+                        throw new Exception("Startup failed: " + Get<TextBlock>("FieldError").Text);
+                    Console.WriteLine("PASS pre-Run WPF construction, HWND rendered, 13 frozen modules, loads=1");
+                    if (args.Length > 5 && args[5] == "--field-run") {
+                        await WaitFor(() => Get<Button>("Action").IsEnabled);
+                        var modes = Get<ComboBox>("Modes");
+                        modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+                        await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+                        Click("Action");
+                        await WaitFor(() => Get<Button>("StationStart").IsEnabled);
+                        Click("Action");
+                        await WaitFor(() => Field("State") == "RUNNING" && Field("X (mm)") != null);
+                        var process = System.Diagnostics.Process.GetCurrentProcess();
+                        var client = studio.client;
+                        var timer = System.Diagnostics.Stopwatch.StartNew();
+                        int next = 0, steps = 0;
+                        while (timer.Elapsed.TotalSeconds < Int32.Parse(args[6])) {
+                            if (steps++ % 5 == 0) studio.HandleTab(window,false);
+                            if (steps % 10 == 0) Click((steps%20 == 0 ? "Driver" : "Output") + "Mode");
+                            view.Drag(new Vector(2,0),false);
+                            if (view.Field != original || FieldAsset.Loads != 1 || client != studio.client ||
+                                Field("State") != "RUNNING") throw new Exception("Unexpected reload or stop");
+                            if (timer.Elapsed.TotalSeconds >= next) {
+                                process.Refresh();
+                                Console.WriteLine("MEM t={0} ws={1} private={2} managed={3} peak={4} tick={5}",
+                                    timer.ElapsedMilliseconds, process.WorkingSet64, process.PrivateMemorySize64,
+                                    GC.GetTotalMemory(false), process.PeakWorkingSet64, Tick);
+                                next += 5;
+                            }
+                            await Task.Delay(95);
+                        }
+                        Click("Stop");
+                        await WaitFor(() => Field("State") == "STOPPED");
+                        Console.WriteLine("PASS field soak actions=" + steps + " final=" + Tick);
+                    }
+                }
+                window.Close();
+                if (args.Length > 5) Application.Current.Shutdown(0);
+                else Run(args);
+            } catch (Exception error) {
+                Console.Error.WriteLine(error);
+                window.Close();
+                Application.Current.Shutdown(1);
+            }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
+            if (args.Length == 6 && args[5] == "--configuration-restart") {
+                app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
+            } else {
+                studio = new StudioWindow(args.Take(5).ToArray(), restoreSelection:false);
+                window = studio.Window;
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                window.Left = SystemParameters.VirtualScreenLeft-2000;
+                window.ShowActivated = window.ShowInTaskbar = false;
+                app.Dispatcher.BeginInvoke(new Action(delegate { Startup(args); }));
+            }
             return app.Run();
         }
     }

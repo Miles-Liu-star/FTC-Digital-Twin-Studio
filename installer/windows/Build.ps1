@@ -23,6 +23,11 @@ Write-Host "Isolated build: $work"
 foreach ($dir in $deps,$lib,"$image\config","$src\config","$src\runtime","$src\tools","$src\desktop","$src\$bench","$image\$bench") {
     [IO.Directory]::CreateDirectory($dir) | Out-Null
 }
+$field = 'assets\fields\biobuzz_2026_2027'
+[IO.Directory]::CreateDirectory("$image\$field") | Out-Null
+foreach ($folder in 'visual','collision','config') {
+    Copy-Item -LiteralPath "$root\$field\$folder" -Destination "$image\$field" -Recurse
+}
 # Clean source tree. No stale classes, personal profiles or running developer binaries.
 Copy-Item -LiteralPath "$root\studio.ps1" -Destination $src
 Copy-Item -LiteralPath "$root\tools\SdkAdapter.java" -Destination "$src\tools"

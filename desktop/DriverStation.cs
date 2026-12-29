@@ -14,8 +14,7 @@ namespace Studio
         readonly Window window;
         readonly Button navigation, diagnostics;
         readonly Button init, start, stop, reset;
-        readonly ColumnDefinition detail;
-        readonly GridLength normal;
+
         readonly TextBlock connection, runtime, currentName, currentKind, initialization, hardware;
         readonly ListBox choices;
         readonly TextBox search;
@@ -32,13 +31,15 @@ namespace Studio
         readonly GradientStop connectionColor;
         string pickerKind;
         string lifecycle;
-        bool showingStation, showingDiagnostics;
+        bool showingStation, showingDiagnostics, driving = true, details = true;
+        readonly Brush workspaceBrush;
 
         T Get<T>(string name) { return (T)window.FindName(name); }
 
         public DriverStation(Window window, Action initialize, Action run, Action halt, Action resetRobot)
         {
             this.window = window;
+            workspaceBrush = Get<DockPanel>("Workspace").Background;
             connectionColor = Get<GradientStop>("ConnectionColor");
             runtimeBand = Get<Border>("RuntimeBand");
             picker = Get<Border>("ModePicker");
@@ -57,8 +58,6 @@ namespace Studio
             reset.Click += delegate { resetRobot(); };
             navigation = Get<Button>("OpenStation");
             diagnostics = Get<Button>("Diagnostics");
-            detail = Get<ColumnDefinition>("DetailWidth");
-            normal = detail.Width;
             connection = Get<TextBlock>("StationConnection");
             runtime = Get<TextBlock>("StationRuntime");
             currentName = Get<TextBlock>("StationMode");
@@ -107,15 +106,37 @@ namespace Studio
                 ClearTelemetry();
                 UpdateCurrent();
             };
-            navigation.Click += delegate {
-                showingStation = !showingStation;
-                showingDiagnostics = false;
-                Navigate();
-            };
+            navigation.Click += delegate { ToggleOverlay(); };
+            Get<Button>("CloseStation").Click += delegate { ToggleOverlay(); };
+            Get<Button>("OverlayDriverMode").Click += delegate { SetMode(true); };
+            Get<Button>("OverlayOutputMode").Click += delegate { SetMode(false); };
+            Get<Button>("DriverMode").Click += delegate { SetMode(true); };
+            Get<Button>("OutputMode").Click += delegate { SetMode(false); };
+            Get<Button>("PadDetails").Click += delegate { details = !details; Navigate(); };
             diagnostics.Click += delegate {
                 showingDiagnostics = !showingDiagnostics;
+                if (showingDiagnostics) {
+                    restoreOverlay = showingStation;
+                    showingStation = false;
+                } else showingStation = restoreOverlay;
                 Navigate();
             };
+            Navigate();
+        }
+
+        bool restoreOverlay;
+
+        void SetMode(bool driver)
+        {
+            driving = driver;
+            showingDiagnostics = false;
+            Navigate();
+        }
+
+        internal void ToggleOverlay()
+        {
+            showingStation = !showingStation;
+            Navigate();
         }
 
         void ShowErrors(bool expanded)
@@ -294,18 +315,54 @@ namespace Studio
 
         void Navigate()
         {
-            ClosePicker();
-            bool station = showingStation && !showingDiagnostics;
-            Get<Grid>("Station").Visibility = station ? Visibility.Visible : Visibility.Collapsed;
-            Get<Grid>("Monitor").Visibility = Get<Border>("MonitorBar").Visibility =
-                station ? Visibility.Collapsed : Visibility.Visible;
+            bool visible = showingStation;
+            var panel = Get<Grid>("Station");
+
+            if (!visible) {
+                ClosePicker();
+                if (panel.IsKeyboardFocusWithin && window.IsActive) Keyboard.Focus((IInputElement)window.Content);
+            }
+            var main = Get<DockPanel>("MainSurface");
+            if (visible && panel.Visibility != Visibility.Visible) {
+                if (window.IsActive && main.IsKeyboardFocusWithin) Keyboard.Focus((IInputElement)window.Content);
+                if (Mouse.Captured == Get<Grid>("OrbitSurface")) Mouse.Capture(null);
+                panel.BeginAnimation(UIElement.OpacityProperty,
+                    new System.Windows.Media.Animation.DoubleAnimation(.95, 1, TimeSpan.FromMilliseconds(120)));
+            }
+            panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            main.IsHitTestVisible = !visible;
+            KeyboardNavigation.SetTabNavigation(main, visible ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
+            Get<DockPanel>("Workspace").Background = visible ? Brushes.Black : workspaceBrush;
+            Get<DockPanel>("FieldTools").Opacity = Get<StackPanel>("PosePanel").Opacity =
+                Get<TextBlock>("WorkspaceNotice").Opacity = visible ? 0 : 1;
+            Get<Border>("MonitorBar").Opacity = Get<Border>("ModeBarHost").Opacity =
+                Get<Grid>("Monitor").Opacity = visible ? 0 : 1;
+            navigation.Content = visible ? "Tab  隐藏驾驶站" : "Tab  显示驾驶站";
+            bool monitor = !driving || showingDiagnostics;
+            Grid.SetColumnSpan(Get<Border>("WorldPanel"), monitor ? 1 : 2);
+            Get<Grid>("Monitor").Visibility = monitor ? Visibility.Visible : Visibility.Collapsed;
+            var width = Get<ColumnDefinition>("MonitorWidth");
+            width.MinWidth = !monitor ? 0 : showingDiagnostics ? 640 : 416;
+            width.MaxWidth = showingDiagnostics ? 860 : 580;
+            width.Width = new GridLength(showingDiagnostics ? 82 : 36, GridUnitType.Star);
+
             Get<Border>("DiagnosticPanel").Visibility = showingDiagnostics ? Visibility.Visible : Visibility.Collapsed;
-            Get<Border>("InputPanel").Visibility = Get<Border>("HardwarePanel").Visibility =
-                showingDiagnostics ? Visibility.Collapsed : Visibility.Visible;
-            detail.Width = showingDiagnostics ? new GridLength(1.78, GridUnitType.Star) : normal;
-            navigation.Content = showingStation ? "返回监控" : "Driver Station";
-            diagnostics.Content = !showingDiagnostics ? "系统诊断" : showingStation ? "返回驾驶站" : "返回监控";
-            diagnostics.ToolTip = showingDiagnostics ? "返回上一页面" : "查看运行环境、遥测发布及设备注册状态";
+            Get<Border>("HardwarePanel").Visibility = showingDiagnostics ? Visibility.Collapsed : Visibility.Visible;
+            Get<Border>("InputPanel").Visibility = showingDiagnostics && !visible ? Visibility.Collapsed : Visibility.Visible;
+            Get<StackPanel>("PadBody").Visibility = details ? Visibility.Visible : Visibility.Collapsed;
+            Get<Button>("PadDetails").Content = details ? "收起手柄" : "手柄详情";
+            diagnostics.Content = showingDiagnostics ? "返回" : "系统诊断";
+            Highlight(Get<Button>("DriverMode"), driving);
+            Highlight(Get<Button>("OutputMode"), !driving);
+            Highlight(Get<Button>("OverlayDriverMode"), driving);
+            Highlight(Get<Button>("OverlayOutputMode"), !driving);
+        }
+
+        static void Highlight(Button button, bool selected)
+        {
+            button.Background = selected ? Brushes.RoyalBlue : Brushes.WhiteSmoke;
+            button.Foreground = selected ? Brushes.White : Brushes.MidnightBlue;
+            button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
 }

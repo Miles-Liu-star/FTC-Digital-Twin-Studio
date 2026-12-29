@@ -1,0 +1,1495 @@
+{
+  "season": "BIOBUZZ 2026\u20132027",
+  "assembly": "am-5850 BIOBUZZ",
+  "units": "mm",
+  "origin": "Tile surface center",
+  "axes": [
+    "+X CAD X, robot forward at yaw 0",
+    "+Y CAD -Z, robot left",
+    "+Z CAD Y, up"
+  ],
+  "gltf": "meters, Y up. Studio (x,y,z) = 1000 * (X,-Z,Y)",
+  "floorBoundsMm": [
+    [
+      -1792.8539,
+      -1792.8539,
+      -14.9615
+    ],
+    [
+      1792.8539,
+      1792.8539,
+      0.0
+    ]
+  ],
+  "fieldSizeMm": [
+    3585.7078,
+    3585.7078
+  ],
+  "railBoundsMm": [
+    [
+      -1819.91,
+      -1819.91,
+      -14.9615
+    ],
+    [
+      1819.91,
+      1819.91,
+      295.7567
+    ]
+  ],
+  "glassBoundsMm": [
+    [
+      -1798.1168,
+      -1798.1168,
+      2.2851
+    ],
+    [
+      1798.1168,
+      1798.1168,
+      278.5101
+    ]
+  ],
+  "assemblyBoundsMm": [
+    [
+      -3191.51,
+      -1823.5619,
+      -43.0483
+    ],
+    [
+      3191.51,
+      1823.5619,
+      1676.7036
+    ]
+  ],
+  "visual": "visual/field.glb",
+  "viewport": "visual/viewport.glb",
+  "collision": "collision/field.glb",
+  "staticBoxes": "collision/boxes.json",
+  "structures": [
+    {
+      "node": 1,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1728.2278,
+        594.1965,
+        182.372
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 2,
+      "name": "Gaffer Tape, Red, 1in Wide, 20.69in Long",
+      "centerMm": [
+        -1513.8665,
+        895.4251,
+        0.127
+      ],
+      "sizeMm": [
+        25.3999,
+        525.5768,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 3,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -594.1965,
+        1728.2278,
+        255.778
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 4,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -1168.627,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 5,
+      "name": "Gaffer Tape, Blue, 1in Wide, 94.82in Long",
+      "centerMm": [
+        3178.8101,
+        0.0,
+        -14.8345
+      ],
+      "sizeMm": [
+        25.3999,
+        2408.428,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 6,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -955.267,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 7,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        441.612,
+        241.4287,
+        1268.4569
+      ],
+      "sizeMm": [
+        91.6424,
+        91.7391,
+        91.7805
+      ],
+      "parts": 1
+    },
+    {
+      "node": 8,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        1868.7527,
+        -0.1025,
+        33.9335
+      ],
+      "sizeMm": [
+        91.6425,
+        91.7429,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 9,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1612.7476,
+        1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 10,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -1868.7907,
+        -91.9842,
+        33.9335
+      ],
+      "sizeMm": [
+        91.8319,
+        91.8757,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 11,
+      "name": "am-5706 Artifact Tray__Fillet1",
+      "centerMm": [
+        1950.085,
+        0.0,
+        23.1385
+      ],
+      "sizeMm": [
+        260.35,
+        400.05,
+        76.2
+      ],
+      "parts": 1
+    },
+    {
+      "node": 12,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1686.1536,
+        -1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 13,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -1948.4197,
+        45.9378,
+        33.9335
+      ],
+      "sizeMm": [
+        91.8319,
+        91.8757,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 14,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1728.2278,
+        594.1965,
+        35.56
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 15,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        1868.7527,
+        -92.0505,
+        33.9335
+      ],
+      "sizeMm": [
+        91.6425,
+        91.7429,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 16,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -670.787,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 17,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -1026.387,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 18,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -533.1734,
+        -241.3053,
+        1268.4629
+      ],
+      "sizeMm": [
+        91.8319,
+        91.5823,
+        91.7747
+      ],
+      "parts": 1
+    },
+    {
+      "node": 19,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        1868.7527,
+        91.8455,
+        33.9335
+      ],
+      "sizeMm": [
+        91.6425,
+        91.7429,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 20,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        594.1965,
+        -1728.2278,
+        35.56
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 21,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -813.027,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 22,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <4>",
+      "centerMm": [
+        1806.3605,
+        527.496,
+        294.8041
+      ],
+      "sizeMm": [
+        5.1362,
+        26.9307,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 23,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -884.147,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 24,
+      "name": "Gaffer Tape, Blue, 1in Wide, 11in Long",
+      "centerMm": [
+        1640.8665,
+        -619.9367,
+        0.127
+      ],
+      "sizeMm": [
+        279.3999,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 25,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        955.267,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 26,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <5>",
+      "centerMm": [
+        -1806.3604,
+        -660.8459,
+        294.8041
+      ],
+      "sizeMm": [
+        4.7625,
+        26.9283,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 27,
+      "name": "Gaffer Tape, Blue, 1in Wide, 22.69in Long",
+      "centerMm": [
+        1492.3781,
+        1742.4665,
+        0.127
+      ],
+      "sizeMm": [
+        576.3767,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 28,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <7>",
+      "centerMm": [
+        1806.3604,
+        660.8459,
+        294.8041
+      ],
+      "sizeMm": [
+        4.7625,
+        26.9283,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 29,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1728.2278,
+        -594.1965,
+        108.966
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 30,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1759.5596,
+        1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0012,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 31,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -1868.7907,
+        91.9118,
+        33.9335
+      ],
+      "sizeMm": [
+        91.8319,
+        91.8757,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 32,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1728.2278,
+        594.1965,
+        255.778
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 33,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1728.2278,
+        -594.1965,
+        182.372
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 34,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <6>",
+      "centerMm": [
+        -1806.3605,
+        -527.496,
+        294.8041
+      ],
+      "sizeMm": [
+        5.1362,
+        26.9307,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 35,
+      "name": "Gaffer Tape, Blue, 1in Wide, 22.69in Long",
+      "centerMm": [
+        1492.3781,
+        1767.8665,
+        0.127
+      ],
+      "sizeMm": [
+        576.3767,
+        25.3999,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 36,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        884.147,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 37,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -594.1965,
+        1728.2278,
+        182.372
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 38,
+      "name": "Gaffer Tape, Red, 1in Wide, 11in Long",
+      "centerMm": [
+        -1640.8665,
+        619.9367,
+        0.127
+      ],
+      "sizeMm": [
+        279.3999,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 39,
+      "name": "Gaffer Tape, Red, 1in Wide, 22.69in Long",
+      "centerMm": [
+        -1492.3781,
+        -1767.8665,
+        0.127
+      ],
+      "sizeMm": [
+        576.3767,
+        25.3999,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 40,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        741.907,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 41,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        594.1965,
+        -1728.2278,
+        182.372
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 42,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -594.1965,
+        1728.2278,
+        35.56
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 43,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1686.1536,
+        1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 44,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -1948.4197,
+        -46.0102,
+        33.9335
+      ],
+      "sizeMm": [
+        91.8319,
+        91.8757,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 45,
+      "name": "Gaffer Tape, Red, 1in Wide, 54in Long",
+      "centerMm": [
+        -2505.71,
+        -1216.914,
+        -14.8345
+      ],
+      "sizeMm": [
+        1371.6,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 46,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        1026.387,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 47,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1612.7476,
+        -1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 48,
+      "name": "Gaffer Tape, Blue, 1in Wide, 11in Long",
+      "centerMm": [
+        1640.8665,
+        -1170.9135,
+        0.127
+      ],
+      "sizeMm": [
+        279.3999,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 49,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -441.2254,
+        -241.3053,
+        1268.4629
+      ],
+      "sizeMm": [
+        91.8319,
+        91.5823,
+        91.7747
+      ],
+      "parts": 1
+    },
+    {
+      "node": 50,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <10>",
+      "centerMm": [
+        527.496,
+        -1806.3605,
+        294.8041
+      ],
+      "sizeMm": [
+        26.9307,
+        5.1362,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 51,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -594.1965,
+        1728.2278,
+        108.966
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 52,
+      "name": "Gaffer Tape, Blue, 1in Wide, 54in Long",
+      "centerMm": [
+        2505.71,
+        1216.914,
+        -14.8345
+      ],
+      "sizeMm": [
+        1371.6,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 53,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        1948.3817,
+        45.8715,
+        33.9335
+      ],
+      "sizeMm": [
+        91.6423,
+        91.7429,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 54,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <8>",
+      "centerMm": [
+        661.0985,
+        -1810.385,
+        -10.501
+      ],
+      "sizeMm": [
+        26.9481,
+        4.7622,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 55,
+      "name": "Gaffer Tape, Blue, 1in Wide, 20.69in Long",
+      "centerMm": [
+        1513.8665,
+        -895.4251,
+        0.127
+      ],
+      "sizeMm": [
+        25.3999,
+        525.5768,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 56,
+      "name": "Gaffer Tape, Red, 1in Wide, 94.82in Long",
+      "centerMm": [
+        -3178.8101,
+        0.0,
+        -14.8345
+      ],
+      "sizeMm": [
+        25.3999,
+        2408.428,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 57,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <1>",
+      "centerMm": [
+        -1810.385,
+        -661.0985,
+        -10.501
+      ],
+      "sizeMm": [
+        4.7622,
+        26.9481,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 58,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1539.3416,
+        1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 59,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        533.56,
+        241.4287,
+        1268.4569
+      ],
+      "sizeMm": [
+        91.6424,
+        91.7391,
+        91.7805
+      ],
+      "parts": 1
+    },
+    {
+      "node": 60,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        813.027,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 61,
+      "name": "Gaffer Tape, Red, 1in Wide, 22.69in Long",
+      "centerMm": [
+        -1492.3781,
+        -1742.4665,
+        0.127
+      ],
+      "sizeMm": [
+        576.3767,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 62,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1728.2278,
+        -594.1965,
+        255.778
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 63,
+      "name": "Gaffer Tape, Red, 1in Wide, 54in Long",
+      "centerMm": [
+        -2505.71,
+        1216.914,
+        -14.8345
+      ],
+      "sizeMm": [
+        1371.6,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 64,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        1168.627,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 65,
+      "name": "Gaffer Tape, Red, 1in Wide, 11in Long",
+      "centerMm": [
+        -1640.8665,
+        1170.9135,
+        0.127
+      ],
+      "sizeMm": [
+        279.3999,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 66,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1728.2278,
+        594.1965,
+        108.966
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 67,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1728.2278,
+        -594.1965,
+        35.56
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 68,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <3>",
+      "centerMm": [
+        -527.496,
+        1806.3605,
+        294.8041
+      ],
+      "sizeMm": [
+        26.9307,
+        5.1362,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 69,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        594.1965,
+        -1728.2278,
+        108.966
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 70,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        349.664,
+        241.4287,
+        1268.4569
+      ],
+      "sizeMm": [
+        91.6424,
+        91.7391,
+        91.7805
+      ],
+      "parts": 1
+    },
+    {
+      "node": 71,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        594.1965,
+        -1728.2278,
+        255.778
+      ],
+      "sizeMm": [
+        71.066,
+        71.0356,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 72,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <9>",
+      "centerMm": [
+        -660.8459,
+        1806.3604,
+        294.8041
+      ],
+      "sizeMm": [
+        26.9283,
+        4.7625,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 73,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <12>",
+      "centerMm": [
+        -661.0985,
+        1810.385,
+        -10.501
+      ],
+      "sizeMm": [
+        26.9481,
+        4.7622,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 74,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -1097.507,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 75,
+      "name": "Gaffer Tape, Blue, 1in Wide, 54in Long",
+      "centerMm": [
+        2505.71,
+        -1216.914,
+        -14.8345
+      ],
+      "sizeMm": [
+        1371.6,
+        25.4,
+        0.254
+      ],
+      "parts": 1
+    },
+    {
+      "node": 76,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1759.5596,
+        -1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0012,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 77,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1539.3416,
+        -1759.5635,
+        35.4602
+      ],
+      "sizeMm": [
+        71.0011,
+        70.7352,
+        70.7704
+      ],
+      "parts": 1
+    },
+    {
+      "node": 78,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <2>",
+      "centerMm": [
+        660.8459,
+        -1806.3604,
+        294.8041
+      ],
+      "sizeMm": [
+        26.9283,
+        4.7625,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 79,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -1868.7907,
+        -0.0362,
+        33.9335
+      ],
+      "sizeMm": [
+        91.8319,
+        91.8757,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 80,
+      "name": "am-5855: Flower Assembly <2>",
+      "centerMm": [
+        594.1708,
+        -1729.8297,
+        281.1199
+      ],
+      "sizeMm": [
+        169.3793,
+        187.4644,
+        595.2108
+      ],
+      "parts": 35
+    },
+    {
+      "node": 81,
+      "name": "am-2579: FIRST Tech Challenge Field Panel Fastener 1-5/16 in. Quick Release Pin <11>",
+      "centerMm": [
+        1810.385,
+        661.0985,
+        -10.501
+      ],
+      "sizeMm": [
+        4.7622,
+        26.9481,
+        65.0945
+      ],
+      "parts": 3
+    },
+    {
+      "node": 82,
+      "name": "am-5855: Flower Assembly <4>",
+      "centerMm": [
+        1729.8297,
+        594.1708,
+        281.1199
+      ],
+      "sizeMm": [
+        187.4644,
+        169.3793,
+        595.2108
+      ],
+      "parts": 35
+    },
+    {
+      "node": 83,
+      "name": "am-5852: Red Nectar",
+      "centerMm": [
+        -349.2774,
+        -241.3053,
+        1268.4629
+      ],
+      "sizeMm": [
+        91.8319,
+        91.5823,
+        91.7747
+      ],
+      "parts": 1
+    },
+    {
+      "node": 84,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        1097.507,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 85,
+      "name": "am-5706 Artifact Tray__Fillet1",
+      "centerMm": [
+        -1950.085,
+        0.0,
+        23.1385
+      ],
+      "sizeMm": [
+        260.35,
+        400.05,
+        76.2
+      ],
+      "parts": 1
+    },
+    {
+      "node": 86,
+      "name": "am-2499: FIRST Tech Challenge Field Soft Tiles <1>",
+      "centerMm": [
+        0.0,
+        0.0,
+        -7.4808
+      ],
+      "sizeMm": [
+        3585.7078,
+        3585.7078,
+        14.9615
+      ],
+      "parts": 36
+    },
+    {
+      "node": 87,
+      "name": "am-5855: Flower Assembly <3>",
+      "centerMm": [
+        -1729.8297,
+        -594.1708,
+        281.1199
+      ],
+      "sizeMm": [
+        187.4644,
+        169.3793,
+        595.2108
+      ],
+      "parts": 35
+    },
+    {
+      "node": 88,
+      "name": "am-5852: Blue Nectar",
+      "centerMm": [
+        1948.3817,
+        -46.0765,
+        33.9335
+      ],
+      "sizeMm": [
+        91.6423,
+        91.7429,
+        90.5223
+      ],
+      "parts": 1
+    },
+    {
+      "node": 89,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        1855.4818,
+        -741.907,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 90,
+      "name": "am-5851: Pollen",
+      "centerMm": [
+        -1855.4818,
+        670.787,
+        20.8525
+      ],
+      "sizeMm": [
+        71.0356,
+        71.066,
+        70.2364
+      ],
+      "parts": 1
+    },
+    {
+      "node": 91,
+      "name": "am-5854: Frame <1>",
+      "centerMm": [
+        0.1883,
+        0.0,
+        552.1083
+      ],
+      "sizeMm": [
+        1257.1068,
+        989.3793,
+        1146.7292
+      ],
+      "parts": 115
+    },
+    {
+      "node": 92,
+      "name": "am-5853-Blue Hive <1>",
+      "centerMm": [
+        324.0623,
+        -64.2615,
+        1227.6264
+      ],
+      "sizeMm": [
+        538.2452,
+        1147.7793,
+        898.1545
+      ],
+      "parts": 173
+    },
+    {
+      "node": 93,
+      "name": "am-0481b FTC Perimeter RevB_BIOBUZZ Field Pins <1>",
+      "centerMm": [
+        0.0,
+        0.0,
+        150.9103
+      ],
+      "sizeMm": [
+        3645.1541,
+        3645.1541,
+        343.6818
+      ],
+      "parts": 246
+    },
+    {
+      "node": 94,
+      "name": "am-5855: Flower Assembly <1>",
+      "centerMm": [
+        -594.1708,
+        1729.8297,
+        281.1199
+      ],
+      "sizeMm": [
+        169.3793,
+        187.4644,
+        595.2108
+      ],
+      "parts": 35
+    },
+    {
+      "node": 95,
+      "name": "am-5853-Red Hive <1>",
+      "centerMm": [
+        -323.6377,
+        64.2615,
+        1227.6264
+      ],
+      "sizeMm": [
+        534.9432,
+        1147.7793,
+        898.1545
+      ],
+      "parts": 173
+    }
+  ]
+}

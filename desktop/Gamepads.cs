@@ -96,7 +96,7 @@ namespace Studio
             FocusChanged();
         }
 
-        static bool Editable(IInputElement target)
+        internal static bool Editable(IInputElement target)
         {
             var box = target as TextBoxBase;
             return (box != null && !box.IsReadOnly) || target is PasswordBox ||
@@ -119,6 +119,13 @@ namespace Studio
         }
 
         static Key ActualKey(KeyEventArgs args) { return args.Key == Key.System ? args.SystemKey : args.Key; }
+
+        internal bool AllowsOverlay(IInputElement target)
+        {
+            if (inactive || composing || Editable(target) || Editable(Keyboard.FocusedElement)) return false;
+            return !Available || (!configuration.IsVisible && !modes.IsDropDownOpen && !inputs.IsDropDownOpen &&
+                !modePicker.IsKeyboardFocusWithin && !settings.Keys.ContainsKey(Key.Tab) && settings.Shortcut.Key != Key.Tab);
+        }
 
         bool PassThrough(KeyEventArgs args)
         {
@@ -193,6 +200,9 @@ namespace Studio
             Report(status);
             return frame;
         }
+
+        // Published InputView is immutable. Native polling stays on the SDL owner thread.
+        internal object StepFrame() { return router.Frame("step"); }
 
         public object Frame(string command)
         {
