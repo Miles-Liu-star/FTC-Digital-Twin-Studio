@@ -135,28 +135,28 @@ final class VirtualPinpoint extends GoBildaPinpointDriver implements SimDevice {
         return data;
     }
 
-    /** Body-frame travel is sampled through displaced, quantized pods (+X forward, +Y right).
+    /** Body-frame travel is sampled through displaced, quantized pods (+X forward, +Y left).
      * The estimate has its own origin and orientation. No world pose is supplied here. */
-    synchronized void integrate(double forwardMm, double rightMm, double turnRadians, double seconds) {
+    synchronized void integrate(double forwardMm, double leftMm, double turnRadians, double seconds) {
         if (closed || seconds == 0) return;
         if (!Double.isFinite(seconds) || seconds < 0 || !Double.isFinite(forwardMm)
-                || !Double.isFinite(rightMm) || !Double.isFinite(turnRadians)) throw invalid("invalid motion sample");
+                || !Double.isFinite(leftMm) || !Double.isFinite(turnRadians)) throw invalid("invalid motion sample");
         loopMicros = Math.max(1, (int) Math.round(seconds * 1e6));
         calibrating = Math.max(0, calibrating - seconds);
         long oldX = Math.round(countX), oldY = Math.round(countY);
         countX += (forwardMm - mountX * turnRadians) * polarityX * podTicksMm;
-        // Physical transverse pod measures left travel, including the sweep at its
-        // forward offset. Keep raw encoder polarity independent of driver calibration.
-        countY += (-rightMm + mountY * turnRadians) * polarityY * podTicksMm;
+        countY += (leftMm + mountY * turnRadians) * polarityY * podTicksMm;
         double turn = turnRadians * yawScalar;
         double f = (Math.round(countX) - oldX) * directionX / ticksMm + offsetX * turn;
-        double right = offsetY * turn - (Math.round(countY) - oldY) * directionY / ticksMm;
-        var delta = PlanarDrive.project(f, right, heading + turn / 2);
-        x += delta.x();
-        y += delta.y();
+        double l = (Math.round(countY) - oldY) * directionY / ticksMm - offsetY * turn;
+        double mid = heading + turn / 2;
+        double dx = f * Math.cos(mid) - l * Math.sin(mid);
+        double dy = f * Math.sin(mid) + l * Math.cos(mid);
+        x += dx;
+        y += dy;
         heading += turn;
-        vx = delta.x() / seconds;
-        vy = delta.y() / seconds;
+        vx = dx / seconds;
+        vy = dy / seconds;
         omega = turn / seconds;
     }
 

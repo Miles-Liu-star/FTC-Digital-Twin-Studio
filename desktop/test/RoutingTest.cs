@@ -77,7 +77,7 @@ namespace Studio
             Owners("键盘", "未分配");
             Expect("initial");
             var keys = new Dictionary<Key, PadState> {
-                {Key.W, new PadState {left_stick_y = -1}}, {Key.S, new PadState {left_stick_y = 1}},
+                {Key.W, new PadState {left_stick_y = 1}}, {Key.S, new PadState {left_stick_y = -1}},
                 {Key.A, new PadState {left_stick_x = -1}}, {Key.D, new PadState {left_stick_x = 1}},
                 {Key.Up, new PadState {right_stick_y = 1}}, {Key.Down, new PadState {right_stick_y = -1}},
                 {Key.Left, new PadState {right_stick_x = -1}}, {Key.Right, new PadState {right_stick_x = 1}},
@@ -100,7 +100,7 @@ namespace Studio
             Expect("opposites cancel");
             Up(Key.S, Key.D, Key.Up, Key.Left);
             Down(Key.J, Key.E, Key.C);
-            var held = new PadState {left_stick_y = -1, left_stick_x = -1, right_stick_y = -1,
+            var held = new PadState {left_stick_y = 1, left_stick_x = -1, right_stick_y = -1,
                 right_stick_x = 1, a = true, right_bumper = true, right_trigger = 1};
             Expect("simultaneous keys", held);
             Expect("held keys", held);
@@ -113,7 +113,7 @@ namespace Studio
             Expect("no held inputs migrate");
             Up(Key.W, Key.A, Key.Down, Key.Right, Key.J, Key.E, Key.C);
             Down(Key.W, Key.Z);
-            Expect("keyboard P2", null, new PadState {left_stick_y = -1, left_trigger = 1});
+            Expect("keyboard P2", null, new PadState {left_stick_y = 1, left_trigger = 1});
             Down(Key.RightCtrl, Key.RightShift, Key.F);
             Owners("键盘", "未分配");
             Expect("return to P1");
@@ -168,7 +168,7 @@ namespace Studio
             Expect("release Start before A");
             Poll(A());
             Down(Key.W, Key.K);
-            var keys = new PadState {left_stick_y = -1, b = true};
+            var keys = new PadState {left_stick_y = 1, b = true};
             var physical = new PadState {left_stick_x = -0.366, left_stick_y = -0.8,
                 right_stick_x = 0.7, right_stick_y = 0.26, left_trigger = 0.125, right_trigger = 0.88,
                 x = true, y = true, left_bumper = true, right_bumper = true, start = true, back = true,

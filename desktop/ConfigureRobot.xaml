@@ -246,7 +246,7 @@
                                 <TextBlock Name="HubId" FontFamily="Consolas" TextWrapping="Wrap" Foreground="#456387"/>
                                 <Expander Header="二维传感器场景" Margin="0,14,0,0">
                                     <StackPanel>
-                                        <TextBlock Style="{StaticResource Hint}" Margin="0,6" Text="每行一个圆形物体，依次输入前方 X、右方 Y、半径（mm）和 #RRGGBB。原点为底盘初始位置。"/>
+                                        <TextBlock Style="{StaticResource Hint}" Margin="0,6" Text="每行一个圆形物体，依次输入前方 X、左方 Y、半径（mm）和 #RRGGBB。原点为底盘初始位置。"/>
                                         <TextBox Name="SceneTargets" Height="95" VerticalContentAlignment="Top" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Padding="5"/>
                                     </StackPanel>
                                 </Expander>

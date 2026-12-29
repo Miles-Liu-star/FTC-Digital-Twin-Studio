@@ -163,7 +163,7 @@ function Build-StudioRuntime {
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\runtime\src" -Filter '*.java' -File -Recurse | ForEach-Object FullName)
     $stamp = "$build\runtime.ok"
     $complete = $true
-    foreach ($artifact in 'classes\com\qualcomm\hardware\gobilda\GoBildaPinpointDriver.class', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpModeInternal.class', 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
+    foreach ($artifact in 'classes\com\qualcomm\robotcore\eventloop\opmode\OpModeInternal.class', 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
                            'classes\studio\Main.class', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpMode.class') {
         if (!(Test-Path -LiteralPath "$build\$artifact")) { $complete = $false }
     }
@@ -183,7 +183,7 @@ function Build-StudioRuntime {
     Write-StudioStage 'Building FTC SDK adapters and runtime...'
     & $javac --release 17 -encoding UTF-8 -cp "$build\lib\asm.jar" -d "$build\tools" tools\SdkAdapter.java
     if ($LASTEXITCODE -ne 0) { throw 'SDK adapter compilation failed. Check the JDK version.' }
-    & $java -cp "$build\tools;$build\lib\asm.jar" SdkAdapter "$build\lib\RobotCore.jar" "$build\classes" "$build\lib\Hardware.jar"
+    & $java -cp "$build\tools;$build\lib\asm.jar" SdkAdapter "$build\lib\RobotCore.jar" "$build\classes"
     if ($LASTEXITCODE -ne 0) { throw 'SDK adaptation failed.' }
     & $javac --release 17 -encoding UTF-8 -cp $classpath -d "$build\classes" $sources
     if ($LASTEXITCODE -ne 0) { throw 'Runtime compilation failed.' }

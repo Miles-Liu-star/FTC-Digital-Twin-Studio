@@ -3,7 +3,7 @@ package studio.hardware;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import java.util.*;
 
-/** Integrates actual shaft travel. World coordinates are forward X, right Y, CCW positive.
+/** Integrates actual shaft travel. World coordinates are forward X, left Y, CCW positive.
  * A unit differential integrates one radian per second on the normalized bench.
  * No wheel diameter, track width or gear ratio is inferred from the robot's name. */
 final class PlanarDrive {
@@ -12,7 +12,7 @@ final class PlanarDrive {
                   double forwardInchesPerSecond, double strafeInchesPerSecond,
                   double gradeX, double gradeY) {}
     record Pose(double xMm, double yMm, double headingRad) {}
-    record Motion(double forward, double right, double turn, double yaw, double pitch, double roll) {}
+    record Motion(double forward, double left, double turn, double yaw, double pitch, double roll) {}
 
     private final VirtualMotor[] motors = new VirtualMotor[4];
     private final int[] signs = new int[4];
@@ -43,24 +43,16 @@ final class PlanarDrive {
         if (config == null) return new Motion(0, 0, 0, heading, 0, 0);
         double fl = travel(0), bl = travel(1), fr = travel(2), br = travel(3);
         double forward = (fl + bl + fr + br) / 4 * config.forwardInchesPerSecond * 25.4;
-        double right = (fl - bl - fr + br) / 4 * config.strafeInchesPerSecond * 25.4;
+        double left = (-fl + bl + fr - br) / 4 * config.strafeInchesPerSecond * 25.4;
         double turn = (-fl - bl + fr + br) / 4;
-        var delta = project(forward, right, heading + turn / 2);
-        x += delta.x;
-        y += delta.y;
+        double mid = heading + turn / 2;
+        x += forward * Math.cos(mid) - left * Math.sin(mid);
+        y += forward * Math.sin(mid) + left * Math.cos(mid);
         heading += turn;
         // Project the optional terrain gradient onto the current forward and left axes.
-        double pitch = Math.atan(config.gradeX * Math.cos(heading) - config.gradeY * Math.sin(heading));
-        double roll = Math.atan((-config.gradeX * Math.sin(heading) - config.gradeY * Math.cos(heading)) * Math.cos(pitch));
-        return new Motion(forward, right, turn, heading, pitch, roll);
-    }
-
-    record Delta(double x, double y) {}
-
-    // Positive yaw turns forward toward world -Y. Both integrators use midpoint yaw.
-    static Delta project(double forward, double right, double yaw) {
-        double c = Math.cos(yaw), s = Math.sin(yaw);
-        return new Delta(forward * c + right * s, right * c - forward * s);
+        double pitch = Math.atan(config.gradeX * Math.cos(heading) + config.gradeY * Math.sin(heading));
+        double roll = Math.atan((-config.gradeX * Math.sin(heading) + config.gradeY * Math.cos(heading)) * Math.cos(pitch));
+        return new Motion(forward, left, turn, heading, pitch, roll);
     }
 
     Pose pose() { return new Pose(x, y, heading); }

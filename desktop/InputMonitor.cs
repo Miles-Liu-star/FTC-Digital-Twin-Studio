@@ -140,7 +140,7 @@ namespace Studio
                 source.Text = owner;
                 // Keyboard up is +1 in this layout, while SDL stick up is negative.
                 bool upPositive = owner == "键盘";
-                left.Render(p.left_stick_x, p.left_stick_y, false);
+                left.Render(p.left_stick_x, p.left_stick_y, upPositive);
                 right.Render(p.right_stick_x, p.right_stick_y, upPositive);
                 lt.Render(p.left_trigger);
                 rt.Render(p.right_trigger);

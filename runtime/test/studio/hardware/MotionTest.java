@@ -59,18 +59,18 @@ public final class MotionTest {
         check(odo.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY, "Pinpoint not ready");
         check(pose().equals(new PlanarDrive.Pose(0, 0, 0)), "Sensor rebase changed world pose");
         double sign = strafe ? -1 : 1;
-        powers(1, sign, sign, 1);
+        powers(sign, 1, 1, sign);
         robot.advance(0.1);
         // At one response time the shaft travels much less than the target speed times dt.
         var config = robot.profile().getAsJsonObject();
         double speed = config.getAsJsonObject("drive")
                 .get(strafe ? "strafeInchesPerSecond" : "forwardInchesPerSecond").getAsDouble() * 25.4;
         double maxTicks = config.getAsJsonObject("testBench").get("maxTicksPerSecond").getAsDouble();
-        int ticks = fl.getCurrentPosition();
+        int ticks = bl.getCurrentPosition();
         check(ticks > 0 && ticks < 0.1 * maxTicks, "wheel travel equals command or zero");
-        near(sign * ticks, bl.getCurrentPosition(), 0);
-        near(sign * ticks, fr.getCurrentPosition(), 0);
-        near(ticks, br.getCurrentPosition(), 0);
+        near(sign * ticks, fl.getCurrentPosition(), 0);
+        near(ticks, fr.getCurrentPosition(), 0);
+        near(sign * ticks, br.getCurrentPosition(), 0);
         double distance = strafe ? pose().yMm() : pose().xMm();
         near(ticks * speed / maxTicks, distance, speed / maxTicks * 0.501);
         near(0, strafe ? pose().xMm() : pose().yMm(), 1e-8);
@@ -79,8 +79,8 @@ public final class MotionTest {
         near(120, odo.getPosX(MM), 0.001);
         near(-50, odo.getPosY(MM), 0.001);
         odo.update();
-        near(120 + (strafe ? distance : 0), odo.getPosX(MM), 0.04);
-        near(-50 - (strafe ? 0 : distance), odo.getPosY(MM), 0.04);
+        near(120 - (strafe ? distance : 0), odo.getPosX(MM), 0.04);
+        near(-50 + (strafe ? 0 : distance), odo.getPosY(MM), 0.04);
         near(90, odo.getHeading(DEGREES), 0.001);
         powers(0, 0, 0, 0);
         robot.advance(0.02);

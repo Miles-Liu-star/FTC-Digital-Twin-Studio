@@ -11,7 +11,7 @@ import java.util.jar.JarFile;
 
 /**
  * Build a desktop overlay from the locally installed SDK. Keep both the SDK archives and
- * TeamCode untouched. Redirect selected platform calls and expose a desktop Pinpoint pose alias.
+ * TeamCode untouched. Only replace these exact static calls in the named SDK classes.
  */
 public final class SdkAdapter {
     private static final String CORE = "com/qualcomm/robotcore/";
@@ -33,35 +33,6 @@ public final class SdkAdapter {
                     "org/firstinspires/ftc/robotcore/internal/system/AppUtil", "getDefContext", "()Landroid/app/Application;");
             adapt(jar, output, "org/firstinspires/ftc/robotcore/external/matrices/OpenGLMatrix",
                     "android/opengl/Matrix", "setIdentityM", "([FI)V");
-        }
-        try (var hardware = new JarFile(args[2])) {
-            addPoseAlias(hardware, Path.of(args[1]));
-        }
-    }
-
-    // Hardware 12 calls this getPosition(). Delegate to the same SDK cache.
-    private static void addPoseAlias(JarFile hardware, Path output) throws IOException {
-        String driver = "com/qualcomm/hardware/gobilda/GoBildaPinpointDriver";
-        String signature = "()Lorg/firstinspires/ftc/robotcore/external/navigation/Pose2D;";
-        String entry = driver + ".class";
-        try (var in = hardware.getInputStream(hardware.getJarEntry(entry))) {
-            var reader = new ClassReader(in);
-            var writer = new ClassWriter(reader, 0);
-            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
-                @Override public void visitEnd() {
-                    var method = visitMethod(Opcodes.ACC_PUBLIC, "getPose", signature, null, null);
-                    method.visitCode();
-                    method.visitVarInsn(Opcodes.ALOAD, 0);
-                    method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, driver, "getPosition", signature, false);
-                    method.visitInsn(Opcodes.ARETURN);
-                    method.visitMaxs(1, 1);
-                    method.visitEnd();
-                    super.visitEnd();
-                }
-            }, 0);
-            var file = output.resolve(entry);
-            Files.createDirectories(file.getParent());
-            Files.write(file, writer.toByteArray());
         }
     }
 

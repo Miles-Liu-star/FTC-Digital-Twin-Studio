@@ -82,7 +82,7 @@ namespace Studio
                     output.WriteLine(line);
                     var frame = json.Deserialize<Packet>(line);
                     Check(frame.gamepad1.a == first && frame.gamepad2.a == second, "WPF assignment");
-                    Check(frame.gamepad1.left_stick_y == (first ? -1 : 0), "WPF simultaneous keys");
+                    Check(frame.gamepad1.left_stick_y == (first ? 1 : 0), "WPF simultaneous keys");
                 };
                 key(Key.W, true);
                 key(Key.J, true);
