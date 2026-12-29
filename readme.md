@@ -68,7 +68,7 @@ Select a project OpMode, activate a matching robot configuration and inspect its
 
 Each simulation step advances the hardware and SDK clock by 20 ms. With a four-wheel `drive` configuration, shaft travel updates planar position and heading. That motion feeds the virtual IMU and Pinpoint odometry. Configured sensors can also report touch, color and distance from a simple 2D scene.
 
-The motor model approximates acceleration, braking and coasting. The chassis model does not yet resolve wheel slip, load transfer or collisions. Use the results to check control logic. Braking distances and autonomous path accuracy still need validation on a physical robot.
+The motor model approximates acceleration, braking and coasting. [BIOBUZZ chassis contacts](docs/V3_BIOBUZZ.md) constrain translation and yaw at the perimeter, four flowers and both hive supports. The IMU and Pinpoint follow the constrained motion. Drive encoders can continue turning against a barrier. Wheel traction, contact loads and load transfer are uncalibrated. Braking distances and autonomous path accuracy still need validation on a physical robot.
 
 ### Next Priorities
 

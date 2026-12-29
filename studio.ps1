@@ -166,13 +166,14 @@ function Test-StudioBuild($target, $inputs) {
 
 function Build-StudioRuntime {
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\runtime\src" -Filter '*.java' -File -Recurse | ForEach-Object FullName)
+    $contacts = "$PSScriptRoot\assets\fields\biobuzz_2026_2027\collision\drive.json"
     $stamp = "$build\runtime.ok"
     $complete = $true
     foreach ($artifact in 'classes\com\qualcomm\robotcore\eventloop\opmode\OpModeInternal.class', 'lib\RobotCore.jar', 'lib\Hardware.jar', 'lib\gson.jar', 'lib\asm.jar',
-                           'classes\studio\Main.class', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpMode.class') {
+                           'classes\studio\Main.class', 'classes\studio\hardware\drive.json', 'classes\com\qualcomm\robotcore\eventloop\opmode\OpMode.class') {
         if (!(Test-Path -LiteralPath "$build\$artifact")) { $complete = $false }
     }
-    $current = $complete -and (Test-StudioBuild $stamp ($sources + @("$PSScriptRoot\tools\SdkAdapter.java", "$PSScriptRoot\studio.ps1")))
+    $current = $complete -and (Test-StudioBuild $stamp ($sources + @($contacts, "$PSScriptRoot\tools\SdkAdapter.java", "$PSScriptRoot\studio.ps1")))
     if ($current -and !$GuiStartup) { return }
     if (!$current -and $Mode -eq 'Desktop') { Write-Host 'Building the Java runtime and FTC SDK adapters...' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -192,6 +193,7 @@ function Build-StudioRuntime {
     if ($LASTEXITCODE -ne 0) { throw 'SDK adaptation failed.' }
     & $javac --release 17 -encoding UTF-8 -cp $classpath -d "$build\classes" $sources
     if ($LASTEXITCODE -ne 0) { throw 'Runtime compilation failed.' }
+    Copy-Item -LiteralPath $contacts -Destination "$build\classes\studio\hardware\drive.json" -Force
     Set-Content -LiteralPath $stamp -Value 'FTC SDK 12.0.0' -Encoding ASCII
 }
 
@@ -279,6 +281,7 @@ try {
             Invoke-StudioJava studio.hardware.HardwareTest $Config
             Invoke-StudioJava studio.hardware.PinpointTest
             Invoke-StudioJava studio.hardware.MotionTest $Config
+            Invoke-StudioJava studio.hardware.CollisionTest
             Invoke-StudioJava studio.ConfigureRobotTest $Config
             Invoke-StudioJava studio.SensorTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config

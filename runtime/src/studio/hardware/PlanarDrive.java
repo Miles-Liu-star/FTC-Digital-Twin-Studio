@@ -17,7 +17,7 @@ final class PlanarDrive {
     private final VirtualMotor[] motors = new VirtualMotor[4];
     private final int[] signs = new int[4];
     private final Config config;
-    private double x, y, heading;
+    private Pose pose = new Pose(0, 0, 0);
 
     PlanarDrive(Config config, Map<String, HardwareDevice> devices) {
         this.config = config;
@@ -40,20 +40,29 @@ final class PlanarDrive {
     private double travel(int index) { return signs[index] * motors[index].normalizedTravel(); }
 
     Motion advance() {
-        if (config == null) return new Motion(0, 0, 0, heading, 0, 0);
+        if (config == null) return new Motion(0, 0, 0, pose.headingRad, 0, 0);
         double fl = travel(0), bl = travel(1), fr = travel(2), br = travel(3);
         double forward = (fl + bl + fr + br) / 4 * config.forwardInchesPerSecond * 25.4;
         double left = (-fl + bl + fr - br) / 4 * config.strafeInchesPerSecond * 25.4;
         double turn = (-fl - bl + fr + br) / 4;
-        double mid = heading + turn / 2;
-        x += forward * Math.cos(mid) - left * Math.sin(mid);
-        y += forward * Math.sin(mid) + left * Math.cos(mid);
-        heading += turn;
+        double mid = pose.headingRad + turn / 2;
+        double dx = forward * Math.cos(mid) - left * Math.sin(mid);
+        double dy = forward * Math.sin(mid) + left * Math.cos(mid);
+        Pose before = pose;
+        pose = FieldCollision.BIOBUZZ.move(before, dx, dy, turn);
+        // Pods and IMU measure chassis motion. Drive encoders still report shaft travel.
+        double heading = pose.headingRad;
+        turn = heading - before.headingRad;
+        mid = before.headingRad + turn / 2;
+        dx = pose.xMm - before.xMm;
+        dy = pose.yMm - before.yMm;
+        forward = dx * Math.cos(mid) + dy * Math.sin(mid);
+        left = -dx * Math.sin(mid) + dy * Math.cos(mid);
         // Project the optional terrain gradient onto the current forward and left axes.
         double pitch = Math.atan(config.gradeX * Math.cos(heading) + config.gradeY * Math.sin(heading));
         double roll = Math.atan((-config.gradeX * Math.sin(heading) + config.gradeY * Math.cos(heading)) * Math.cos(pitch));
         return new Motion(forward, left, turn, heading, pitch, roll);
     }
 
-    Pose pose() { return new Pose(x, y, heading); }
+    Pose pose() { return pose; }
 }

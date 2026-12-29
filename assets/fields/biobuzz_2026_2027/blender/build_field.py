@@ -263,5 +263,7 @@ collision.save(ROOT/cfg['collision'])
 (ROOT/'config/field_config.json').write_text(json.dumps(cfg, indent=2))
 sys.path.insert(0, str(ROOT/'blender'))
 from pack_field import pack
+from drive_colliders import write_contacts
+write_contacts()
 pack(ROOT)
 print(report, len(colliders), 'static boxes')

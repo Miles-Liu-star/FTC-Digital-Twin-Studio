@@ -256,6 +256,7 @@ namespace Studio
                 EnsureDirectories();
                 Stage("Preparing FTC runtime...");
                 EnsureRuntime(jdk, androidJar);
+                EnsureDriveGeometry();
                 EnsurePedro(options);
                 Stage("Checking SDL3 input support...");
                 EnsureSdl();
@@ -758,6 +759,20 @@ namespace Studio
             Log("FTC SDK adapters and runtime: built.");
         }
 
+        // The source launcher can run without studio.ps1, including on a clean checkout.
+        void EnsureDriveGeometry()
+        {
+            string source = Path.Combine(root, "assets", "fields", "biobuzz_2026_2027", "collision", "drive.json");
+            string destination = Path.Combine(build, "classes", "studio", "hardware", "drive.json");
+            try {
+                byte[] geometry = File.ReadAllBytes(source);
+                if (File.Exists(destination) && File.ReadAllBytes(destination).SequenceEqual(geometry)) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                File.WriteAllBytes(destination, geometry);
+                Log("Updated BIOBUZZ collision geometry.");
+            } catch (Exception error) { throw FileFailure(error, "Cannot prepare collision geometry from " + source); }
+        }
+
         void EnsurePedro(LauncherOptions options)
         {
             bool fetch = options.Fetch;
@@ -943,6 +958,8 @@ namespace Studio
             var inputs = new List<string>();
             try {
                 inputs.AddRange(Directory.GetFiles(desktop, "*.cs", SearchOption.TopDirectoryOnly));
+                inputs.Add(Path.Combine(desktop, "build.ps1"));
+                inputs.Add(Path.Combine(root, "studio.ps1"));
                 inputs.Add(mainXaml);
                 inputs.Add(Path.Combine(desktop, "ConfigureRobot.xaml"));
                 string assets = Path.Combine(desktop, "assets");
@@ -970,11 +987,6 @@ namespace Studio
                     Log("Studio desktop: up to date (" + path + ").");
                     return path;
                 }
-                if (!File.Exists(path + ".bootstrap.inputs") && IsNewerThanInputs(path, inputs)) {
-                    WriteBuildStamp(path, signature);
-                    Log("Studio desktop: up to date (existing build, " + path + ").");
-                    return path;
-                }
             }
             string framework = Path.Combine(Environment.GetEnvironmentVariable("WINDIR") ?? @"C:\Windows",
                 "Microsoft.NET", "Framework64", "v4.0.30319");
@@ -994,19 +1006,20 @@ namespace Studio
                 try {
                     Directory.CreateDirectory(stageDir);
                     var compilerArgs = new List<string> {
-                        "/nologo", "/platform:x64", "/optimize+", "/codepage:65001", "/langversion:5",
+                        "/nologo", "/utf8output", "/platform:x64", "/optimize+", "/codepage:65001", "/langversion:5",
                         "/warnaserror+", "/target:winexe", "/out:" + temp,
                         "/win32icon:assets\\Studio.ico", "/resource:Main.xaml,Main.xaml",
                         "/resource:ConfigureRobot.xaml,ConfigureRobot.xaml",
                         "/resource:assets\\Studio.ico,Studio.ico",
                         "/lib:" + Path.Combine(framework, "WPF"),
                         "/reference:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll",
-                        "/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll"
+                        "/reference:System.Xaml.dll,System.Windows.Forms.dll,System.Web.Extensions.dll",
+                        "/reference:System.IO.Compression.dll,System.IO.Compression.FileSystem.dll"
                     };
                     foreach (string source in Directory.GetFiles(desktop, "*.cs", SearchOption.TopDirectoryOnly)
                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         compilerArgs.Add(Path.GetFileName(source));
-                    RunTool("Studio desktop compile", csc, CommandLine.Join(compilerArgs), desktop, 180000);
+                    RunTool("Studio desktop compile", csc, CommandLine.Join(compilerArgs), desktop, 180000, stageDir);
                     if (!File.Exists(temp))
                         throw new StartupFailureException(StartupFailureKind.BuildFailed,
                             "csc.exe reported success but did not produce " + temp);
@@ -1043,42 +1056,35 @@ namespace Studio
                 "All Studio desktop build slots are in use. Close older Studio windows and retry.");
         }
 
-        static string ComputeSignature(List<string> files)
+        // Share desktop/build.ps1's .inputs format so either builder can reuse the other's output.
+        string ComputeSignature(List<string> files)
         {
+            int prefix = root.TrimEnd(Path.DirectorySeparatorChar).Length;
             var unique = files.Select(f => Path.GetFullPath(f)).Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-            var records = new StringBuilder();
+            var records = new List<string>();
             foreach (string file in unique) {
                 string hash;
                 using (var sha = SHA256.Create())
                 using (var stream = File.OpenRead(file))
-                    hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-                records.Append(file).Append('|').Append(File.GetLastWriteTimeUtc(file).Ticks)
-                    .Append('|').Append(hash).Append('\n');
+                    hash = BitConverter.ToString(sha.ComputeHash(stream));
+                records.Add(file.Substring(prefix) + "|" + File.GetLastWriteTimeUtc(file).Ticks + "|" + hash);
             }
-            using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(records.ToString()))).Replace("-", "");
+            return String.Join(Environment.NewLine, records);
         }
 
         static bool BuildStampMatches(string path, string signature)
         {
             try {
-                string stamp = path + ".bootstrap.inputs";
-                return File.Exists(stamp) && File.ReadAllText(stamp) == signature;
-            } catch (Exception) { return false; }
-        }
-
-        static bool IsNewerThanInputs(string path, List<string> inputs)
-        {
-            try {
-                DateTime built = File.GetLastWriteTimeUtc(path);
-                return inputs.All(f => File.GetLastWriteTimeUtc(f) <= built);
+                string stamp = path + ".inputs";
+                return File.Exists(stamp) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(path)
+                    && File.ReadAllText(stamp) == signature;
             } catch (Exception) { return false; }
         }
 
         static void WriteBuildStamp(string path, string signature)
         {
-            try { File.WriteAllText(path + ".bootstrap.inputs", signature, new UTF8Encoding(false)); }
+            try { File.WriteAllText(path + ".inputs", signature, new UTF8Encoding(false)); }
             catch (Exception) { }
         }
 
@@ -1148,7 +1154,8 @@ namespace Studio
             return false;
         }
 
-        void RunTool(string display, string executable, string arguments, string workingDirectory, int timeoutMs)
+        void RunTool(string display, string executable, string arguments, string workingDirectory, int timeoutMs,
+            string tempDirectory = null)
         {
             Log("Running " + display + "...");
             var info = new ProcessStartInfo(executable, arguments) {
@@ -1156,6 +1163,11 @@ namespace Studio
                 RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
             };
+            // csc stages intermediate files in TEMP even when /out is writable.
+            if (tempDirectory != null) {
+                info.EnvironmentVariables["TEMP"] = tempDirectory;
+                info.EnvironmentVariables["TMP"] = tempDirectory;
+            }
             var output = new StringBuilder();
             var error = new StringBuilder();
             object sync = new object();

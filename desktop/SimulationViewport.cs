@@ -204,7 +204,7 @@ namespace Studio
             camera.UpDirection = up;
         }
 
-        // Purely a pose glyph, never used for collision, dimensions or sensor data.
+        // Visual only. Keep these local boxes in sync with drive_colliders.py (mm).
         static Model3DGroup Marker()
         {
             var model = new Model3DGroup();

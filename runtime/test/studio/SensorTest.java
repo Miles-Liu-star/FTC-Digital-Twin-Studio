@@ -108,7 +108,7 @@ final class SensorTest {
         check(!touch.isPressed() && color.red() > color.green() && color.alpha() > 0, "initial observation");
         check(color.getI2cAddress().get7Bit() == 0x52 && odo.getDeviceClient().getI2cAddress().get7Bit() == 0x31,
                 "driver addresses");
-        var left = List.of(map.dcMotor.get("lf"),map.dcMotor.get("lb"));
+        var right = List.of(map.dcMotor.get("rf"),map.dcMotor.get("rb"));
         map.dcMotor.get("lf").setDirection(DcMotorSimple.Direction.REVERSE);
         map.dcMotor.get("rf").setDirection(DcMotorSimple.Direction.REVERSE);
         for (var m : map.getAll(DcMotor.class)) m.setPower(1);
@@ -122,7 +122,10 @@ final class SensorTest {
         robot.advance(.25);
         check(!touch.isPressed() && color.red() == 0 && laser.getDistance(MM) == DistanceSensor.distanceOutOfRange,
                 "out of range");
-        for (var m : left) m.setPower(-1);
+        // The range run now ends against the hive bar. Back clear before testing free yaw.
+        for (var m : map.getAll(DcMotor.class)) m.setPower(-1);
+        robot.advance(.25);
+        for (var m : right) m.setPower(1);
         robot.advance(.2);
         odo.update();
         double heading = imu.getRobotYawPitchRollAngles().getYaw(RADIANS);

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Media.Imaging;
 
 namespace Studio
@@ -84,6 +85,39 @@ namespace Studio
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var file = File.Create(Path.Combine(folder, fileName))) png.Save(file);
+        }
+
+        public sealed class ContactLayer
+        {
+            public double[][] boxes { get; set; }
+            public double[] z { get; set; }
+        }
+
+        public sealed class Contacts
+        {
+            public ContactLayer[] layers { get; set; }
+        }
+
+        static void CheckChassis(ModelVisual3D robot, SensorView.Pose pose)
+        {
+            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"classes\studio\hardware\drive.json");
+            var contacts = new System.Web.Script.Serialization.JavaScriptSerializer()
+                .Deserialize<Contacts>(File.ReadAllText(path));
+            var visuals = ((Model3DGroup)robot.Content).Children.Select(child => child.Bounds).ToList();
+            foreach (var layer in contacts.layers) foreach (var box in layer.boxes) {
+                int match = visuals.FindIndex(v =>
+                    Math.Abs((v.X+v.SizeX/2)*1000-box[0]) < 1e-6 && Math.Abs((v.Y+v.SizeY/2)*1000-box[1]) < 1e-6 &&
+                    Math.Abs(v.SizeX*1000-box[2]) < 1e-6 && Math.Abs(v.SizeY*1000-box[3]) < 1e-6 &&
+                    Math.Abs(v.Z*1000-layer.z[0]) < 1e-6 && Math.Abs((v.Z+v.SizeZ)*1000-layer.z[1]) < 1e-6);
+                if (match < 0) throw new Exception("Collision box differs from WPF chassis");
+                visuals.RemoveAt(match);
+            }
+            var corner = robot.Transform.Transform(new Point3D(.187,.213,0));
+            double c = Math.Cos(pose.headingRad), s = Math.Sin(pose.headingRad);
+            if (visuals.Count != 0 || Math.Abs(corner.X*1000-pose.xMm-187*c+213*s) > 1e-6 ||
+                Math.Abs(corner.Y*1000-pose.yMm-187*s-213*c) > 1e-6)
+                throw new Exception("Chassis pose or geometry mismatch");
+            Console.WriteLine("PASS WPF chassis bounds and rotated wheel corner match Java collision geometry");
         }
 
         static async Task Continuity(string folder)
@@ -183,6 +217,9 @@ namespace Studio
             }
             if (previous <= initial || pose == Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
                 imu == Field("Heading") || x == Field("X (mm)")) throw new Exception("Stale pose, motors or sensors");
+            var currentPose = run.Latest.pose;
+            viewport.Update(currentPose);
+            CheckChassis((ModelVisual3D)robot, currentPose);
 
             Console.WriteLine("PASS V3 one field, camera, 20 mode switches + Tab round trips + repeats, both modes, blocked WPF " +
                 startOfBlock + " -> " + latest.tick + ", end " + previous + ", encoder " + encoder + " -> " +

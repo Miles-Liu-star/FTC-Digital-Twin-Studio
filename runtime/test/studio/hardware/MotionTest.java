@@ -94,6 +94,35 @@ public final class MotionTest {
         check(stopped.equals(pose()), "robot moved after STOP");
     }
 
+    private void blocked() {
+        powers(1, 1, 1, 1);
+        for (int i = 0; i < 60; i++) robot.advance(.02);
+        odo.update();
+        near(390.85, pose().xMm(), .001);
+        near(pose().xMm(), odo.getPosX(MM), .04);
+        int ticks = bl.getCurrentPosition();
+        for (int i = 0; i < 50; i++) robot.advance(.02);
+        odo.update();
+        check(bl.getCurrentPosition() > ticks, "contact froze the drive shafts");
+        near(0, odo.getVelX(MM), 1e-6);
+        near(pose().xMm(), odo.getPosX(MM), .04);
+        powers(-1, -1, 1, 1);
+        for (int i = 0; i < 50; i++) robot.advance(.02);
+        odo.update();
+        near(0, pose().headingRad(), 1e-6);
+        near(pose().headingRad(), imu.getRobotYawPitchRollAngles().getYaw(RADIANS), 1e-6);
+        near(pose().headingRad(), odo.getHeading(RADIANS), 1e-6);
+        near(0, imu.getRobotAngularVelocity(RADIANS).zRotationRate, 1e-6);
+        powers(-1, -1, -1, -1);
+        for (int i = 0; i < 12; i++) robot.advance(.02);
+        odo.update();
+        check(pose().xMm() < 200, "could not back off bar");
+        near(pose().xMm(), odo.getPosX(MM), .15);
+        near(pose().headingRad(), odo.getHeading(RADIANS), 1e-6);
+        robot.stop();
+        System.out.println("PASS contact through drive shafts, world pose, SDK Pinpoint and IMU, reverse release");
+    }
+
     private void turn(boolean slope) {
         powers(-1, -1, 1, 1);
         robot.advance(0.1);
@@ -147,6 +176,7 @@ public final class MotionTest {
         new MotionTest(config).translation(false);
         new MotionTest(config).translation(true);
         new MotionTest(config).turn(false);
+        new MotionTest(config).blocked();
         var profile = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
         var drive = profile.getAsJsonObject("drive");
         drive.addProperty("gradeX", 0.15);

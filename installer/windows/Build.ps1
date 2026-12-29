@@ -28,6 +28,8 @@ foreach ($folder in 'visual','collision','config') {
     Copy-Item -LiteralPath "$root\$field\$folder" -Destination "$image\$field" -Recurse
 }
 # Clean source tree. No stale classes, personal profiles or running developer binaries.
+[IO.Directory]::CreateDirectory("$src\$field\collision") | Out-Null
+Copy-Item -LiteralPath "$root\$field\collision\drive.json" -Destination "$src\$field\collision"
 Copy-Item -LiteralPath "$root\studio.ps1" -Destination $src
 Copy-Item -LiteralPath "$root\tools\SdkAdapter.java" -Destination "$src\tools"
 Copy-Item -LiteralPath "$root\runtime\src" -Destination "$src\runtime" -Recurse

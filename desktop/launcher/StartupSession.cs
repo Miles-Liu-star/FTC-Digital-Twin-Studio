@@ -67,7 +67,8 @@ namespace Studio
                     ShellIdentity.Name, "Logs")
                 : Path.GetFullPath(configured);
             string temp = Path.Combine(Path.GetTempPath(), ShellIdentity.Name, "Logs");
-            foreach (string directory in new[] { local, temp }) {
+            string projectLogs = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".build", "Logs");
+            foreach (string directory in new[] { local, temp, projectLogs }) {
                 if (String.IsNullOrEmpty(directory)) continue;
                 try {
                     Directory.CreateDirectory(directory);
@@ -224,6 +225,8 @@ namespace Studio
                 StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
             };
             info.EnvironmentVariables["FTC_STUDIO_SUPERVISED"] = activation;
+            if (!String.IsNullOrEmpty(logDirectory))
+                info.EnvironmentVariables["FTC_STUDIO_LOG_DIR"] = logDirectory;
             using (var child = new Process { StartInfo = info }) {
                 child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs eventArgs) {
                     HandleStudioLine(eventArgs.Data);

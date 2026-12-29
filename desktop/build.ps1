@@ -22,8 +22,10 @@ function Invoke-StudioCompiler($target, $files) {
 }
 
 function Get-StudioFingerprint($inputs) {
-    # Include additions, deletions and replacements preserving timestamps.
-    $records = foreach ($file in ($inputs | Sort-Object FullName -Unique)) {
+    # Use the same ordering as EnvironmentBootstrap.ComputeSignature regardless of system locale.
+    $ordered = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($file in $inputs) { $ordered[$file.FullName] = $file }
+    $records = foreach ($file in $ordered.Values) {
         $sha = [Security.Cryptography.SHA256]::Create()
         $stream = $file.OpenRead()
         try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)) }
@@ -36,6 +38,7 @@ function Get-StudioFingerprint($inputs) {
 function Test-StudioBinary($path, $signature) {
     $stamp = Join-Path $output ([IO.Path]::GetFileName($path) + '.inputs')
     return ($Incremental -and [IO.File]::Exists($path) -and [IO.File]::Exists($stamp) -and
+        [IO.File]::GetLastWriteTimeUtc($stamp) -ge [IO.File]::GetLastWriteTimeUtc($path) -and
         [IO.File]::ReadAllText($stamp) -ceq $signature)
 }
 
