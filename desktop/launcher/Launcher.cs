@@ -32,6 +32,7 @@ namespace Studio
             this.activation = activation;
             using (var source = typeof(Launcher).Assembly.GetManifestResourceStream("Splash.xaml"))
                 view = (Window)XamlReader.Load(source);
+            view.Language = XmlLanguage.GetLanguage(System.Globalization.CultureInfo.CurrentUICulture.IetfLanguageTag);
             view.Title = Find<TextBlock>("Product").Text = ShellIdentity.Name;
             view.Icon = Find<Image>("Logo").Source = Find<Image>("SmallLogo").Source = Brand.Logo;
             stage = Find<TextBlock>("Stage");
@@ -190,6 +191,7 @@ namespace Studio
                     ? new Mutex(false, @"Local\" + ShellIdentity.AppId + ".Installed") : null)
                 using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, activation, out owner)) {
                     if (!owner) { signal.Set(); return 0; }
+                    Brand.InitializeLanguage();
                     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     var launcher = new Launcher(args, activation);
                     app.Startup += delegate { launcher.Start(); };

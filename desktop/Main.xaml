@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window Language="zh-CN" InputMethod.IsInputMethodEnabled="False" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="FTC Digital Twin Studio" Width="1440" Height="940" MinWidth="1020" MinHeight="660"
         WindowStartupLocation="CenterScreen" Background="#F0F3F8" Foreground="#172944"
         FontFamily="Segoe UI,Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True"
@@ -21,6 +21,9 @@
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MonitorCaption" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Foreground" Value="#F3CED3"/>
         </Style>
         <Style x:Key="Number" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14"/>
@@ -181,14 +184,14 @@
             </Setter>
         </Style>
         <DataTemplate x:Key="Motor">
-            <Border BorderBrush="#EDF1F6" BorderThickness="0,0,0,1">
+            <Border BorderBrush="#32FFFFFF" BorderThickness="0,0,0,1">
                 <Grid Height="28">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.26*"/><ColumnDefinition Width="1.26*"/>
                         <ColumnDefinition Width="0.91*"/><ColumnDefinition Width="0.86*"/>
                     </Grid.ColumnDefinitions>
                     <DockPanel Margin="0,0,12,0">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Direction}" Style="{StaticResource Caption}"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Direction}" Style="{StaticResource MonitorCaption}"/>
                         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontFamily="Consolas"
                                    FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </DockPanel>
@@ -196,7 +199,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="48"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.ColumnSpan="2" Background="#E6ECF5" Height="6" CornerRadius="2"/>
+                        <Border Grid.ColumnSpan="2" Background="#485E5360" Height="6" CornerRadius="2"/>
                         <Border Grid.Column="1" Background="{Binding Color}" Height="6" CornerRadius="2">
                             <Border.RenderTransform><ScaleTransform ScaleX="{Binding Power}"/></Border.RenderTransform>
                         </Border>
@@ -223,18 +226,16 @@
             </Grid>
         </DataTemplate>
     </Window.Resources>
-    <Grid Focusable="True">
+    <Grid Focusable="True" InputMethod.IsInputMethodEnabled="False">
     <DockPanel Name="Workspace" Focusable="True" InputMethod.IsInputMethodEnabled="False" Background="#F0F3F8">
       <Grid>
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Name="MainSurface">
-        <Border Name="ModeBarHost" DockPanel.Dock="Top" Background="White" Padding="14,8">
+        <Border Name="ModeBarHost" DockPanel.Dock="Top" Background="White" Padding="168,8,14,8">
             <DockPanel>
                 <Image Name="StudioLogo" Width="31" Height="31" Margin="0,0,10,0"
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                 <TextBlock Text="FTC Digital Twin Studio" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16" Margin="0,0,16,0"/>
-                <Button Name="OutputMode" Content="Output Monitor" Padding="10,7"/>
-                <Button Name="DriverMode" Content="Driver Station" Padding="10,7" Margin="3,0,0,0"/>
                 <Button DockPanel.Dock="Right" Name="Browse" Margin="4,0,0,0" Padding="10,7"
                         MaxWidth="215" ToolTipService.ShowOnDisabled="True">
                     <Button.Style>
@@ -270,7 +271,7 @@
             <DockPanel>
                 <TextBlock Text="OpMode" Foreground="#C4D1E4" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <Button Name="OpenStation" DockPanel.Dock="Right" Content="Tab  显示驾驶站" Padding="10,7"
-                        Background="#334E71" Foreground="White" BorderBrush="#547190" ToolTip="Tab 仅切换驾驶站浮层"/>
+                        Background="#334E71" Foreground="White" BorderBrush="#547190" ToolTip="Tab 显示或隐藏当前面板"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Name="StatusBox" Background="#29436A" Padding="12,6" CornerRadius="5" Margin="14,0">
                         <TextBlock Name="Status" Foreground="White" Text="就绪" FontWeight="SemiBold"/>
@@ -301,11 +302,6 @@
             </DockPanel>
         </Border>
         <Grid Margin="10,9" ClipToBounds="True">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="64*"/>
-                <ColumnDefinition Name="MonitorWidth" Width="36*" MinWidth="416" MaxWidth="580"/>
-            </Grid.ColumnDefinitions>
-
             <Border Name="WorldPanel" Background="#142238" CornerRadius="8">
                 <Grid Margin="12,10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -313,7 +309,7 @@
                         <Button Name="RetryField" DockPanel.Dock="Right" Content="重试" Padding="9,4" Margin="6,0,0,0" Visibility="Collapsed"/>
                         <Button Name="CameraHome" DockPanel.Dock="Right" Content="全场" Padding="9,4"/>
                         <Button Name="CameraTop" DockPanel.Dock="Right" Content="俯视" Padding="9,4" Margin="0,0,6,0"/>
-                        <TextBlock Text="BIOBUZZ   /   2026–27" Foreground="White" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+                        <TextBlock Text="BIOBUZZ" Foreground="White" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
                         <TextBlock Name="FieldStatus" Foreground="#A4C4EB" Text="读取 CAD 网格…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0"/>
                     </DockPanel>
                     <Grid Name="OrbitSurface" Grid.Row="1" Background="Transparent" ClipToBounds="True" Focusable="True">
@@ -322,63 +318,10 @@
                     </Grid>
                     <StackPanel Name="PosePanel" Grid.Row="2">
                         <TextBlock Name="WorldPose" Foreground="#EDF5FF" FontFamily="Consolas" FontSize="14"/>
-                        <TextBlock Text="左键旋转   ·   右键平移   ·   滚轮缩放     |     示意底盘 · 平面运动学 · 无碰撞" Foreground="#A4B9D3" FontSize="12" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
-        <Grid Name="Monitor" Grid.Column="1" Margin="0">
-            <Grid.RowDefinitions><RowDefinition Height="1.45*"/><RowDefinition Height="8"/><RowDefinition/></Grid.RowDefinitions>
-            <Border Name="HardwarePanel" Margin="9,0,0,0" Style="{StaticResource Panel}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <TextBlock Text="虚拟硬件" Style="{StaticResource Title}"/>
-                        <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Right" Text="Live · HardwareMap"/>
-                    </DockPanel>
-                    <Grid>
-                        <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,28">
-                            <Canvas Width="88" Height="76" Margin="0,0,0,16">
-                                <Path Data="M44,2 L82,22 44,42 6,22Z" Fill="#E1EBFD" Stroke="#3668E8" StrokeThickness="2"/>
-                                <Path Data="M6,22 L6,53 44,73 82,53 82,22 M44,42 L44,73" Stroke="#3668E8" StrokeThickness="2"/>
-                                <Path Data="M16,39 L26,45 M16,45 L26,51" Stroke="#476180" StrokeThickness="2"/>
-                                <Ellipse Canvas.Left="61" Canvas.Top="41" Width="9" Height="9" Fill="#0DA293"/>
-                            </Canvas>
-                            <TextBlock Name="HardwareTitle" Text="等待硬件初始化" HorizontalAlignment="Center" Style="{StaticResource Title}"/>
-                            <TextBlock Name="HardwareHint" HorizontalAlignment="Center" Text="初始化后显示电机、编码器与舵机数据" Style="{StaticResource Caption}" Margin="0,7,0,0"/>
-                        </StackPanel>
-                        <ScrollViewer Name="Hardware" VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,6">
-                                    <StackPanel Name="ScenePreview" DockPanel.Dock="Right" Margin="10,0,0,0" Visibility="Collapsed"
-                                                ToolTip="视图跟随底盘中心。上方为世界 +X，左方为 +Y。箭头代表车头，圆点代表探头。">
-                                        <Image Name="SceneImage" Width="168" Height="132" Stretch="Uniform" AutomationProperties.Name="俯视传感器场景"/>
-                                        <TextBlock Text="探头与目标 · 每格 200 mm" Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                    <TextBlock Name="Sensors" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                                </DockPanel>
-                                <StackPanel Name="LiveInputs" Margin="0,0,0,9"/>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.26*"/><ColumnDefinition Width="1.26*"/>
-                                        <ColumnDefinition Width="0.91*"/><ColumnDefinition Width="0.86*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="电机 / 方向" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Column="1" Text="功率" TextAlignment="Right" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Column="2" Text="速度" ToolTip="tick/s" TextAlignment="Right" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Column="3" Text="编码器" ToolTip="tick" TextAlignment="Right" Style="{StaticResource Caption}"/>
-                                </Grid>
-                                <ItemsControl Name="Motors" ItemTemplate="{StaticResource Motor}"/>
-                                <TextBlock Text="舵机指令   /   — 表示尚未发送" Style="{StaticResource Caption}" Margin="0,14,0,4"/>
-                                <ItemsControl Name="Servos" ItemTemplate="{StaticResource Servo}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                </ItemsControl>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Grid>
-                </DockPanel>
-            </Border>
-            <Border Name="DiagnosticPanel" Grid.RowSpan="3" Panel.ZIndex="1" Style="{StaticResource Panel}" Visibility="Collapsed">
+            <Border Name="DiagnosticPanel" Panel.ZIndex="1" Style="{StaticResource Panel}" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <TextBlock Text="系统诊断" Style="{StaticResource Title}"/>
@@ -426,20 +369,6 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Grid.Row="2" Margin="9,0,0,0" Style="{StaticResource Panel}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <TextBlock Text="程序遥测" Name="Heading" Style="{StaticResource Title}"/>
-                        <TextBlock Name="Source" Style="{StaticResource Caption}" HorizontalAlignment="Right"
-                                   TextTrimming="CharacterEllipsis" Margin="14,0,0,0"/>
-                    </DockPanel>
-                    <TextBox Name="Log" IsReadOnly="True" IsReadOnlyCaretVisible="False" BorderThickness="0"
-                             Background="Transparent" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                             FontFamily="Consolas,Microsoft YaHei UI" FontSize="14" Foreground="#213C5B"
-                             TextBlock.LineHeight="21"/>
-                </DockPanel>
-            </Border>
-        </Grid>
         </Grid>
         </DockPanel>
         <Grid Name="Station" Grid.RowSpan="2" Panel.ZIndex="3" Visibility="Collapsed" Background="#24080713" TextElement.Foreground="White">
@@ -475,17 +404,13 @@
             <Border Grid.Row="2" Grid.ColumnSpan="2" Background="#290207">
                 <Border Height="{Binding ActualHeight, ElementName=InputPanel}" Margin="0,8"/>
             </Border>
-            <DockPanel Grid.ColumnSpan="2" Background="#352B2D" Margin="0,0,0,2">
-                <TextBlock Text="Driver Station" FontWeight="Bold" FontSize="18" Margin="20,0,8,0" VerticalAlignment="Center"/>
-                <Button Name="CloseStation" Content="Tab  隐藏驾驶站" DockPanel.Dock="Right" Margin="0,8,14,8"
+            <DockPanel Grid.ColumnSpan="2" Background="#352B2D">
+                <Border Width="168"/>
+                <Button Name="CloseStation" Content="Tab  隐藏面板" DockPanel.Dock="Right" Margin="0,8,14,8"
                         Background="#FFF0F0" Foreground="#790E19" FontWeight="SemiBold"/>
                 <Button Name="ConfigureRobot" DockPanel.Dock="Right" Content="Configure Robot" FontWeight="SemiBold"
                         Foreground="White" Background="#5B4044" BorderBrush="#95747A" Margin="0,5,14,5"
                         ToolTip="管理机器人配置。进入配置前将停止当前 OpMode。"/>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,14,0" VerticalAlignment="Center">
-                    <Button Name="OverlayOutputMode" Content="Output Monitor" Padding="10,7"/>
-                    <Button Name="OverlayDriverMode" Content="Driver Station" Padding="10,7" Margin="3,0,0,0"/>
-                </StackPanel>
                 <Grid>
                     <Path Data="M0,44 L34,0 H400 V44 Z" Stretch="Fill">
                         <Path.Fill>
@@ -499,7 +424,77 @@
                                ToolTip="本地虚拟机器人与 Java Runtime 的连接"/>
                 </Grid>
             </DockPanel>
-            <Grid Grid.Row="1" Margin="0,0,2,2" Background="#A03A040A">
+            <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#AD380409"/>
+            <Grid Name="Monitor" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="1.45*"/><RowDefinition Height="1"/><RowDefinition/></Grid.RowDefinitions>
+                <Border Grid.Row="1" Background="#906B363F"/>
+                <Border Name="HardwarePanel" Background="Transparent" BorderThickness="0" CornerRadius="0" Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <TextBlock Text="虚拟硬件" Style="{StaticResource Title}"/>
+                            <TextBlock Style="{StaticResource MonitorCaption}" HorizontalAlignment="Right" Text="Live · HardwareMap"/>
+                        </DockPanel>
+                        <Grid>
+                            <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,28">
+                                <Canvas Width="88" Height="76" Margin="0,0,0,16">
+                                    <Path Data="M44,2 L82,22 44,42 6,22Z" Fill="#E1EBFD" Stroke="#3668E8" StrokeThickness="2"/>
+                                    <Path Data="M6,22 L6,53 44,73 82,53 82,22 M44,42 L44,73" Stroke="#3668E8" StrokeThickness="2"/>
+                                    <Path Data="M16,39 L26,45 M16,45 L26,51" Stroke="#476180" StrokeThickness="2"/>
+                                    <Ellipse Canvas.Left="61" Canvas.Top="41" Width="9" Height="9" Fill="#0DA293"/>
+                                </Canvas>
+                                <TextBlock Name="HardwareTitle" Text="等待硬件初始化" HorizontalAlignment="Center" Style="{StaticResource Title}"/>
+                                <TextBlock Name="HardwareHint" HorizontalAlignment="Center" Text="初始化后显示电机、编码器与舵机数据" Style="{StaticResource MonitorCaption}" Margin="0,7,0,0"/>
+                            </StackPanel>
+                            <ScrollViewer Name="Hardware" Foreground="White" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel Name="ScenePreview" DockPanel.Dock="Right" Margin="10,0,0,0" Visibility="Collapsed"
+                                                    ToolTip="视图跟随底盘中心。上方为世界 +X，左方为 +Y。箭头代表车头，圆点代表探头。">
+                                            <Image Name="SceneImage" Width="168" Height="132" Stretch="Uniform" AutomationProperties.Name="俯视传感器场景"/>
+                                            <TextBlock Text="探头与目标 · 每格 200 mm" Style="{StaticResource MonitorCaption}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Name="Sensors" Style="{StaticResource MonitorCaption}" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <StackPanel Name="LiveInputs" Margin="0,0,0,9"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.26*"/><ColumnDefinition Width="1.26*"/>
+                                            <ColumnDefinition Width="0.91*"/><ColumnDefinition Width="0.86*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="电机 / 方向" Style="{StaticResource MonitorCaption}"/>
+                                        <TextBlock Grid.Column="1" Text="功率" TextAlignment="Right" Style="{StaticResource MonitorCaption}"/>
+                                        <TextBlock Grid.Column="2" Text="速度" ToolTip="tick/s" TextAlignment="Right" Style="{StaticResource MonitorCaption}"/>
+                                        <TextBlock Grid.Column="3" Text="编码器" ToolTip="tick" TextAlignment="Right" Style="{StaticResource MonitorCaption}"/>
+                                    </Grid>
+                                    <ItemsControl Name="Motors" ItemTemplate="{StaticResource Motor}"/>
+                                    <TextBlock Text="舵机指令   /   — 表示尚未发送" Style="{StaticResource MonitorCaption}" Margin="0,14,0,4"/>
+                                    <ItemsControl Name="Servos" ItemTemplate="{StaticResource Servo}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="2" Background="Transparent" BorderThickness="0" CornerRadius="0" Style="{StaticResource Panel}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <TextBlock Text="程序遥测" Name="Heading" Foreground="White" Style="{StaticResource Title}"/>
+                            <TextBlock Name="Source" Foreground="#F1C3C7" Style="{StaticResource MonitorCaption}" HorizontalAlignment="Right"
+                                       TextTrimming="CharacterEllipsis" Margin="14,0,0,0"/>
+                        </DockPanel>
+                        <TextBox Name="Log" IsReadOnly="True" IsReadOnlyCaretVisible="False" BorderThickness="0"
+                                 Background="Transparent" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                 FontFamily="Consolas,Microsoft YaHei UI" FontSize="14" Foreground="White"
+                                 TextBlock.LineHeight="21"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <Grid Name="DriverBody" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid Name="DriverControls">
                 <Grid.RowDefinitions><RowDefinition Height="0.55*" MinHeight="87" MaxHeight="160"/><RowDefinition Height="56"/><RowDefinition/></Grid.RowDefinitions>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width=".87*"/><ColumnDefinition Width="2"/><ColumnDefinition Width="1.13*"/></Grid.ColumnDefinitions>
@@ -577,7 +572,7 @@
                     </Viewbox>
                 </Grid>
             </Grid>
-            <Grid Grid.Column="1" Grid.Row="1" Background="#C2370308" Margin="0,0,0,2">
+            <Grid Name="DriverTelemetry" Grid.Column="1">
                 <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <DockPanel Background="#53060E">
                     <Border Name="RuntimeBand" Padding="20,0" Background="#79141E" DockPanel.Dock="Right" MinWidth="175">
@@ -637,6 +632,7 @@
                                  MaxHeight="100" Margin="15,0,12,8" AutomationProperties.Name="Runtime Errors"/>
                     </StackPanel>
                 </Border>
+            </Grid>
             </Grid>
             <Border Name="ModePicker" KeyboardNavigation.TabNavigation="Cycle" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#99000000" Padding="20" TextElement.Foreground="#222222">
                 <Border MaxWidth="500" MaxHeight="480" Background="#FAFAFA" VerticalAlignment="Center">
@@ -698,6 +694,9 @@
                 </Border>
             </Border>
         </Grid>
+        <Button Name="ModeToggle" Panel.ZIndex="5" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Width="140" Height="36" Margin="14,8,0,0" Background="#91303D" Foreground="White"
+                FontWeight="SemiBold" Content="Driver Station"/>
         <Border Name="InputPanel" Grid.Row="1" Panel.ZIndex="4" Margin="10,0,10,8" Style="{StaticResource Panel}" Padding="12,6">
             <StackPanel>
                 <DockPanel>
@@ -740,6 +739,6 @@
         </Border>
       </Grid>
     </DockPanel>
-    <Grid Name="ConfigureHost" Visibility="Collapsed" InputMethod.IsInputMethodEnabled="True"/>
+    <Grid Name="ConfigureHost" Visibility="Collapsed"/>
     </Grid>
 </Window>

@@ -108,10 +108,12 @@ namespace Studio
             };
             navigation.Click += delegate { ToggleOverlay(); };
             Get<Button>("CloseStation").Click += delegate { ToggleOverlay(); };
-            Get<Button>("OverlayDriverMode").Click += delegate { SetMode(true); };
-            Get<Button>("OverlayOutputMode").Click += delegate { SetMode(false); };
-            Get<Button>("DriverMode").Click += delegate { SetMode(true); };
-            Get<Button>("OutputMode").Click += delegate { SetMode(false); };
+            Get<Button>("ModeToggle").Click += delegate {
+                driving = !driving;
+                showingStation = true;
+                showingDiagnostics = false;
+                Navigate();
+            };
             Get<Button>("PadDetails").Click += delegate { details = !details; Navigate(); };
             diagnostics.Click += delegate {
                 showingDiagnostics = !showingDiagnostics;
@@ -126,15 +128,9 @@ namespace Studio
 
         bool restoreOverlay;
 
-        void SetMode(bool driver)
-        {
-            driving = driver;
-            showingDiagnostics = false;
-            Navigate();
-        }
-
         internal void ToggleOverlay()
         {
+            showingDiagnostics = false;
             showingStation = !showingStation;
             Navigate();
         }
@@ -208,6 +204,7 @@ namespace Studio
         void ClosePicker()
         {
             if (picker.IsKeyboardFocusWithin && window.IsActive) Keyboard.Focus((IInputElement)window.Content);
+            Get<Button>("ModeToggle").IsEnabled = true;
             picker.Visibility = Visibility.Collapsed;
         }
 
@@ -242,6 +239,7 @@ namespace Studio
             if (!modes.IsEnabled || picker.Visibility == Visibility.Visible) return;
             pickerKind = kind;
             Get<TextBlock>("PickerTitle").Text = kind == "Autonomous" ? "Select Auto" : "Select TeleOp";
+            Get<Button>("ModeToggle").IsEnabled = false;
             picker.Visibility = Visibility.Visible;
             if (search.Text.Length == 0) Filter();
             else search.Clear();
@@ -318,10 +316,9 @@ namespace Studio
             bool visible = showingStation;
             var panel = Get<Grid>("Station");
 
-            if (!visible) {
-                ClosePicker();
-                if (panel.IsKeyboardFocusWithin && window.IsActive) Keyboard.Focus((IInputElement)window.Content);
-            }
+            if (!visible || !driving) ClosePicker();
+            if (!visible && panel.IsKeyboardFocusWithin && window.IsActive)
+                Keyboard.Focus((IInputElement)window.Content);
             var main = Get<DockPanel>("MainSurface");
             if (visible && panel.Visibility != Visibility.Visible) {
                 if (window.IsActive && main.IsKeyboardFocusWithin) Keyboard.Focus((IInputElement)window.Content);
@@ -336,33 +333,19 @@ namespace Studio
             Get<DockPanel>("FieldTools").Opacity = Get<StackPanel>("PosePanel").Opacity =
                 Get<TextBlock>("WorkspaceNotice").Opacity = visible ? 0 : 1;
             Get<Border>("MonitorBar").Opacity = Get<Border>("ModeBarHost").Opacity =
-                Get<Grid>("Monitor").Opacity = visible ? 0 : 1;
-            navigation.Content = visible ? "Tab  隐藏驾驶站" : "Tab  显示驾驶站";
-            bool monitor = !driving || showingDiagnostics;
-            Grid.SetColumnSpan(Get<Border>("WorldPanel"), monitor ? 1 : 2);
-            Get<Grid>("Monitor").Visibility = monitor ? Visibility.Visible : Visibility.Collapsed;
-            var width = Get<ColumnDefinition>("MonitorWidth");
-            width.MinWidth = !monitor ? 0 : showingDiagnostics ? 640 : 416;
-            width.MaxWidth = showingDiagnostics ? 860 : 580;
-            width.Width = new GridLength(showingDiagnostics ? 82 : 36, GridUnitType.Star);
-
+                visible ? 0 : 1;
+            var toggle = Get<Button>("ModeToggle");
+            toggle.Content = driving ? "Driver Station" : "Output Monitor";
+            toggle.ToolTip = driving ? "切换到 Output Monitor" : "切换到 Driver Station";
+            navigation.Content = driving ? "Tab  显示驾驶站" : "Tab  显示监视器";
+            Get<Grid>("DriverBody").Visibility = visible && driving ? Visibility.Visible : Visibility.Collapsed;
+            Get<Grid>("Monitor").Visibility = visible && !driving ? Visibility.Visible : Visibility.Collapsed;
             Get<Border>("DiagnosticPanel").Visibility = showingDiagnostics ? Visibility.Visible : Visibility.Collapsed;
             Get<Border>("HardwarePanel").Visibility = showingDiagnostics ? Visibility.Collapsed : Visibility.Visible;
             Get<Border>("InputPanel").Visibility = showingDiagnostics && !visible ? Visibility.Collapsed : Visibility.Visible;
             Get<StackPanel>("PadBody").Visibility = details ? Visibility.Visible : Visibility.Collapsed;
             Get<Button>("PadDetails").Content = details ? "收起手柄" : "手柄详情";
             diagnostics.Content = showingDiagnostics ? "返回" : "系统诊断";
-            Highlight(Get<Button>("DriverMode"), driving);
-            Highlight(Get<Button>("OutputMode"), !driving);
-            Highlight(Get<Button>("OverlayDriverMode"), driving);
-            Highlight(Get<Button>("OverlayOutputMode"), !driving);
-        }
-
-        static void Highlight(Button button, bool selected)
-        {
-            button.Background = selected ? Brushes.RoyalBlue : Brushes.WhiteSmoke;
-            button.Foreground = selected ? Brushes.White : Brushes.MidnightBlue;
-            button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
 }

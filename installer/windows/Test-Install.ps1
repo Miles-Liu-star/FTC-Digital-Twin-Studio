@@ -17,7 +17,7 @@ $links = @()
 $original = @{}
 function Assert-Result($condition, $message) { if (!$condition) { throw $message } }
 Assert-Result (![IO.Directory]::Exists($default) -and !(Test-Path -LiteralPath $key)) 'Existing installation. Stop.'
-Assert-Result (!(Test-Path -LiteralPath "$data\workspace.txt") -and !(Test-Path -LiteralPath "$data\config\robots\default\active.txt")) 'Use an account without an active project or profile.'
+Assert-Result (!(Test-Path -LiteralPath "$data\workspace.txt") -and !(Test-Path -LiteralPath "$data\config\workspace.path") -and !(Test-Path -LiteralPath "$data\config\robots\default\active.txt")) 'Use an account without an active project or profile.'
 Assert-Result (!$env:FTC_PROJECT -and !$env:FTC_STUDIO_LOG_DIR) 'Remove project and logging overrides before testing.'
 foreach ($folder in $folders) {
     $link = "$folder\$name.lnk"

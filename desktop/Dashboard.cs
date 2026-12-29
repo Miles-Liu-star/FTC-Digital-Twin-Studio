@@ -85,7 +85,7 @@ namespace Studio
         public void Display(string message, bool error = false)
         {
             heading.Text = error ? "运行错误" : "程序遥测";
-            heading.Foreground = error ? Brushes.Firebrick : Brushes.MidnightBlue;
+            heading.Foreground = error ? Brushes.LightSalmon : Brushes.White;
             if (log.Text == message) return;
             var scroll = error ? 0 : log.VerticalOffset;
             log.Text = message;
@@ -191,14 +191,14 @@ namespace Studio
                     slider.ValueChanged += delegate { lock (inputLock) inputs[name] = slider.Value; };
                     control = slider;
                 } else {
-                    var toggle = new CheckBox { Content = data.type == "touch" ? "Pressed" : "HIGH",
+                    var toggle = new CheckBox { Foreground = Brushes.White, Content = data.type == "touch" ? "Pressed" : "HIGH",
                         IsChecked = data.type == "touch" ? data.pressed : data.high, VerticalAlignment = VerticalAlignment.Center };
                     toggle.Click += delegate { lock (inputLock) inputs[name] = toggle.IsChecked == true; };
                     control = toggle;
                 }
                 AutomationProperties.SetName(control,name);
                 if (data.source == "SCENE") {
-                    var follow = new CheckBox { Content = "跟随场景", IsChecked = true, Margin = new Thickness(10,0,0,0),
+                    var follow = new CheckBox { Foreground = Brushes.White, Content = "跟随场景", IsChecked = true, Margin = new Thickness(10,0,0,0),
                         VerticalAlignment = VerticalAlignment.Center };
                     control.IsEnabled = false;
                     follow.Click += delegate {

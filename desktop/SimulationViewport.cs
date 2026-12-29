@@ -118,7 +118,7 @@ namespace Studio
                         if (index+1 == count) {
                             Field = model;
                             Camera();
-                            status.Text = "am-5850   ·   993 件";
+                            status.Text = String.Empty;
                             FieldAsset.Log("Ready modules=" + count + " ms=" + clock.ElapsedMilliseconds +
                                 " tier=" + (RenderCapability.Tier >> 16) + " loads=" + FieldAsset.Loads);
                         }
@@ -150,7 +150,7 @@ namespace Studio
             offset.OffsetX = value == null ? 0 : value.xMm / 1000;
             offset.OffsetY = value == null ? 0 : value.yMm / 1000;
             heading.Angle = value == null ? 0 : value.headingRad * 180 / Math.PI;
-            pose.Text = value == null ? "等待 Java 位姿  ·  原点标记" :
+            pose.Text = value == null ? "X  —    Y  —    Heading  —" :
                 String.Format("X  {0:F1} mm    Y  {1:F1} mm    Heading  {2:F1}°", value.xMm, value.yMm, heading.Angle);
         }
 

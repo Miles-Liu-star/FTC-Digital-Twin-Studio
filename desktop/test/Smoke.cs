@@ -65,7 +65,7 @@ namespace Studio
             root.Measure(size);
             root.Arrange(new Rect(size));
             root.UpdateLayout();
-            if (Get<DockPanel>("Workspace").Visibility == Visibility.Visible && Get<Grid>("Station").Visibility == Visibility.Visible) {
+            if (Get<DockPanel>("Workspace").Visibility == Visibility.Visible && Get<Grid>("DriverBody").Visibility == Visibility.Visible) {
                 if (Get<Grid>("Station").RenderSize != size) throw new Exception("Overlay is not full window");
                 foreach (string name in new[] { "Gamepad1", "Gamepad2", "StationReset", "StationTelemetry" }) {
                     var element = Get<FrameworkElement>(name);
@@ -136,15 +136,36 @@ namespace Studio
                 latest.hardware["imu"].yaw == null) throw new Exception("Simulation depends on WPF");
             int previous = initial;
             for (int i=0; i<20; i++) {
-                var before = monitor.Visibility;
-                bool show = i%2 != 0;
+                var body = Get<Grid>("DriverBody");
+                var toggle = Get<Button>("ModeToggle");
+                var mode = toggle.Content;
                 if (!studio.HandleTab(world,false) || !studio.HandleTab(world,true) ||
-                    (panel.Visibility == Visibility.Visible) != show || monitor.Visibility != before)
+                    panel.Visibility == Visibility.Visible || toggle.Content != mode ||
+                    !studio.HandleTab(world,false) || panel.Visibility != Visibility.Visible)
                     throw new Exception("Tab changed mode or repeated");
-                bool driver = (i/2)%2 == 1;
-                Click((show ? "Overlay" : "") + (driver ? "DriverMode" : "OutputMode"));
-                if ((panel.Visibility == Visibility.Visible) != show ||
-                    (monitor.Visibility == Visibility.Visible) == driver) throw new Exception("Mode changed overlay");
+                var root = (FrameworkElement)window.Content;
+                var size = new Size(1240,850);
+                root.Measure(size);
+                root.Arrange(new Rect(size));
+                root.UpdateLayout();
+                var fieldSize = world.RenderSize;
+                var bounds = new Rect(new Point(),size);
+                var current = i%2 == 0 ? body : monitor;
+                var next = i%2 == 0 ? monitor : body;
+                var region = current.TransformToAncestor(root).TransformBounds(new Rect(current.RenderSize));
+                Click("ModeToggle");
+                root.UpdateLayout();
+                if (current.Visibility != Visibility.Collapsed || next.Visibility != Visibility.Visible ||
+                    (string)toggle.Content != (next == monitor ? "Output Monitor" : "Driver Station") ||
+                    panel.RenderSize != size || region.Width != bounds.Width || world.RenderSize != fieldSize ||
+                    next.TransformToAncestor(root).TransformBounds(new Rect(next.RenderSize)) != region)
+                    throw new Exception("Overlay geometry or mode mismatch");
+                if (next == body) {
+                    var left = Get<Grid>("DriverControls");
+                    var right = Get<Grid>("DriverTelemetry");
+                    if (left.TranslatePoint(new Point(left.ActualWidth,0),body) != right.TranslatePoint(new Point(),body))
+                        throw new Exception("Driver Station seam");
+                }
                 await Task.Delay(42);
                 int tick = Int32.Parse(Tick.Split(' ')[0]);
                 if (tick < previous || studio.client != run || run.Recording != recording ||
@@ -152,13 +173,13 @@ namespace Studio
                     Field("State") != "RUNNING" || Get<TextBox>("StationTelemetry").Text != Log)
                     throw new Exception("Runtime or world replaced");
                 previous = tick;
-                if (i == 0 || i == 2 || i == 3)
-                    Snapshot(folder, i==0 ? "output-v3.png" : i==2 ? "driver-v3.png" : "overlay-v3.png");
+                if (i == 0 || i == 1 || i == 3)
+                    Snapshot(folder, i==0 ? "output-v3.png" : i==1 ? "driver-v3.png" : "overlay-v3.png");
             }
             if (previous <= initial || pose == Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
                 imu == Field("Heading") || x == Field("X (mm)")) throw new Exception("Stale pose, motors or sensors");
-            Click("OverlayOutputMode");
-            Console.WriteLine("PASS V3 one field, camera, 20 Tab toggles + repeats, both modes, blocked WPF " +
+
+            Console.WriteLine("PASS V3 one field, camera, 20 mode switches + Tab round trips + repeats, both modes, blocked WPF " +
                 startOfBlock + " -> " + latest.tick + ", end " + previous + ", encoder " + encoder + " -> " +
                 Field("Encoder") + ", yaw " + imu + " -> " + Field("Heading") + ", X " + x + " -> " + Field("X (mm)"));
         }
@@ -260,8 +281,9 @@ namespace Studio
             Click("StationInit");
             Click("StationStop");
             await WaitFor(() => runtime.Text == "STOPPED" && Get<Button>("StationInit").IsEnabled);
-            Click("OpenStation");
+            Click("ModeToggle");
             if (Get<Grid>("Monitor").Visibility != Visibility.Visible) throw new Exception("Cannot return to monitor");
+            Click("CloseStation");
             Console.WriteLine("PASS Driver Station selection, live telemetry, controls, layouts, navigation and both reset paths");
         }
 
@@ -498,7 +520,30 @@ namespace Studio
             string root = Directory.GetCurrentDirectory();
             string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-check");
             string dir = Directory.CreateDirectory(Path.Combine(output, "empty-" + Guid.NewGuid().ToString("N"))).FullName;
-            string cache = Path.Combine(dir, "workspace.txt");
+            string cache = Path.Combine(dir, "config", "workspace.path");
+            var legacy = Path.Combine(dir, "workspace.txt");
+            string other = Path.GetFullPath("runtime/fixtures/linear");
+            string alternate = Path.GetFullPath("runtime/fixtures/configure");
+            File.WriteAllText(legacy, other + Environment.NewLine);
+            var migration = new WorkspaceHistory(root, cache, legacy);
+            if (migration.Restore() != other || File.Exists(cache)) throw new Exception("Legacy restore mutated configuration");
+            Parallel.For(0, 12, i => migration.Remember(i%2 == 0 ? other : alternate));
+            var winner = migration.Restore();
+            if (winner != other && winner != alternate) throw new Exception("Concurrent workspace update corrupted selection");
+            using (File.Open(cache, FileMode.Open, FileAccess.Read, FileShare.None)) {
+                if (migration.Restore() != migration.TestProject || migration.ReadError == null)
+                    throw new Exception("Locked workspace read not reported");
+                try {
+                    migration.Remember(migration.TestProject);
+                    throw new Exception("Unexpected locked write");
+                } catch (IOException) { }
+            }
+            if (migration.Restore() != winner || Directory.GetFiles(Path.GetDirectoryName(cache), "*.tmp").Length != 0)
+                throw new Exception("Failed workspace update lost previous selection");
+            migration.Remember(migration.TestProject);
+            if (migration.Restore() != migration.TestProject || migration.Invalid) throw new Exception("Legacy path resurrected");
+            Console.WriteLine("PASS workspace legacy, 12 concurrent writers, exclusive lock, cleanup and explicit reset");
+            cache = Path.Combine(dir, "fresh", "workspace.path");
             var history = new WorkspaceHistory(root, cache);
             var clean = (string[])args.Clone();
             clean[2] = history.Restore();
@@ -548,6 +593,14 @@ namespace Studio
             history = new WorkspaceHistory(root, cache);
             clean[2] = history.Restore();
             if (clean[2] != project) throw new Exception("Lost last successful selection");
+            using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                FileName = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName,
+                Arguments = "--verify-workspace \"" + cache + "\" \"" + project + "\"",
+                WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true
+            })) {
+                if (!child.WaitForExit(10000) || child.ExitCode != 0) throw new Exception("Workspace restart failed");
+            }
+            Console.WriteLine("PASS new process restored workspace from another working directory");
             studio = new StudioWindow(clean, workspace: history);
             window = studio.Window;
             window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
@@ -567,7 +620,7 @@ namespace Studio
                 throw new Exception("Missing workspace warning or fallback");
             studio.SelectWorkspace(history.TestProject);
             await WaitFor(() => Get<Button>("Action").IsEnabled);
-            if (File.Exists(cache) || Get<TextBlock>("WorkspaceNotice").Visibility == Visibility.Visible)
+            if (history.Restore() != history.TestProject || history.Invalid || Get<TextBlock>("WorkspaceNotice").Visibility == Visibility.Visible)
                 throw new Exception("Bundled project cached as user selection");
             window.Close();
             Console.WriteLine("PASS WPF empty launch, JSON import/export, empty activation, Workspace switch, restore and fallback");
@@ -683,7 +736,7 @@ namespace Studio
                         int next = 0, steps = 0;
                         while (timer.Elapsed.TotalSeconds < Int32.Parse(args[6])) {
                             if (steps++ % 5 == 0) studio.HandleTab(window,false);
-                            if (steps % 10 == 0) Click((steps%20 == 0 ? "Driver" : "Output") + "Mode");
+                            if (steps % 10 == 0) Click("ModeToggle");
                             view.Drag(new Vector(2,0),false);
                             if (view.Field != original || FieldAsset.Loads != 1 || client != studio.client ||
                                 Field("State") != "RUNNING") throw new Exception("Unexpected reload or stop");
@@ -714,6 +767,8 @@ namespace Studio
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 3 && args[0] == "--verify-workspace")
+                return new WorkspaceHistory(Directory.GetCurrentDirectory(), args[1]).Restore() == args[2] ? 0 : 1;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             if (args.Length == 6 && args[5] == "--configuration-restart") {
                 app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));

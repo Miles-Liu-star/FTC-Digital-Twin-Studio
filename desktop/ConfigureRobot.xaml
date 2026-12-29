@@ -17,6 +17,7 @@
             <Setter Property="Margin" Value="0,14,0,5"/>
         </Style>
         <Style TargetType="TextBox">
+            <Setter Property="InputMethod.IsInputMethodEnabled" Value="True"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#8D969A"/>

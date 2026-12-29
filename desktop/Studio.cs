@@ -72,7 +72,12 @@ namespace Studio
             profiles = new ProfileStore(args[3], restoreSelection);
             using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(xaml);
+            Window.Language = XmlLanguage.GetLanguage(Brand.UiCulture(CultureInfo.CurrentUICulture).IetfLanguageTag);
             Window.Icon = Brand.Logo;
+            Window.ContentRendered += delegate {
+                if (Window.IsActive && !Window.IsKeyboardFocusWithin)
+                    Keyboard.Focus((IInputElement)Window.Content);
+            };
             ((Image)Window.FindName("StudioLogo")).Source = Brand.Logo;
             Window.SourceInitialized += delegate {
                 var hwnd = new WindowInteropHelper(Window).Handle;
@@ -99,7 +104,8 @@ namespace Studio
             workspaceNotice = (TextBlock)Window.FindName("WorkspaceNotice");
             if (history.IsTest(project) && restoreSelection) {
                 history.Restore();
-                if (history.Invalid) WorkspaceMessage("上次选择的项目已失效，已打开 Test Project。请点击 Workspace 重新选择项目。");
+                if (history.ReadError != null) WorkspaceMessage("无法读取 Workspace 记录。" + history.ReadError);
+                else if (history.Invalid) WorkspaceMessage("上次选择的项目已失效，已打开 Test Project。请点击 Workspace 重新选择项目。");
             }
             configure = (Button)Window.FindName("ConfigureRobot");
             configStatus = (TextBlock)Window.FindName("StationConfigState");
@@ -222,7 +228,7 @@ namespace Studio
                 WorkspaceMessage("未找到 TeamCode/src/main/java 或 src/main/java。请点击 Workspace 重新选择项目。");
                 return;
             }
-            requestedProject = path;
+            requestedProject = Path.GetFullPath(path);
             Reload();
         }
 
@@ -233,7 +239,7 @@ namespace Studio
                 requestedProject = null;
                 WorkspaceMessage("");
                 try { history.Remember(project); }
-                catch (Exception error) { WorkspaceMessage("项目已打开，但无法保存 Workspace 路径。" + error.Message); }
+                catch (Exception error) { WorkspaceMessage("项目已打开，但无法保存 Workspace 路径 " + history.StoragePath + "。请检查目录权限或文件占用。" + error.Message); }
             }
             projectName.Text = history.IsTest(project) ? "Test Project" : new DirectoryInfo(project).Name;
             browse.ToolTip = project + Environment.NewLine + "点击选择其他 FTC 工程或 TeamCode 文件夹";
@@ -625,6 +631,7 @@ namespace Studio
                 }
                 if (args.Length != 4 && args.Length != 5) throw new ArgumentException("请通过项目启动脚本运行 Studio。");
                 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
+                Brand.InitializeLanguage();
                 var app = new Application();
                 var studio = new StudioWindow(args, supervised);
                 if (!supervised) return app.Run(studio.Window);

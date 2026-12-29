@@ -17,6 +17,11 @@ namespace Studio
         {
             try {
                 if (args[1] == "--focus") { FocusTest(args[0]); return 0; }
+                foreach (string locale in new[] { "zh-CN", "zh-TW", "zh-Hant", "zh-Hans", "en-US", "en-GB" }) {
+                    var ui = Brand.UiCulture(System.Globalization.CultureInfo.GetCultureInfo(locale));
+                    Check(ui.Name == (locale.StartsWith("en") ? locale : "zh-CN"), "UI language " + locale);
+                }
+                Console.WriteLine("PASS simplified Chinese UI fallback and English locale preservation");
                 Directory.CreateDirectory(args[1]);
                 string path = Path.Combine(args[1], "frames.jsonl");
                 RoutingTest.Run(args[0], path);
@@ -31,6 +36,19 @@ namespace Studio
             }
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool PostMessage(IntPtr hwnd, int message, int key, int flags);
+
+        static int VisibleEditors(DependencyObject parent)
+        {
+            var element = parent as UIElement;
+            if (element != null && !element.IsVisible) return 0;
+            int count = Gamepads.Editable(element) ? 1 : 0;
+            for (int i=0; i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+                count += VisibleEditors(System.Windows.Media.VisualTreeHelper.GetChild(parent, i));
+            return count;
+        }
+
         static void FocusTest(string path)
         {
             Window w;
@@ -43,6 +61,41 @@ namespace Studio
                 try {
                     w.Activate();
                     pump();
+                    var root = (FrameworkElement)w.Content;
+                    var hwnd = new WindowInteropHelper(w).Handle;
+                    int received = 0;
+                    w.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(delegate { received++; }), true);
+                    root.Focus();
+                    pump();
+                    Check(VisibleEditors(root) == 0, "idle before typing");
+                    foreach (int key in new[] { 65, 87, 70, 74, 81, 89, 84, 69, 83, 84 }) {
+                        Check(PostMessage(hwnd, 0x100, key, 1) && PostMessage(hwnd, 0x101, key, unchecked((int)0xc0000001)), "window input");
+                        pump();
+                        Check(root.IsKeyboardFocused && VisibleEditors(root) == 0, "idle after typing");
+                    }
+                    Check(received >= 10, "window received idle keys");
+                    Console.WriteLine("PASS idle HWND key messages, no visible editor or focus change");
+                    var surface = (Grid)w.FindName("OrbitSurface");
+                    var search = (TextBox)w.FindName("StationSearch");
+                    foreach (var target in new FrameworkElement[] { root, surface, box, (Button)w.FindName("ModeToggle") }) {
+                        target.Focus();
+                        pump();
+                        Check(target.IsKeyboardFocused && !InputMethod.GetIsInputMethodEnabled(target), "IME off " + target.Name);
+                    }
+                    ((Grid)w.FindName("Station")).Visibility = Visibility.Visible;
+                    ((Border)w.FindName("ModePicker")).Visibility = Visibility.Visible;
+                    search.Focus();
+                    pump();
+                    Check(search.IsKeyboardFocused && InputMethod.GetIsInputMethodEnabled(search) &&
+                        !pads.AllowsOverlay(search), "IME search and Tab isolation");
+                    search.Text = "简体與繁體 / Test";
+                    root.Focus();
+                    pump();
+                    Check(search.Text == "简体與繁體 / Test" && root.IsKeyboardFocused &&
+                        !InputMethod.GetIsInputMethodEnabled(root), "IME restore and text preservation");
+                    ((Border)w.FindName("ModePicker")).Visibility = Visibility.Collapsed;
+                    ((Grid)w.FindName("Station")).Visibility = Visibility.Collapsed;
+                    Console.WriteLine("PASS idle focus, IME scope, editable search and return");
                     for (int i = 1; i <= 20; i++) {
                         box.Focus();
                         box.IsDropDownOpen = true;
@@ -51,7 +104,7 @@ namespace Studio
                         box.IsDropDownOpen = false;
                         pump();
                         Console.WriteLine("mode={0} active={1} focus={2} within={3}", box.SelectedIndex, w.IsActive, Keyboard.FocusedElement, w.IsKeyboardFocusWithin);
-                        Check(w.IsKeyboardFocusWithin && !box.IsKeyboardFocusWithin, "keyboard target after dropdown");
+                        Check(root.IsKeyboardFocused && !InputMethod.GetIsInputMethodEnabled(root), "keyboard target after dropdown");
                     }
                 } finally { w.Close(); }
             }

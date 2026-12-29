@@ -4,7 +4,7 @@
 
 首次在项目根目录运行 `Studio.cmd -Mode Build`，之后双击 **FTC Digital Twin Studio.exe**。首次启动打开 **Test Project**，不创建任何 Hub 或设备。点击右上角 **Workspace** 选择含 TeamCode 的工程根目录或模块目录。仅运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
 
-桌面端在项目成功加载后才把用户选择写入 `%LOCALAPPDATA%\FTC Digital Twin Studio\workspace.txt`。下次启动会恢复该路径。路径失效时回到 Test Project 并提示重新选择。手动选回 `examples/bench` 会清除项目历史。`-Project` 和 `FTC_PROJECT` 可覆盖本次启动，不改写历史。
+桌面端在项目成功加载后才把用户选择写入 `%LOCALAPPDATA%\FTC Digital Twin Studio\config\workspace.path`。下次启动会恢复该路径。路径失效时回到 Test Project 并提示重新选择。首次读取时兼容旧版 `workspace.txt`。手动选回 `examples/bench` 会记录恢复默认项目的选择。`-Project` 和 `FTC_PROJECT` 可覆盖本次启动，不改写历史。
 
 空配置显示 **Not Configured**。示例默认只发布计时遥测。若要验证编码器，可自行添加名为 `benchMotor` 的电机。已激活的有效硬件显示 **Configured**，加载失败显示 **Configuration Error**，可在驾驶站查看错误并重新导入或激活配置。
 
@@ -36,7 +36,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 ### Virtual Driver Station（V2 P2）
 
-点击顶栏 **Driver Station** 打开驾驶站。红条中央只显示一个当前 OpMode。左侧三角打开 **Select Auto**，只列出 `@Autonomous`，右侧三角打开 **Select TeleOp**，只列出 `@TeleOp`。即使 `group="Test"`，也按实际注解分类。可搜索名称或类名，点击列表项或确认后替换当前程序。搜索、关闭和按 Esc 都保留原选择。监控页和驾驶站共用 Java 确认的同一个 INIT 目标，初始化与运行期间锁定选择。`@Utility` 和内置诊断程序从监控页下拉框启动。禁用的条目可悬停查看原因。编辑过注册名称或类型时请重新加载项目。
+默认按 Tab 打开驾驶站，点击顶部当前模式按钮可在 **Driver Station** 与 **Output Monitor** 之间切换。红条中央只显示一个当前 OpMode。左侧三角打开 **Select Auto**，只列出 `@Autonomous`，右侧三角打开 **Select TeleOp**，只列出 `@TeleOp`。即使 `group="Test"`，也按实际注解分类。可搜索名称或类名，点击列表项或确认后替换当前程序。搜索、关闭和按 Esc 都保留原选择。监控页和驾驶站共用 Java 确认的同一个 INIT 目标，初始化与运行期间锁定选择。`@Utility` 和内置诊断程序从场地控制栏下拉框启动。禁用的条目可悬停查看原因。编辑过注册名称或类型时请重新加载项目。
 
 1. **INIT** 会重新读取硬件配置、创建 HardwareMap、检查程序注册和源文件变化，并把两个手柄的初始采样送入程序。LinearOpMode 会启动独立线程，进入 INIT 只说明已调度，请结合程序遥测确认准备情况。
 2. 点击绿色三角形 **START** 运行。驾驶站计时从 START 开始，监控页总时钟和遥测时间包含 INIT 等待阶段。两者均按仿真步长推进。右侧显示 Java 发布的遥测、发布序号、仿真时间和本机收到该帧的时间。底部的两个 Gamepad 与监控页共用输入设置。切回监控页可以暂停或单步执行迭代式程序。

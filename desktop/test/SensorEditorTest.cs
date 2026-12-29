@@ -199,12 +199,12 @@ namespace Studio
                 Get<TextBlock>("StationSensors").Text.Contains("LED ON") &&
                 Get<TextBlock>("Sensors").Text.Contains("LED ON"), "sensor input and LED");
             Snapshot(folder,"p1-station.png");
-            Click("OpenStation");
+            Click("ModeToggle");
             Check(Get<Image>("SceneImage").Source != null && Get<TextBlock>("Sensors").Text.Contains("130.0 mm") &&
                 tm.Text.Contains("range : OUT_OF_RANGE") && tm.Text.Contains("laser : 130"),
                 "scene preview or target distance after restart");
             Snapshot(folder,"p1-monitor.png");
-            Click("OpenStation");
+            Click("ModeToggle");
             Click("StationStop");
             await Wait(() => Get<TextBlock>("StationRuntime").Text == "STOPPED", "sensor STOP");
             Check(Get<TextBlock>("Sensors").Text.Contains("LED OFF"),"STOP output");

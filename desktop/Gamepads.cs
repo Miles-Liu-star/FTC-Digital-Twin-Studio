@@ -41,6 +41,14 @@ namespace Studio
 
         public Gamepads(Window window, string path, Action<string> reportError = null)
         {
+            // IsInputMethodEnabled is not inherited in WPF. Set it on the actual
+            // focus target before WPF attaches the IME, even if input.json fails.
+            window.PreviewGotKeyboardFocus += delegate(object sender, KeyboardFocusChangedEventArgs e) {
+                var target = e.NewFocus as DependencyObject;
+                bool editing = Editable(e.NewFocus);
+                if (target != null) InputMethod.SetIsInputMethodEnabled(target, editing);
+                if (editing && router != null) router.ClearKeyboard();
+            };
             this.reportError = reportError;
             inputs = (ComboBox)window.FindName("InputModes");
             configPath = Path.GetFullPath(path);
@@ -66,10 +74,6 @@ namespace Studio
             configuration = (Grid)window.FindName("ConfigureHost");
             configuration.IsVisibleChanged += delegate { FocusChanged(); };
             monitor = new InputMonitor(window, ChangeMode);
-            // Release gameplay keys held before typing. SDL polling continues during search.
-            window.PreviewGotKeyboardFocus += delegate(object sender, KeyboardFocusChangedEventArgs e) {
-                if (Editable(e.NewFocus)) router.ClearKeyboard();
-            };
             TextCompositionManager.AddPreviewTextInputStartHandler(search, delegate { composing = true; Trace("composition-start"); });
             TextCompositionManager.AddPreviewTextInputUpdateHandler(search, delegate { Trace("composition-update"); });
             search.PreviewTextInput += delegate { composing = false; Trace("composition-end"); };
@@ -78,7 +82,12 @@ namespace Studio
             window.PreviewKeyDown += KeyPressed;
             window.PreviewKeyUp += KeyReleased;
             window.Deactivated += delegate { inactive = true; FocusChanged(); };
-            window.Activated += delegate { inactive = false; FocusChanged(); };
+            window.Activated += delegate {
+                inactive = false;
+                if (!window.IsKeyboardFocusWithin && !configuration.IsVisible && !modePicker.IsVisible)
+                    Keyboard.Focus((IInputElement)window.Content);
+                FocusChanged();
+            };
             modes.DropDownOpened += delegate { FocusChanged(); };
             modes.DropDownClosed += delegate { RestoreTarget(window, modes); };
             inputs.DropDownOpened += delegate { FocusChanged(); };
