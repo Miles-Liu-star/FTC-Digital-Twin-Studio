@@ -57,9 +57,9 @@ namespace Studio
             catch (InvalidDataException error) {
                 // Never substitute another keyboard layout for the user's configuration.
                 inputs.Items.Clear();
-                inputs.SelectedIndex = inputs.Items.Add(new ComboBoxItem { Content = "未加载" });
+                inputs.SelectedIndex = inputs.Items.Add(new ComboBoxItem { Content = Ui.Pick("未加载", "Unavailable") });
                 inputs.IsEnabled = false;
-                ((TextBlock)window.FindName("InputHint")).Text = "输入已禁用 · 修正配置后重新打开 Studio";
+                ((TextBlock)window.FindName("InputHint")).Text = Ui.Pick("输入已禁用 · 修正配置后重新打开 Studio", "Input disabled · Fix settings and restart Studio");
                 ((TextBlock)window.FindName("InputStatus")).Text = error.Message;
                 foreach (string name in new[] { "Gamepad1", "Gamepad2" })
                     ((Control)window.FindName(name)).Visibility = Visibility.Collapsed;
@@ -116,6 +116,13 @@ namespace Studio
         {
             Trace("focus");
             router.Suspend(inactive || configuration.IsVisible || modes.IsDropDownOpen || inputs.IsDropDownOpen);
+            monitor.Render(router.View);
+        }
+
+        internal void RefreshLabels()
+        {
+            if (!Available) return;
+            router.RefreshLabels();
             monitor.Render(router.View);
         }
 
@@ -200,7 +207,7 @@ namespace Studio
                 status = poll.Status;
                 if (command != null) frame = router.Frame(command);
             } catch (Exception error) {
-                status = "输入读取或路由失败 · " + error.Message;
+                status = Ui.Pick("输入读取或路由失败 · ", "Input read or routing failed · ") + error.Message;
                 // Discard partially routed samples and require fresh presses after recovery.
                 router.Poll(new ControllerPoll { Status = status });
                 router.Clear();

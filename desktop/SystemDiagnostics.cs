@@ -72,12 +72,22 @@ namespace Studio
 
         }
 
+        Reply lastFrame;
+
+        internal void RefreshLabels()
+        {
+            if (lastFrame == null || mode.Text == "ERROR") return;
+            rows = null;
+            Render(lastFrame);
+        }
+
         public void Reset(string state)
         {
+            lastFrame = null;
             mode.Text = state;
             controller.Text = thread.Text = hardware.Text = telemetry.Text = unsupported.Text = "—";
             config.Text = profile;
-            connection.Text = "等待 Java 响应";
+            connection.Text = Ui.Pick("等待 Java 响应", "Waiting for Java");
             connection.Foreground = Brushes.SteelBlue;
             error.Text = "";
             error.Visibility = Visibility.Collapsed;
@@ -88,26 +98,27 @@ namespace Studio
         public void Fail(string message, bool disconnected)
         {
             mode.Text = "ERROR";
-            connection.Text = disconnected ? "Java 通信中断" : "Java 已返回错误";
+            connection.Text = disconnected ? Ui.Pick("Java 通信中断", "Java disconnected") : Ui.Pick("Java 已返回错误", "Java error");
             connection.Foreground = Brushes.Firebrick;
             error.Text = message;
             error.Visibility = Visibility.Visible;
-            if (disconnected) controller.Text = thread.Text = "失去连接";
+            if (disconnected) controller.Text = thread.Text = Ui.Pick("失去连接", "Disconnected");
         }
 
         public void Render(Reply reply)
         {
+            lastFrame = reply;
             mode.Text = reply.state;
             if (reply.state != "ERROR") {
                 error.Text = "";
                 error.Visibility = Visibility.Collapsed;
             }
-            connection.Text = "Java 通信正常";
+            connection.Text = Ui.Pick("Java 通信正常", "Java connected");
             var d = reply.diagnostics;
             if (d == null) {
                 if (reply.state == "ERROR") {
                     controller.Text = thread.Text = "—";
-                    if (rows != null) hardware.Text = "上次快照";
+                    if (rows != null) hardware.Text = Ui.Pick("上次快照", "Last snapshot");
                 }
                 return;
             }
@@ -116,13 +127,13 @@ namespace Studio
             profile = d.config ?? profile;
             config.Text = profile;
             unsupported.Text = d.unsupportedCount.HasValue ? d.unsupportedCount.ToString() : "—";
-            telemetry.Text = !d.telemetrySequence.HasValue ? "—" : d.telemetrySequence == 0 ? "尚未发布" :
+            telemetry.Text = !d.telemetrySequence.HasValue ? "—" : d.telemetrySequence == 0 ? Ui.Pick("尚未发布", "No publications") :
                 "#" + d.telemetrySequence + "  /  " + (d.telemetryTime.HasValue ? d.telemetryTime.Value.ToString("F3") + " s" : "—");
             // A failed lookup can produce an issue row without a registered ID.
             // Keep the existing controls and scroll position while the registry is unchanged.
             var next = d.devices;
             if (reply.errorCategory == "HARDWARE_REGISTRATION" && (next == null || next.Length == 0)) {
-                hardware.Text = "注册失败";
+                hardware.Text = Ui.Pick("注册失败", "Registration failed");
                 hardware.Foreground = Brushes.Firebrick;
                 rows = null;
                 registry.ItemsSource = null;
@@ -135,7 +146,7 @@ namespace Studio
             int count = rows.Count(r => !String.IsNullOrEmpty(r.id) && r.status != "CONFIG_ONLY");
             int ready = rows.Count(r => !String.IsNullOrEmpty(r.id) && r.status == "READY");
             int issues = rows.Count(r => r.status == "ERROR" || r.status == "NOT_CONFIGURED");
-            hardware.Text = count + " 注册   " + ready + " 就绪" + (issues == 0 ? "" : "   " + issues + " 异常");
+            hardware.Text = count + Ui.Pick(" 注册   ", " registered   ") + ready + Ui.Pick(" 就绪", " ready") + (issues == 0 ? "" : "   " + issues + Ui.Pick(" 异常", " errors"));
             hardware.Foreground = issues == 0 ? Brushes.MidnightBlue : Brushes.Firebrick;
         }
     }

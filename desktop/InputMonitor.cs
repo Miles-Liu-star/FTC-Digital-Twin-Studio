@@ -38,7 +38,7 @@ namespace Studio
                 try { modes.SelectedIndex = (int)view.Mode; }
                 finally { updating = false; }
             }
-            count.Text = "已连接 " + view.Count + " 个手柄";
+            count.Text = Ui.Pick("已连接 ", "Connected · ") + view.Count + Ui.Pick(" 个手柄", " controllers");
             hint.Text = view.Hint;
             status.Text = view.Status;
             deviceA.Text = view.DeviceA;
@@ -139,7 +139,7 @@ namespace Studio
             {
                 source.Text = owner;
                 // Keyboard up is +1 in this layout, while SDL stick up is negative.
-                bool upPositive = owner == "键盘";
+                bool upPositive = owner == Ui.Pick("键盘", "Keyboard");
                 left.Render(p.left_stick_x, p.left_stick_y, upPositive);
                 right.Render(p.right_stick_x, p.right_stick_y, upPositive);
                 lt.Render(p.left_trigger);

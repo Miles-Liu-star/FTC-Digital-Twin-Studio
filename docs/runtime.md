@@ -2,11 +2,11 @@
 
 ## 快速上手
 
-首次在项目根目录运行 `Studio.cmd -Mode Build`，之后双击 **FTC Digital Twin Studio.exe**。首次启动打开 **Test Project**，不创建任何 Hub 或设备。点击右上角 **Workspace** 选择含 TeamCode 的工程根目录或模块目录。仅运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
+首次在项目根目录运行 `Studio.cmd -Mode Build`，之后双击 **FTC Digital Twin Studio.exe**。首次启动显示 **无项目**，不创建机器人配置或注册示例程序。点击右上角 **Workspace** 选择含 TeamCode 的工程根目录或模块目录。仅运行可信代码，导入的 Java 程序拥有当前用户的本机权限。
 
-桌面端在项目成功加载后才把用户选择写入 `%LOCALAPPDATA%\FTC Digital Twin Studio\config\workspace.path`。下次启动会恢复该路径。路径失效时回到 Test Project 并提示重新选择。首次读取时兼容旧版 `workspace.txt`。手动选回 `examples/bench` 会记录恢复默认项目的选择。`-Project` 和 `FTC_PROJECT` 可覆盖本次启动，不改写历史。
+桌面端在项目成功加载后才把用户选择写入 `%USERPROFILE%\AppData\LocalLow\FTC Digital Twin Studio\config\workspace.path`。下次启动会恢复该路径。路径失效时回到无项目状态 并提示重新选择。首次读取时兼容旧版 `workspace.txt`。点击项目旁的 × 会关闭当前项目并清除恢复选择。右上角 EN / 简体按钮可切换语言，偏好保存在同目录的 ui-language.txt。`-Project` 和 `FTC_PROJECT` 可覆盖本次启动，不改写历史。
 
-空配置显示 **Not Configured**。示例默认只发布计时遥测。若要验证编码器，可自行添加名为 `benchMotor` 的电机。已激活的有效硬件显示 **Configured**，加载失败显示 **Configuration Error**，可在驾驶站查看错误并重新导入或激活配置。
+未选择配置时显示 **Not Configured**。在 Configure Robot 中导入或创建并激活配置后才可初始化。已激活的有效硬件显示 **Configured**，加载失败显示 **Configuration Error**，可在驾驶站查看错误并重新导入或激活配置。
 
 ### Windows 入口与图标
 
@@ -36,7 +36,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 ### Virtual Driver Station（V2 P2）
 
-默认按 Tab 打开驾驶站，点击顶部当前模式按钮可在 **Driver Station** 与 **Output Monitor** 之间切换。红条中央只显示一个当前 OpMode。左侧三角打开 **Select Auto**，只列出 `@Autonomous`，右侧三角打开 **Select TeleOp**，只列出 `@TeleOp`。即使 `group="Test"`，也按实际注解分类。可搜索名称或类名，点击列表项或确认后替换当前程序。搜索、关闭和按 Esc 都保留原选择。监控页和驾驶站共用 Java 确认的同一个 INIT 目标，初始化与运行期间锁定选择。`@Utility` 和内置诊断程序从场地控制栏下拉框启动。禁用的条目可悬停查看原因。编辑过注册名称或类型时请重新加载项目。
+默认按 Tab 打开驾驶站，点击顶部当前模式按钮可在 **Driver Station** 与 **Output Monitor** 之间切换。红条中央只显示一个当前 OpMode。左侧三角打开 **Select Auto**，只列出 `@Autonomous`，右侧三角打开 **Select TeleOp**，只列出 `@TeleOp`。即使 `group="Test"`，也按实际注解分类。可搜索名称或类名，点击列表项或确认后替换当前程序。搜索、关闭和按 Esc 都保留原选择。监控页和驾驶站共用 Java 确认的同一个 INIT 目标，初始化与运行期间锁定选择。`@Utility` 从场地控制栏下拉框启动。禁用的条目可悬停查看原因。编辑过注册名称或类型时请重新加载项目。
 
 1. **INIT** 会重新读取硬件配置、创建 HardwareMap、检查程序注册和源文件变化，并把两个手柄的初始采样送入程序。LinearOpMode 会启动独立线程，进入 INIT 只说明已调度，请结合程序遥测确认准备情况。
 2. 点击绿色三角形 **START** 运行。驾驶站计时从 START 开始，监控页总时钟和遥测时间包含 INIT 等待阶段。两者均按仿真步长推进。右侧显示 Java 发布的遥测、发布序号、仿真时间和本机收到该帧的时间。底部的两个 Gamepad 与监控页共用输入设置。切回监控页可以暂停或单步执行迭代式程序。
@@ -45,7 +45,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 **Robot Connected** 表示已连接本机 Java 虚拟机器人。硬件注册数和就绪数分别显示，部分传感器需要程序初始化后才就绪。右下角 **Runtime Errors** 自动展开新错误，保留本次窗口中最近 50 条记录。点击标题可收起或展开。若程序阻塞且无法在停止期限内响应，Studio 会终止无响应的进程并报告断线，此时需重新加载。
 
-在监控页的 OpMode 下拉框中选择 **Diagnostics / Studio · 遥测诊断** 可独立检查 SDK 发布和硬件反馈。点击右上角 **系统诊断** 查看注册表和执行状态。LinearOpMode 的 START 和 STOP 由 SDK 处理，不提供暂停、单步或确定性回放。电机响应和转向模型未实车标定，IMU 与虚拟 Pinpoint 由平面运动驱动。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
+点击右上角 **系统诊断** 查看注册表和执行状态。LinearOpMode 的 START 和 STOP 由 SDK 处理，不提供暂停、单步或确定性回放。电机响应和转向模型未实车标定，IMU 与虚拟 Pinpoint 由平面运动驱动。请勿据此调整实车 PID、判断自瞄精度或预测比赛路线。
 
 ### Configure Robot
 
@@ -98,10 +98,10 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 Use 64-bit Windows with Windows PowerShell 5.1, .NET Framework 4.8 including WPF and its C# compiler, a full JDK 17+ and Android SDK Platform 34 or newer. This build was tested with Android Studio's JBR 25 and Platform 34. No Android emulator, ADB, robot hardware or .NET SDK is required.
 
-The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. It looks for Android platforms via ANDROID_HOME, ANDROID_SDK_ROOT, the selected project's local.properties and common install paths. Set **FTC_PROJECT** or pass **-Project** to override workspace restoration. The fallback example is in [examples/bench](../examples/bench).
+The launcher checks JAVA_HOME, Android Studio's bundled JDK and javac on PATH. It looks for Android platforms via ANDROID_HOME, ANDROID_SDK_ROOT, the selected project's local.properties and common install paths. Set **FTC_PROJECT** or pass **-Project** to override workspace restoration. Without a project the OpMode list is empty.
 
 ~~~powershell
-.\Studio.cmd -Project .\examples\bench
+.\Studio.cmd -Project "C:\FTC\MyTeam"
 .\Studio.cmd -Mode Build -Jdk "C:\Program Files\Android\Android Studio\jbr" -AndroidSdk "C:\Android\Sdk"
 ~~~
 
@@ -122,16 +122,15 @@ See the [gamepad guide](gamepads.md) for all key bindings, device assignment, co
 
 ## Reproduce a run
 
-Run these commands from the Studio directory. Hardware tests read a separate fixture under `runtime/test`. The default replay uses the hardware-free Test Project.
+Run these commands from the Studio directory. Hardware tests read a separate fixture under `runtime/test`. Replay requires a project, profile and recording.
 
 ~~~powershell
-.\Studio.cmd -Mode List -Project .\examples\bench
+.\Studio.cmd -Mode List -Project "C:\FTC\MyTeam"
 .\Studio.cmd -Mode Test
-.\Studio.cmd -Mode Replay -Project .\examples\bench
 .\Studio.cmd -Mode Replay -Project $env:FTC_PROJECT -Config .\robot.json -Replay .\recording.jsonl
 ~~~
 
-Replace the last filename with the file exported by **导出回放**. The app buffers the current run in memory up to 64 MiB. It disables export on overflow. A recording contains the inputs, the SDK version, step size, loaded hardware profile, motor and sensor snapshots, and program telemetry. Keep the corresponding TeamCode revision separately. Playback compiles the local project and checks each recorded response, reporting the first different tick and fields. A mismatch fails the command. [The short bench example](../examples/bench.jsonl) contains inputs alone and prints fresh results.
+Replace the last filename with the file exported by **导出回放**. The app buffers the current run in memory up to 64 MiB. It disables export on overflow. A recording contains the inputs, the SDK version, step size, loaded hardware profile, motor and sensor snapshots, and program telemetry. Keep the corresponding TeamCode revision separately. Playback compiles the local project and checks each recorded response, reporting the first different tick and fields. A mismatch fails the command. [The regression recording](../runtime/fixtures/lifecycle.jsonl) uses the isolated lifecycle fixture.
 
 **Serve** uses UTF-8 JSON Lines over standard input and output. Each command receives one reply. The desktop can send an advisory `{"signal":"interrupt"}` during a blocked callback. This signal has no reply and is followed by a normal stop or reset command. TeamCode console output goes to standard error. There is no network listener. A minimal session looks like this.
 
@@ -158,6 +157,6 @@ See the [SDK support matrix](SDK_COMPATIBILITY.md) and [known limits](UNSUPPORTE
 
 **Import and lifecycle.** [TeamProject](../runtime/src/studio/TeamProject.java) compiles annotated Java candidates and their dependencies in memory, then verifies live SDK annotations and registration constraints without running static initializers. Invalid sources are isolated and reported when possible. A new TeamCode class loader and hardware registry are created on each initialization. The SDK and TeamCode archives are unchanged. The platform overlay redirects desktop clock, thread pool, idle yield, log, Hub detection and matrix initialization calls. LinearOpMode uses the SDK executor lifecycle. Wall-clock sleeps and third-party threads can diverge from simulated time.
 
-**Configuration.** Select a hardware profile with **-Config**. The default [profile](../config/default.json) has no Hubs or devices. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
+**Configuration.** Select a hardware profile with **-Config**. No hardware configuration is created automatically. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
 
 **Motion and measurements.** The optional drive section specifies four wheel names, shaft signs, forward and lateral velocity scales in inches per second and optional gradeX/gradeY gradients. Position is integrated from simulated shaft travel. The pose field reports local world coordinates in mm and radians. The independent Pinpoint device reports mm and degrees in its own resettable frame. The SDK driver caches data until update. The diagnostics object carries a publication sequence, simulation timestamp, controller and thread state, device reports and unsupported-operation count. A nonzero sequence with unchanged text may mean the user program published the same values again.

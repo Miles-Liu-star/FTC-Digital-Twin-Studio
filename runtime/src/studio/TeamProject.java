@@ -78,7 +78,6 @@ final class TeamProject {
             }
         }
         var names = new HashSet<String>();
-        names.add(studio.diagnostics.TelemetryProbe.class.getAnnotation(TeleOp.class).name());
         sources.replaceAll((id, source) -> {
             var m = source.mode;
             if (!m.supported || names.add(m.name)) return source;
@@ -141,10 +140,7 @@ final class TeamProject {
     }
 
     List<Mode> modes() {
-        var result = new ArrayList<>(sources.values().stream().map(Source::mode).toList());
-        var probe = studio.diagnostics.TelemetryProbe.class;
-        result.add(new Mode(probe.getName(), probe.getAnnotation(TeleOp.class).name(), "Diagnostics", "Test", true, ""));
-        return result;
+        return sources.values().stream().map(Source::mode).toList();
     }
 
     Mode resolve(String id) {

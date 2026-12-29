@@ -138,7 +138,7 @@ namespace Studio
         void ShowErrors(bool expanded)
         {
             errors.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-            errorCount.Text = history.Count + " 条记录   " + (expanded ? "收起  ▾" : "展开  ▴");
+            errorCount.Text = history.Count + Ui.Pick(" 条记录   ", " entries   ") + (expanded ? Ui.Pick("收起  ▾", "Collapse  ▾") : Ui.Pick("展开  ▴", "Expand  ▴"));
         }
 
         public void Report(string category, string message)
@@ -179,7 +179,7 @@ namespace Studio
             publication = 0;
             telemetry.Clear();
             updated.Text = "";
-            noData.Text = "等待 Java 程序发布遥测";
+            noData.Text = Ui.Pick("等待 Java 程序发布遥测", "Waiting for Java telemetry");
         }
 
         // A display refresh is not a publication. Use the sequence from the same
@@ -192,9 +192,9 @@ namespace Studio
             publication = d.telemetrySequence.Value;
             updated.Text = "#" + publication +
                 (d.telemetryTime.HasValue ? "  ·  " + d.telemetryTime.Value.ToString("F3") + " s" : "") +
-                "  ·  更新 " + DateTime.Now.ToString("HH:mm:ss.fff");
+                Ui.Pick("  ·  更新 ", "  ·  updated ") + DateTime.Now.ToString("HH:mm:ss.fff");
             var lines = String.Join(Environment.NewLine, reply.telemetry ?? new string[0]);
-            noData.Text = lines.Length == 0 ? "本次发布没有内容" : "";
+            noData.Text = lines.Length == 0 ? Ui.Pick("本次发布没有内容", "Empty publication") : "";
             if (telemetry.Text == lines) return;
             var offset = telemetry.VerticalOffset;
             telemetry.Text = lines;
@@ -229,7 +229,7 @@ namespace Studio
             var current = modes.SelectedItem as Mode;
             currentName.Text = current == null ? "Select Op Mode" : current.name;
             currentKind.Text = current == null ? "← Autonomous   |   TeleOp →" :
-                current.kind + (current.supported == false ? "  ·  暂不支持" : "");
+                current.kind + (current.supported == false ? Ui.Pick("  ·  暂不支持", "  ·  unsupported") : "");
             currentName.ToolTip = current == null ? null : current.className +
                 (current.supported == false ? Environment.NewLine + current.reason : "");
         }
@@ -270,7 +270,7 @@ namespace Studio
             Get<TextBlock>("StationCount").Text = results.Length + " / " + entries.Length;
             Get<TextBlock>("SearchHint").Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("EmptyModes").Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<TextBlock>("EmptyModes").Text = entries.Length == 0 ? "此项目没有 " + pickerKind + " 程序" : "没有匹配的 OpMode";
+            Get<TextBlock>("EmptyModes").Text = entries.Length == 0 ? Ui.Pick("此项目没有 ", "No ") + pickerKind + Ui.Pick(" 程序", " program") : Ui.Pick("没有匹配的 OpMode", "No matching OpMode");
         }
 
         public void Observe(RuntimeDiagnostics data)
@@ -292,23 +292,30 @@ namespace Studio
             stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             connection.Text = connecting ? "Connecting…" : connected ? "Robot Connected" : "Robot Disconnected";
             connectionColor.Color = connecting ? Colors.DimGray : connected ? Color.FromRgb(0, 151, 42) : Colors.Firebrick;
-            runtime.Text = connecting ? "连接中" : !connected ? "不可用" : pending == "reset" ? "重置中" : stopping ? "停止中" :
-                pending == "select" ? "选择中" : pending == "init" ? "初始化中" :
-                pending == "start" ? "启动中" : paused ? "RUNNING · 已暂停" : state;
+            runtime.Text = connecting ? Ui.Pick("连接中", "Connecting") : !connected ? Ui.Pick("不可用", "Unavailable") : pending == "reset" ? Ui.Pick("重置中", "Resetting") : stopping ? Ui.Pick("停止中", "Stopping") :
+                pending == "select" ? Ui.Pick("选择中", "Selecting") : pending == "init" ? Ui.Pick("初始化中", "Initializing") :
+                pending == "start" ? Ui.Pick("启动中", "Starting") : paused ? Ui.Pick("RUNNING · 已暂停", "RUNNING · Paused") : state;
             runtimeBand.Background = state == "ERROR" ? Brushes.Firebrick : paused ? Brushes.DarkGoldenrod :
                 state == "RUNNING" ? Brushes.ForestGreen : state == "INIT" ? Brushes.SteelBlue : Brushes.Maroon;
-            initialization.Text = connecting || !connected ? "—" : pending == "init" ? "编译与初始化中" :
-                state == "INIT" ? (lifecycle == "WAITING_FOR_START" ? "等待 START" : linear ? "SDK 已调度" : "已初始化") :
-                state == "RUNNING" ? "已启动" : state == "ERROR" ? "需要重新初始化" :
-                state == "STOPPED" ? "已结束" : "未初始化";
+            initialization.Text = connecting || !connected ? "—" : pending == "init" ? Ui.Pick("编译与初始化中", "Compiling and initializing") :
+                state == "INIT" ? (lifecycle == "WAITING_FOR_START" ? Ui.Pick("等待 START", "Waiting for START") : linear ? Ui.Pick("SDK 已调度", "SDK scheduled") : Ui.Pick("已初始化", "Initialized")) :
+                state == "RUNNING" ? Ui.Pick("已启动", "Started") : state == "ERROR" ? Ui.Pick("需要重新初始化", "Reinitialize") :
+                state == "STOPPED" ? Ui.Pick("已结束", "Finished") : Ui.Pick("未初始化", "Not initialized");
             var thread = Get<TextBlock>("ThreadState").Text;
             Get<TextBlock>("StationThread").Text = thread == "NOT_APPLICABLE" ? "—" :
-                thread == "IDLE" ? "等待下一帧" : thread;
-            if (publication == 0) noData.Text = connecting ? "正在读取 TeamCode…" : !connected ? "Java Runtime 未连接" :
-                pending == "init" ? "正在编译并初始化…" :
-                state == "ERROR" || state == "STOPPED" ? "本次运行没有遥测" : "等待 Java 程序发布遥测";
+                thread == "IDLE" ? Ui.Pick("等待下一帧", "Waiting for next frame") : thread;
+            if (publication == 0) noData.Text = connecting ? Ui.Pick("正在读取 TeamCode…", "Reading TeamCode…") : !connected ? Ui.Pick("Java Runtime 未连接", "Java runtime disconnected") :
+                pending == "init" ? Ui.Pick("正在编译并初始化…", "Compiling and initializing…") :
+                state == "ERROR" || state == "STOPPED" ? Ui.Pick("本次运行没有遥测", "No telemetry for this run") : Ui.Pick("等待 Java 程序发布遥测", "Waiting for Java telemetry");
             hardware.Text = connecting || !connected || pending == "init" ? "—" : Get<TextBlock>("RegistryState").Text;
             hardware.Foreground = Get<TextBlock>("RegistryState").Foreground == Brushes.Firebrick ? Brushes.LightSalmon : Brushes.White;
+        }
+
+        internal void RefreshLabels()
+        {
+            Navigate();
+            UpdateCurrent();
+            if (history.Count > 0) ShowErrors(errors.Visibility == Visibility.Visible);
         }
 
         void Navigate()
@@ -336,16 +343,16 @@ namespace Studio
                 visible ? 0 : 1;
             var toggle = Get<Button>("ModeToggle");
             toggle.Content = driving ? "Driver Station" : "Output Monitor";
-            toggle.ToolTip = driving ? "切换到 Output Monitor" : "切换到 Driver Station";
-            navigation.Content = driving ? "Tab  显示驾驶站" : "Tab  显示监视器";
+            toggle.ToolTip = driving ? Ui.Pick("切换到 Output Monitor", "Switch to Output Monitor") : Ui.Pick("切换到 Driver Station", "Switch to Driver Station");
+            navigation.Content = driving ? Ui.Pick("Tab  显示驾驶站", "Tab  Show station") : Ui.Pick("Tab  显示监视器", "Tab  Show monitor");
             Get<Grid>("DriverBody").Visibility = visible && driving ? Visibility.Visible : Visibility.Collapsed;
             Get<Grid>("Monitor").Visibility = visible && !driving ? Visibility.Visible : Visibility.Collapsed;
             Get<Border>("DiagnosticPanel").Visibility = showingDiagnostics ? Visibility.Visible : Visibility.Collapsed;
             Get<Border>("HardwarePanel").Visibility = showingDiagnostics ? Visibility.Collapsed : Visibility.Visible;
             Get<Border>("InputPanel").Visibility = showingDiagnostics && !visible ? Visibility.Collapsed : Visibility.Visible;
             Get<StackPanel>("PadBody").Visibility = details ? Visibility.Visible : Visibility.Collapsed;
-            Get<Button>("PadDetails").Content = details ? "收起手柄" : "手柄详情";
-            diagnostics.Content = showingDiagnostics ? "返回" : "系统诊断";
+            Get<Button>("PadDetails").Content = details ? Ui.Pick("收起手柄", "Hide gamepads") : Ui.Pick("手柄详情", "Gamepads");
+            diagnostics.Content = showingDiagnostics ? Ui.Pick("返回", "Back") : Ui.Pick("系统诊断", "Diagnostics");
         }
     }
 }

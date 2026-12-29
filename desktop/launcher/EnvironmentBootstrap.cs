@@ -245,7 +245,7 @@ namespace Studio
                 Log("Project root: " + root);
                 var options = LauncherOptions.Parse(args, root);
                 string project = ResolveProject(options);
-                string config = options.Config ?? Path.Combine(root, "config", "default.json");
+                string config = options.Config;
                 string input = options.InputConfig ?? Path.Combine(root, "config", "input.json");
                 ValidateConfiguration(project, config, input);
 
@@ -306,7 +306,7 @@ namespace Studio
             if (String.IsNullOrEmpty(data))
                 throw new StartupFailureException(StartupFailureKind.PermissionDenied, "Local AppData is unavailable.");
             string directory = Path.Combine(data, ShellIdentity.Name, "config");
-            string config = options.Config ?? SeedConfiguration(directory, "default.json");
+            string config = options.Config;
             string input = options.InputConfig ?? SeedConfiguration(directory, "input.json");
             ValidateConfiguration(project, config, input);
             Log("Installed image: " + root + " version " + Brand.Version);
@@ -339,6 +339,7 @@ namespace Studio
                     project = LauncherOptions.ResolvePath(root, fromEnvironment);
             }
             if (String.IsNullOrEmpty(project)) project = new WorkspaceHistory(root).Restore();
+            if (project == null) return null;
             if (!Directory.Exists(project))
                 throw new StartupFailureException(StartupFailureKind.ConfigurationMissing,
                     "FTC project directory not found: " + project + Environment.NewLine +
@@ -352,7 +353,7 @@ namespace Studio
         void ValidateConfiguration(string project, string config, string input)
         {
             Stage("Checking configuration...");
-            CheckReadableFile(config, "Hardware configuration");
+            if (config != null) CheckReadableFile(config, "Hardware configuration");
             CheckReadableFile(input, "Input configuration");
             ValidateInputConfiguration(input);
             // Session.list validates the actual active profile, including any
@@ -598,7 +599,7 @@ namespace Studio
             var roots = new List<string>();
             AddCandidate(roots, Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"));
             AddCandidate(roots, Environment.GetEnvironmentVariable("ANDROID_HOME"));
-            string localProperties = Path.Combine(project, "local.properties");
+            string localProperties = project == null ? null : Path.Combine(project, "local.properties");
             if (File.Exists(localProperties)) {
                 try {
                     foreach (string line in File.ReadAllLines(localProperties)) {

@@ -2,9 +2,9 @@ param(
     [ValidateSet('Desktop', 'Build', 'List', 'Serve', 'Replay', 'Test', 'InputTest')]
     [string]$Mode = 'Desktop',
     [string]$Project = $env:FTC_PROJECT,
-    [string]$Config = "$PSScriptRoot\config\default.json",
+    [string]$Config,
     [string]$InputConfig = "$PSScriptRoot\config\input.json",
-    [string]$Replay = "$PSScriptRoot\examples\bench.jsonl",
+    [string]$Replay,
     [string]$Jdk = $env:JAVA_HOME,
     [string]$AndroidSdk = $env:ANDROID_HOME,
     [switch]$Fetch,
@@ -41,8 +41,8 @@ function Resolve-StudioJdk {
 
 function Resolve-StudioAndroidJar {
     $roots = @($AndroidSdk, $env:ANDROID_SDK_ROOT)
-    $local = Join-Path $Project 'local.properties'
-    if (Test-Path -LiteralPath $local -PathType Leaf) {
+    $local = if ($Project) { Join-Path $Project 'local.properties' }
+    if ($local -and (Test-Path -LiteralPath $local -PathType Leaf)) {
         foreach ($line in Get-Content -LiteralPath $local) {
             if ($line -match '^sdk\.dir=(.+)$') { $roots += $Matches[1].Replace('\:', ':').Replace('\\', '\') }
         }
@@ -115,7 +115,12 @@ function Install-StudioDependency($group, $name, $version, $extension, $digest) 
 }
 
 function Invoke-StudioJava {
-    & $java '-Dfile.encoding=UTF-8' -cp $classpath @args
+    # Windows PowerShell drops empty positional arguments to native programs.
+    [string[]]$nativeArgs = foreach ($arg in $args) {
+        if ([string]::IsNullOrEmpty($arg) -and $PSVersionTable.PSVersion.Major -lt 7) { '""' }
+        else { [string]$arg }
+    }
+    & $java '-Dfile.encoding=UTF-8' -cp $classpath @nativeArgs
     if ($LASTEXITCODE -ne 0) { throw "Studio JVM exited with code $LASTEXITCODE" }
 }
 
@@ -191,15 +196,16 @@ function Build-StudioRuntime {
 }
 
 Write-StudioStage 'Loading hardware configuration...'
-if (!$Project) {
-    $Project = Join-Path $PSScriptRoot 'examples\bench'
-    if ($Mode -eq 'Desktop') {
-        if (!('Studio.WorkspaceHistory' -as [type])) { Add-Type -Path "$PSScriptRoot\desktop\WorkspaceHistory.cs" }
-        $Project = [Studio.WorkspaceHistory]::new($PSScriptRoot).Restore()
-    }
+if ($Mode -in 'Test','InputTest') {
+    if (!$Project) { $Project = Join-Path $PSScriptRoot 'runtime\fixtures\lifecycle' }
+    $Config = Join-Path $PSScriptRoot 'runtime\test\motion.json'
+} elseif (!$Project -and $Mode -eq 'Desktop') {
+    if (!('Studio.WorkspaceHistory' -as [type])) { Add-Type -Path "$PSScriptRoot\desktop\WorkspaceHistory.cs" }
+    $Project = [Studio.WorkspaceHistory]::new($PSScriptRoot).Restore()
 }
-$Project = (Resolve-Path -LiteralPath $Project).Path
-$Config = (Resolve-Path -LiteralPath $Config).Path
+if ($Project) { $Project = (Resolve-Path -LiteralPath $Project).Path }
+if ($Config) { $Config = (Resolve-Path -LiteralPath $Config).Path }
+if ($Mode -eq 'Replay' -and (!$Replay -or !$Project -or !$Config)) { throw 'Specify -Replay, -Project and -Config.' }
 if ($Mode -in 'Desktop','Test','InputTest') { $InputConfig = (Resolve-Path -LiteralPath $InputConfig).Path }
 if ($Mode -eq 'Replay') { $Replay = (Resolve-Path -LiteralPath $Replay).Path }
 $build = Join-Path $PSScriptRoot '.build'
@@ -277,7 +283,22 @@ try {
             Invoke-StudioJava studio.SensorTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
             & "$PSScriptRoot\desktop\build.ps1" -Test
-            $Project = Join-Path $PSScriptRoot 'examples\bench'
+            $Project = Join-Path $PSScriptRoot 'runtime\fixtures\lifecycle'
+            $isolated = Join-Path $build ('language-' + [Guid]::NewGuid().ToString('N'))
+            [IO.Directory]::CreateDirectory($isolated) | Out-Null
+            Copy-Item -LiteralPath $InputConfig -Destination "$isolated\input.json"
+            $setting = Join-Path $isolated 'ui-language.txt'
+            foreach ($case in 'zh-CN keep zh-TW','zh-CN switch zh-HK','en-US switch zh-TW','zh-CN keep en-US','zh-CN keep zh-Hant') {
+                $parts = $case.Split(' ')
+                & "$build\StudioSmoke.exe" $java $classpath $Project $Config "$isolated\input.json" --language $setting @parts
+                if ($LASTEXITCODE -ne 0) { throw "Language restart failed: $case" }
+            }
+            if ([IO.File]::ReadAllText($setting) -ne 'zh-CN') { throw 'Chinese preference was not saved' }
+            $oldSetting = Join-Path $isolated 'old-language.txt'
+            [IO.File]::WriteAllText($oldSetting, 'zh-TW')
+            & "$build\StudioSmoke.exe" $java $classpath $Project $Config "$isolated\input.json" --language $oldSetting zh-CN keep zh-TW
+            if ($LASTEXITCODE -ne 0) { throw 'Legacy language fallback failed' }
+            Write-Host "Language screenshots: $isolated"
             & "$build\StudioSmoke.exe" $java $classpath $Project $Config $InputConfig
             if ($LASTEXITCODE -ne 0) { throw 'WPF smoke test failed.' }
             Invoke-StudioJava studio.XmlTest "$build\desktop-check\p1.xml"

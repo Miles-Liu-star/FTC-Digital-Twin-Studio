@@ -1,6 +1,5 @@
-package studio.diagnostics;
+package fixture;
 
-import com.google.gson.JsonObject;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -10,39 +9,30 @@ import com.qualcomm.robotcore.hardware.IMU;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
-/** Built-in bench OpMode. Only the wiring is injected. Every reading uses a public FTC API. */
-@TeleOp(name = "Studio · 遥测诊断")
-public final class TelemetryProbe extends OpMode {
-    private final JsonObject profile;
+/** Regression fixture for runtime/test/motion.json. */
+@TeleOp(name = "Motion feedback")
+public final class MotionFeedback extends OpMode {
     private DcMotorEx motor;
     private IMU imu;
     private GoBildaPinpointDriver pinpoint;
     private int loops;
 
-    public TelemetryProbe(JsonObject profile) { this.profile = profile; }
-
     @Override public void init() {
-        if (!profile.has("drive") || !profile.has("pinpoints") || profile.getAsJsonArray("pinpoints").isEmpty()
-                || profile.getAsJsonArray("imus").isEmpty()) {
-            publish("INIT");
-            return;
-        }
-        var wheel = profile.getAsJsonObject("drive").getAsJsonObject("frontLeft");
-        motor = hardwareMap.get(DcMotorEx.class, wheel.get("name").getAsString());
-        motor.setDirection(wheel.get("reversed").getAsBoolean() ? DcMotorEx.Direction.REVERSE : DcMotorEx.Direction.FORWARD);
-        imu = hardwareMap.get(IMU.class, profile.getAsJsonArray("imus").get(0).getAsString());
+        if (!hardwareMap.dcMotor.contains("lf")) { publish("INIT"); return; }
+        motor = hardwareMap.get(DcMotorEx.class, "lf");
+        motor.setDirection(DcMotorEx.Direction.REVERSE);
+        imu = hardwareMap.get(IMU.class, "imu");
         if (!imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
                 RevHubOrientationOnRobot.LogoFacingDirection.UP, RevHubOrientationOnRobot.UsbFacingDirection.FORWARD))))
             throw new IllegalStateException("IMU initialization failed");
-        var pod = profile.getAsJsonArray("pinpoints").get(0).getAsJsonObject();
-        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, pod.get("name").getAsString());
-        pinpoint.setOffsets(pod.get("xOffsetMm").getAsDouble(), pod.get("yOffsetMm").getAsDouble(), DistanceUnit.MM);
-        pinpoint.setEncoderDirections(direction(pod, "xReversed"), direction(pod, "yReversed"));
+        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "odo");
+        pinpoint.setOffsets(-50, 100, DistanceUnit.MM);
+        pinpoint.setEncoderDirections(direction(true), direction(true));
         publish("INIT");
     }
 
-    private static GoBildaPinpointDriver.EncoderDirection direction(JsonObject pod, String key) {
-        return pod.get(key).getAsBoolean() ? GoBildaPinpointDriver.EncoderDirection.REVERSED
+    private static GoBildaPinpointDriver.EncoderDirection direction(boolean reverse) {
+        return reverse ? GoBildaPinpointDriver.EncoderDirection.REVERSED
                 : GoBildaPinpointDriver.EncoderDirection.FORWARD;
     }
 

@@ -55,13 +55,13 @@ namespace Studio
         public SdlBackend()
         {
             if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Library))) {
-                failure = "缺少 SDL3.dll，实体手柄不可用。";
+                failure = Ui.Pick("缺少 SDL3.dll，实体手柄不可用。", "Missing SDL3.dll. Physical controllers unavailable.");
                 return;
             }
             try {
                 SDL_SetMainReady();
                 initialized = SDL_InitSubSystem(GamepadSubsystem) != 0;
-                if (!initialized) failure = "SDL3 初始化失败 · " + Error();
+                if (!initialized) failure = Ui.Pick("SDL3 初始化失败 · ", "SDL3 startup failed · ") + Error();
             } catch (DllNotFoundException ex) { failure = ex.Message; }
               catch (EntryPointNotFoundException ex) { failure = ex.Message; }
               catch (BadImageFormatException ex) { failure = ex.Message; }
@@ -91,13 +91,13 @@ namespace Studio
 
         public ControllerPoll Poll()
         {
-            if (!initialized) return new ControllerPoll { Status = failure ?? "SDL3 已关闭" };
+            if (!initialized) return new ControllerPoll { Status = failure ?? Ui.Pick("SDL3 已关闭", "SDL3 closed") };
             // We read state directly. Drain only SDL joystick/gamepad events to bound its queue.
             SDL_UpdateGamepads();
             SDL_FlushEvents(0x600, 0x6ff);
             int count;
             IntPtr ids = SDL_GetGamepads(out count);
-            if (ids == IntPtr.Zero) return new ControllerPoll { Status = "SDL3 枚举失败 · " + Error() };
+            if (ids == IntPtr.Zero) return new ControllerPoll { Status = Ui.Pick("SDL3 枚举失败 · ", "SDL3 enumeration failed · ") + Error() };
             var live = new HashSet<uint>();
             try {
                 for (int i = 0; i < count; i++) live.Add(unchecked((uint)Marshal.ReadInt32(ids, i * 4)));
@@ -111,7 +111,7 @@ namespace Studio
                 if (!devices.TryGetValue(id, out device)) {
                     IntPtr handle = SDL_OpenGamepad(id);
                     if (handle == IntPtr.Zero) {
-                        errors.Add("无法打开 #" + id + " · " + Error());
+                        errors.Add(Ui.Pick("无法打开 #", "Cannot open #") + id + " · " + Error());
                         continue;
                     }
                     device = new Device {
@@ -126,7 +126,7 @@ namespace Studio
 
                 var sample = Read(id, device);
                 if (SDL_GamepadConnected(device.Handle) == 0) {
-                    errors.Add(device.Name + " 已断开");
+                    errors.Add(device.Name + Ui.Pick(" 已断开", " disconnected"));
                     Close(id);
                     continue;
                 }

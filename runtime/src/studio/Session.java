@@ -6,7 +6,6 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl.ForceStopException;
 import studio.hardware.VirtualHardware;
-import studio.diagnostics.TelemetryProbe;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -41,7 +40,7 @@ final class Session implements AutoCloseable {
     private long tick, startedAt = -1;
 
     Session(Path root, Path config) throws IOException {
-        this.project = new TeamProject(root);
+        this.project = root == null ? null : new TeamProject(root);
         this.config = config;
     }
 
@@ -75,16 +74,17 @@ final class Session implements AutoCloseable {
         switch (command) {
             case "list" -> {
                 require(!active(), command);
-                project.refresh();
-                if (selected != null && !project.modes().contains(selected)) {
+                if (project != null) project.refresh();
+                List<TeamProject.Mode> modes = project == null ? List.of() : project.modes();
+                if (selected != null && !modes.contains(selected)) {
                     selected = null;
                     explicitSelection = false;
                     clearRun();
                     state = State.IDLE;
                 }
                 var reply = new LinkedHashMap<String, Object>();
-                reply.put("opModes", project.modes());
-                if (state == State.IDLE && !(request.has("discoverOnly") && request.get("discoverOnly").getAsBoolean())) {
+                reply.put("opModes", modes);
+                if (config != null && state == State.IDLE && !(request.has("discoverOnly") && request.get("discoverOnly").getAsBoolean())) {
                     try { registerHardware(config); lastError = null; }
                     catch (IOException | RuntimeException | LinkageError error) {
                         lastError = Main.detail(error, this);
@@ -93,10 +93,12 @@ final class Session implements AutoCloseable {
                     }
                 }
                 if (selected == null && request.has("autoSelect") && request.get("autoSelect").getAsBoolean()) {
-                    var enabled = project.modes().stream().filter(TeamProject.Mode::supported).toList();
-                    selected = enabled.stream().filter(m -> m.kind().equals("TeleOp")).findFirst().orElse(enabled.get(0));
-                    explicitSelection = true;
-                    state = State.SELECTED;
+                    var enabled = modes.stream().filter(TeamProject.Mode::supported).toList();
+                    if (!enabled.isEmpty()) {
+                        selected = enabled.stream().filter(m -> m.kind().equals("TeleOp")).findFirst().orElse(enabled.get(0));
+                        explicitSelection = true;
+                        state = State.SELECTED;
+                    }
                 }
                 reply.put("state", state);
                 reply.put("diagnostics", diagnostics());
@@ -105,6 +107,7 @@ final class Session implements AutoCloseable {
             }
             case "select" -> {
                 require(!active(), command);
+                require(project != null, command);
                 var choice = project.resolve(required(request, "className"));
                 if (!choice.supported()) throw new Rejected(choice.reason());
                 clearRun();
@@ -195,6 +198,7 @@ final class Session implements AutoCloseable {
 
     private void registerHardware(Path candidate) throws IOException {
         phase = ErrorCategory.HARDWARE_REGISTRATION;
+        if (candidate == null) throw new Rejected("No robot configuration selected");
         VirtualHardware replacement;
         try { replacement = new VirtualHardware(candidate); }
         catch (IOException | RuntimeException | LinkageError failure) {
@@ -236,6 +240,7 @@ final class Session implements AutoCloseable {
         require(!active(), "init");
         String id = request.has("className") ? required(request, "className")
                 : selected == null ? "" : selected.className();
+        if (project == null) throw new Rejected("No project loaded");
         if (id.isBlank()) throw new Rejected("Select an OpMode before INIT");
         // Legacy JSONL recordings select and initialize atomically. A separate select locks the target.
         if (explicitSelection && !id.equals(selected.className())) throw new Rejected("INIT target differs from selection");
@@ -252,8 +257,7 @@ final class Session implements AutoCloseable {
         threads = new RunThreads();
         threads.invoke(() -> {
             try {
-                mode = id.equals(TelemetryProbe.class.getName()) ? new TelemetryProbe(hardware.profile().getAsJsonObject())
-                        : project.load(id);
+                mode = project.load(id);
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("Cannot instantiate " + id, error);
             }
@@ -358,7 +362,7 @@ final class Session implements AutoCloseable {
         data.put("duration", startedAt < 0 ? 0.0 : (tick - startedAt) * DesktopPlatform.STEP_NS / 1e9);
         data.put("thread", unsafe ? "UNRESPONSIVE" : threads == null ? "NOT_APPLICABLE" :
                 linearMode && services != null ? services.thread() : threads.status());
-        data.put("config", config.toString());
+        data.put("config", config == null ? null : config.toString());
         data.put("devices", hardware == null ? List.of() : hardware.reports());
         data.put("unsupportedCount", hardware == null ? 0 : hardware.unsupportedCount());
         data.put("telemetrySequence", publication == null ? 0 : publication.sequence());

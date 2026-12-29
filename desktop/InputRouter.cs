@@ -23,10 +23,10 @@ namespace Studio
 
         public string Description()
         {
-            if (Device == null) return Label + "  ·  " + (lastName == null ? "未连接" : lastName + " 已断开");
-            string state = Device.Pad.start ? "Start 已按下" : "已连接";
+            if (Device == null) return Label + "  ·  " + (lastName == null ? Ui.Pick("未连接", "Disconnected") : lastName + Ui.Pick(" 已断开", " disconnected"));
+            string state = Device.Pad.start ? Ui.Pick("Start 已按下", "Start held") : Ui.Pick("已连接", "Connected");
             return Label + "  ·  " + Device.Name + "  ·  " + state + "  ·  " +
-                   (Slot == 0 ? "未分配" : "Gamepad " + Slot);
+                   (Slot == 0 ? Ui.Pick("未分配", "Unassigned") : "Gamepad " + Slot);
         }
 
         public void Disconnect()
@@ -117,7 +117,12 @@ namespace Studio
             keyboard = mode == InputMode.TwoControllers ? 0 : settings.assignment.keyboardInitial;
             actions.Clear();
             foreach (var device in devices) { device.Slot = 0; device.Reset(); }
-            notice = keyboard == 0 ? "等待手柄分配" : "键盘 → Gamepad " + keyboard;
+            RefreshLabels();
+        }
+
+        internal void RefreshLabels()
+        {
+            notice = keyboard == 0 ? Ui.Pick("等待手柄分配", "Waiting for assignment") : Ui.Pick("键盘 → Gamepad ", "Keyboard → Gamepad ") + keyboard;
             Publish();
         }
 
@@ -165,7 +170,7 @@ namespace Studio
                 device.Reset();
             }
             keyboard = 3 - keyboard;
-            notice = "键盘已切换 → Gamepad " + keyboard;
+            notice = Ui.Pick("键盘已切换 → Gamepad ", "Keyboard switched → Gamepad ") + keyboard;
             Publish();
         }
 
@@ -213,7 +218,7 @@ namespace Studio
             var live = poll.Devices.ToDictionary(d => d.Id);
             foreach (var source in devices) {
                 if (source.Device != null && !live.ContainsKey(source.Device.Id)) {
-                    notice = "手柄 " + source.Label + " 已断开，输入已清零";
+                    notice = Ui.Pick("手柄 ", "Controller ") + source.Label + Ui.Pick(" 已断开，输入已清零", " disconnected, inputs cleared");
                     source.Disconnect();
                 }
             }
@@ -228,7 +233,7 @@ namespace Studio
             }
             // Fixed label order resolves simultaneous claims deterministically. B acts last.
             foreach (var source in devices) {
-                if (source.Request < 0) notice = "同时请求两个位置，请松开后重试";
+                if (source.Request < 0) notice = Ui.Pick("同时请求两个位置，请松开后重试", "Both slots requested. Release and retry.");
                 if (source.Request > 0) Assign(source, source.Request);
             }
             Publish();
@@ -246,15 +251,15 @@ namespace Studio
                 actions.Clear();
                 keyboard = 3 - target;
             }
-            notice = (displace ? "冲突已解决 · " + other.Label + " 已释放，" : "") +
+            notice = (displace ? Ui.Pick("冲突已解决 · ", "Conflict resolved · ") + other.Label + Ui.Pick(" 已释放，", " released, ") : "") +
                      claimant.Label + " → Gamepad " + target;
         }
 
         string Source(int slot)
         {
-            if (keyboard == slot) return "键盘";
+            if (keyboard == slot) return Ui.Pick("键盘", "Keyboard");
             var owner = devices.FirstOrDefault(s => s.Slot == slot);
-            return owner == null ? "未分配" : "手柄 " + owner.Label;
+            return owner == null ? Ui.Pick("未分配", "Unassigned") : Ui.Pick("手柄 ", "Controller ") + owner.Label;
         }
 
         PadState Sample(int slot)
@@ -274,16 +279,16 @@ namespace Studio
 
         void Publish()
         {
-            string status = suspended ? "窗口未激活 · 输入已清零" : notice;
-            if (!suspended && count > 0 && Mode == InputMode.KeyboardOnly) status = "键盘 → Gamepad " + keyboard + " · 手柄未启用";
-            if (count > 2) status = "仅接收前两个手柄 · " + status;
+            string status = suspended ? Ui.Pick("窗口未激活 · 输入已清零", "Inactive · inputs cleared") : notice;
+            if (!suspended && count > 0 && Mode == InputMode.KeyboardOnly) status = Ui.Pick("键盘 → Gamepad ", "Keyboard → Gamepad ") + keyboard + Ui.Pick(" · 手柄未启用", " · controllers disabled");
+            if (count > 2) status = Ui.Pick("仅接收前两个手柄 · ", "Only two controllers supported · ") + status;
             if (!String.IsNullOrEmpty(backendStatus)) status = backendStatus + " · " + status;
             var next = new InputView {
                 Mode = Mode, Count = count, DeviceA = devices[0].Description(), DeviceB = devices[1].Description(),
                 Source1 = Source(1), Source2 = Source(2), One = Sample(1), Two = Sample(2),
-                KeyboardMap = keyboard == 0 ? "" : settings.Legend, Status = status,
-                Hint = Mode == InputMode.KeyboardOnly ? settings.assignment.keyboardSwitch + " 切换键盘归属" :
-                    (Mode == InputMode.OneControllerKeyboard ? settings.assignment.keyboardSwitch + " 键盘 · " : "") +
+                KeyboardMap = keyboard == 0 ? "" : settings.Legend(), Status = status,
+                Hint = Mode == InputMode.KeyboardOnly ? settings.assignment.keyboardSwitch + Ui.Pick(" 切换键盘归属", " switches keyboard") :
+                    (Mode == InputMode.OneControllerKeyboard ? settings.assignment.keyboardSwitch + Ui.Pick(" 键盘 · ", " keyboard · ") : "") +
                     "Start / Menu + " + Face(settings.ClaimOne.Name) + " → 1   ·   + " + Face(settings.ClaimTwo.Name) + " → 2"
             };
             // Monitoring continues during a pause. Even if ownership changes twice before

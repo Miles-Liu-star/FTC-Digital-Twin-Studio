@@ -87,7 +87,7 @@ namespace Studio
             started = true;
             retry.Visibility = Visibility.Collapsed;
             error.Text = "";
-            status.Text = "检查场地资源…";
+            status.Text = Ui.Pick("检查场地资源…", "Checking field assets…");
             Load();
         }
 
@@ -110,7 +110,7 @@ namespace Studio
                 int count = model.Children.Count;
                 for (int i = 0; i < count; i++) {
                     int index = i;
-                    stage = "挂接场地 " + (i+1) + "/" + count;
+                    stage = Ui.Pick("挂接场地 ", "Attaching field ") + (i+1) + "/" + count;
                     bool attached = await dispatcher.InvokeAsync(delegate {
                         if (closed) return false;
                         field.Children.Add(new ModelVisual3D { Content = model.Children[index] });
@@ -129,7 +129,7 @@ namespace Studio
                 return;
             } catch (Exception ex) { failure = ex; }
             if (dispatcher.HasShutdownStarted) return;
-            string failed = stage ?? FieldAsset.Stage ?? "读取场地";
+            string failed = stage ?? FieldAsset.Stage ?? Ui.Pick("读取场地", "Reading field");
             FieldAsset.Log("FAILED " + failed + Environment.NewLine + failure);
             // The failure path must marshal too. The dispatcher can be
             // shutting down while an I/O operation completes.
@@ -138,8 +138,8 @@ namespace Studio
                     if (closed) return;
                     field.Children.Clear();
                     Field = null;
-                    status.Text = "场地加载失败";
-                    error.Text = failed + " · " + failure.Message + Environment.NewLine + "日志  " + FieldAsset.LogPath;
+                    status.Text = Ui.Pick("场地加载失败", "Field load failed");
+                    error.Text = failed + " · " + failure.Message + Environment.NewLine + Ui.Pick("日志  ", "Log  ") + FieldAsset.LogPath;
                     retry.Visibility = Visibility.Visible;
                 }).Task.ConfigureAwait(false);
             } catch (Exception shutdown) { FieldAsset.Log("Error display: " + shutdown); }

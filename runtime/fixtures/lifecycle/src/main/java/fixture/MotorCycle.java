@@ -1,13 +1,13 @@
-package example;
+package fixture;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-/** Desktop example. Run with no hardware. Only drive a motor explicitly named for this example. */
-@Autonomous(name = "Encoder bench")
-public final class EncoderBench extends OpMode {
+/** Regression fixture for autonomous timing and self-stop. */
+@Autonomous(name = "Motor cycle")
+public final class MotorCycle extends OpMode {
     private DcMotorEx motor;
     private final ElapsedTime timer = new ElapsedTime();
 

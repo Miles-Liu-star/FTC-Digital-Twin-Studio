@@ -14,7 +14,7 @@
 
 1. Open a release and expand **Assets**. Download **`FTC-Digital-Twin-Studio-Setup.exe`**. If the EXE is missing, that release has no installer. The source ZIP is for developers.
 2. Run Setup and choose a writable folder or accept the default. Java, the TeamCode compiler, FTC dependencies and SDL3 are included. No separate JDK, Android SDK or Gradle setup is required.
-3. Launch **FTC Digital Twin Studio** from the desktop or Start menu. Try **Encoder bench** or open a trusted project through **Workspace**.
+3. Launch **FTC Digital Twin Studio** from the desktop or Start menu. Open a trusted project through **Workspace**.
 
 The v1.6.1 installer is unsigned. Check the download against the release’s SHA-256 file before running it. To upgrade, close Studio and run the newer installer in the same folder. Uninstall through Windows Settings. Profiles and logs stay under `%LOCALAPPDATA%\FTC Digital Twin Studio`. Your projects stay in their original folders.
 
@@ -50,7 +50,7 @@ The ultimate goal is to create a digital twin that closely represents the physic
 
 **v1.6.1 · Windows preview**
 
-You can run Java TeamCode on Windows, control it from a virtual Driver Station and inspect the feedback your OpMode receives. Start with the built-in **Encoder bench** or open a trusted FTC project through **Workspace**.
+You can run Java TeamCode on Windows, control it from a virtual Driver Station and inspect the feedback your OpMode receives. Open a trusted FTC project through **Workspace**.
 
 ### What Works Now
 
@@ -64,7 +64,7 @@ You can run Java TeamCode on Windows, control it from a virtual Driver Station a
 
 ### How Simulation Works
 
-Try **Encoder bench** with an empty profile to see timer telemetry. Add a motor named `benchMotor`, save and activate the profile, then run it again. The program now drives the motor forward, reverses it and cuts power. Watch the simulated speed and encoder count change as the motor responds.
+Select a project OpMode, activate a matching robot configuration and inspect its telemetry.
 
 Each simulation step advances the hardware and SDK clock by 20 ms. With a four-wheel `drive` configuration, shaft travel updates planar position and heading. That motion feeds the virtual IMU and Pinpoint odometry. Configured sensors can also report touch, color and distance from a simple 2D scene.
 
@@ -151,7 +151,7 @@ Simulation scenarios will support repeatable testing through configurable parame
 
 ## Workspace and robot configuration
 
-The first launch opens **Test Project** with no Hubs or devices. Run **Encoder bench** for timer telemetry. Add a motor named `benchMotor` to opt into the encoder demonstration.
+Studio starts without a project or robot configuration. Select a trusted project and activate a matching configuration. The × button closes a project. EN / 简体 switches the interface language and saves the selection.
 
 Open **Driver Station → Configure Robot → New Configuration** to create an empty draft. Add a Control Hub with its built-in IMU, then choose any additional Hubs, types, names and ports. **Save** stores the draft. **Activate** rebuilds the virtual HardwareMap. You can also import a Studio JSON or FTC XML file.
 
@@ -295,7 +295,7 @@ These projects serve as technical references and potential foundations. Their co
 
 ## Developer verification
 
-Studio compiles TeamCode in memory and runs it against FTC SDK 12.0.0 with a desktop adapter. Run `Studio.cmd -Mode Test` to check the empty Test Project, SDK lifecycle, hardware, telemetry and configuration editor. The hardware regressions use isolated test fixtures.
+Studio compiles TeamCode in memory and runs it against FTC SDK 12.0.0 with a desktop adapter. Run `Studio.cmd -Mode Test` to check empty startup, SDK lifecycle, hardware, telemetry and configuration editor. The hardware regressions use isolated test fixtures.
 
 See the [runtime validation report](docs/P2_COMPLETION_AUDIT.md) and [sensor validation report](docs/P1_VALIDATION.md) for test coverage and open hardware checks.
 

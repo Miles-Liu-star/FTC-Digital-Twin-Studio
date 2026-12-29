@@ -11,7 +11,7 @@
 
 左上角按钮显示当前模式。点击切换模式并打开对应面板。Tab 与显隐按钮只控制浮层。无修改键的 Tab 在可编辑控件、选择弹窗、下拉框、配置页及失焦期间让给原有输入逻辑。若自定义键位已占用 Tab，请使用显隐按钮。配置编辑沿用原有 STOP 后进入的行为。无需退出 OpMode 即可切换视图。左键拖动旋转、右键拖动平移、滚轮缩放，俯视和全场可重置相机。
 
-要复现运动测试，在仓库根目录使用 `Studio.cmd -Mode Desktop -Project examples\bench -Config runtime\test\motion.json`。选择内置的「Studio · 遥测诊断」，执行 INIT 和 START。此测试使用仓库独立的运动测试配置。它没有校准广州实车。STOP 结束运行。不要把测试配置作为比赛配置保存。
+要复现运动测试，在仓库根目录使用 `Studio.cmd -Mode Desktop -Project runtime\fixtures\lifecycle -Config runtime\test\motion.json`。选择该测试工程的「Motion feedback」，执行 INIT 和 START。此测试使用仓库独立的运动测试配置。它没有校准广州实车。STOP 结束运行。不要把测试配置作为比赛配置保存。
 
 ## 运行与显示
 

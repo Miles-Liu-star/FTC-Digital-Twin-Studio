@@ -99,7 +99,7 @@ namespace Studio
         static byte[] ReadFile(string file, int limit, bool text = false)
         {
             using (var stream = File.OpenRead(file)) {
-                Check(stream.Length > 0 && stream.Length <= limit, "文件大小异常 " + file);
+                Check(stream.Length > 0 && stream.Length <= limit, Ui.Pick("文件大小异常 ", "Unexpected file size ") + file);
                 using (var reader = new BinaryReader(stream)) {
                     byte[] data = reader.ReadBytes((int)stream.Length);
                     return text ? Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("\r\n","\n")) : data;
@@ -110,13 +110,13 @@ namespace Studio
         static byte[] Block(string root, string cache, Module m, out bool hit)
         {
             Check(Regex.IsMatch(m.name, @"\A[a-z0-9-]{1,36}\z") && m.size > 16 && m.size <= 2097152 &&
-                Regex.IsMatch(m.sha256, @"\A[a-f0-9]{64}\z"), "缓存索引无效");
+                Regex.IsMatch(m.sha256, @"\A[a-f0-9]{64}\z"), Ui.Pick("缓存索引无效", "Invalid cache index"));
             string path = Path.Combine(cache, m.name + ".mesh");
             hit = false;
             if (File.Exists(path)) {
                 try {
                     byte[] saved = ReadFile(path, m.size);
-                    Check(saved.Length == m.size && Hash(saved) == m.sha256, "缓存校验失败");
+                    Check(saved.Length == m.size && Hash(saved) == m.sha256, Ui.Pick("缓存校验失败", "Cache verification failed"));
                     hit = true;
                     return saved;
                 } catch (InvalidDataException ex) { Log("Repair " + m.name + " " + ex); }
@@ -133,7 +133,7 @@ namespace Studio
                     if (read == 0) throw new EndOfStreamException(m.name);
                     at += read;
                 }
-                Check(zip.ReadByte() < 0 && Hash(bytes) == m.sha256, "随附场地数据损坏 " + m.name);
+                Check(zip.ReadByte() < 0 && Hash(bytes) == m.sha256, Ui.Pick("随附场地数据损坏 ", "Damaged bundled mesh ") + m.name);
             }
             // A read-only cache must not prevent loading a verified bundled module.
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -157,23 +157,23 @@ namespace Studio
             using (var r = new BinaryReader(new MemoryStream(data, false))) {
                 Check(r.ReadUInt32() == 0x4d435446 && r.ReadInt32() == Version &&
                     r.ReadInt32() == m.parts && r.ReadInt32() == m.batches && m.batches > 0 &&
-                    m.batches <= 128, "模块版本或零件数量不符");
+                    m.batches <= 128, Ui.Pick("模块版本或零件数量不符", "Module version or part count mismatch"));
                 int vertices = 0, triangles = 0;
                 for (int k = 0; k < m.batches; k++) {
                     int mat = r.ReadInt32(), count = r.ReadInt32(), length = r.ReadInt32();
                     Check(mat >= 0 && mat < palette.Length && count > 0 && count <= 16384 &&
-                        length > 0 && length <= 60000 && length%3 == 0, "网格超出批次限制");
+                        length > 0 && length <= 60000 && length%3 == 0, Ui.Pick("网格超出批次限制", "Mesh exceeds batch limit"));
                     var points = new Point3DCollection(count);
                     var indices = new Int32Collection(length);
                     for (int i = 0; i < count; i++) {
                         float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle();
                         if (!(Math.Abs(x) <= 4 && Math.Abs(y) <= 2 && Math.Abs(z) <= 2))
-                            throw new InvalidDataException("无效的 BIOBUZZ 顶点");
+                            throw new InvalidDataException(Ui.Pick("无效的 BIOBUZZ 顶点", "Invalid BIOBUZZ vertex"));
                         points.Add(new Point3D(x, -z, y));
                     }
                     for (int i = 0; i < length; i++) {
                         int index = r.ReadUInt16();
-                        if (index >= count) throw new InvalidDataException("三角形索引越界");
+                        if (index >= count) throw new InvalidDataException(Ui.Pick("三角形索引越界", "Triangle index out of bounds"));
                         indices.Add(index);
                     }
                     points.Freeze();
@@ -185,7 +185,7 @@ namespace Studio
                     triangles += length/3;
                 }
                 Check(r.BaseStream.Position == data.Length && vertices == m.vertices && triangles == m.triangles,
-                    "网格长度或三角面数量不符");
+                    Ui.Pick("网格长度或三角面数量不符", "Invalid mesh length or triangle count"));
             }
             group.Freeze();
             return group;
@@ -195,27 +195,27 @@ namespace Studio
         {
             var timer = Stopwatch.StartNew();
             Action<string> stage = s => { Stage = s; Log(s); progress(s); };
-            stage("检查场地资源");
+            stage(Ui.Pick("检查场地资源", "Checking field"));
             var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "assets", "fields", "biobuzz_2026_2027"));
             var config = Path.Combine(root, "config");
             var manifest = ReadFile(Path.Combine(config, "runtime_index.json"), 131072, true);
             var json = new JavaScriptSerializer();
             var index = json.Deserialize<Index>(Encoding.UTF8.GetString(manifest));
             Check(index.version == Version && index.source == Source && !String.IsNullOrEmpty(index.generatedUtc),
-                "场地版本或 STEP 标识不符");
+                Ui.Pick("场地版本或 STEP 标识不符", "Field version or STEP mismatch"));
             Check(Hash(ReadFile(Path.Combine(config, "field_config.json"), 262144, true)) == index.config &&
                   Hash(ReadFile(Path.Combine(config, "import_report.json"), 65536, true)) == index.report,
-                  "场地配置与缓存不匹配");
+                  Ui.Pick("场地配置与缓存不匹配", "Field cache mismatch"));
             Check(index.modules.Length == 13 && index.modules.Sum(x => x.parts) == 993 &&
-                index.modules.Select(x => x.name).Distinct().Count() == 13, "装配不完整");
-            stage("校验独立碰撞资产");
+                index.modules.Select(x => x.name).Distinct().Count() == 13, Ui.Pick("装配不完整", "Incomplete assembly"));
+            stage(Ui.Pick("校验独立碰撞资产", "Checking collision assets"));
             Check(Hash(ReadFile(Path.Combine(root, "collision", "boxes.json"), 524288, true)) == index.boxes &&
                 Hash(ReadFile(Path.Combine(root, "collision", "field.glb"), 1048576)) == index.collision,
-                "碰撞文件校验失败");
+                Ui.Pick("碰撞文件校验失败", "Collision asset check failed"));
             var cacheBase = Environment.GetEnvironmentVariable("FTC_STUDIO_FIELD_CACHE");
             if (String.IsNullOrEmpty(cacheBase)) cacheBase = Local("FieldCache");
             var cache = Path.Combine(cacheBase, "v" + Version, Hash(manifest));
-            stage("验证场地缓存");
+            stage(Ui.Pick("验证场地缓存", "Verifying field cache"));
             Log("Cache " + cache + " generated=" + index.generatedUtc);
             var palette = index.palette.Select(c => {
                 var mat = new DiffuseMaterial(new SolidColorBrush(Color.FromScRgb(c[3],c[0],c[1],c[2])));
@@ -225,7 +225,7 @@ namespace Studio
             var scene = new Model3DGroup();
             int hits = 0;
             foreach (var module in index.modules) {
-                stage("载入网格 " + (scene.Children.Count+1) + "/" + index.modules.Length + " · " + module.name);
+                stage(Ui.Pick("载入网格 ", "Loading mesh ") + (scene.Children.Count+1) + "/" + index.modules.Length + " · " + module.name);
                 bool hit;
                 byte[] bytes = Block(root,cache,module,out hit);
                 if (hit) hits++;

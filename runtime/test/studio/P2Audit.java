@@ -77,7 +77,7 @@ public final class P2Audit {
                 var t = new P2Audit(session);
                 t.send("list");
                 TeamProject.Mode[] modes = Main.JSON.fromJson(t.frame.get("opModes"), TeamProject.Mode[].class);
-                check(modes.length == 4 && !modes[0].supported() && modes[0].reason().contains("Absent")
+                check(modes.length == 3 && !modes[0].supported() && modes[0].reason().contains("Absent")
                         && modes[1].name().equals("dup") && modes[2].name().equals("dup-Two")
                         && modes[2].group().equals("g2"), "registration " + Arrays.toString(modes));
                 t.send("select","className","Two");
@@ -93,13 +93,13 @@ public final class P2Audit {
                 t.send("list");
                 check(t.data().get("current").isJsonNull(), "stale current after build");
                 modes = Main.JSON.fromJson(t.frame.get("opModes"), TeamProject.Mode[].class);
-                check(modes.length == 2 && modes[0].kind().equals("Autonomous") && modes[0].name().equals("new"),
+                check(modes.length == 1 && modes[0].kind().equals("Autonomous") && modes[0].name().equals("new"),
                         "stale classes after rebuild");
                 t.send("init", "className", "Two");
                 check(t.lines().contains("Two"), "recompiled class did not run");
                 t.send("stop");
                 Files.delete(b);
-                check(t.send("list").getAsJsonArray("opModes").size() == 1, "removed entry survived");
+                check(t.send("list").getAsJsonArray("opModes").isEmpty(), "removed entry survived");
             }
         } finally {
             for (var path : List.of(a,b,broken,title,fake,src,src.getParent(),src.getParent().getParent(),

@@ -13,7 +13,7 @@ namespace Studio
     {
         Device reading;
         public string Name { get; private set; }
-        public string Direction { get { return reading.direction == "REVERSE" ? "反" : "正"; } }
+        public string Direction { get { return reading.direction == "REVERSE" ? Ui.Pick("反", "Rev") : Ui.Pick("正", "Fwd"); } }
         public double Power { get { return reading.power; } }
         public string PowerText { get { return Power.ToString("F2"); } }
         public Brush Color { get { return Power < 0 ? Brushes.Coral : Brushes.RoyalBlue; } }
@@ -84,7 +84,7 @@ namespace Studio
 
         public void Display(string message, bool error = false)
         {
-            heading.Text = error ? "运行错误" : "程序遥测";
+            heading.Text = error ? Ui.Pick("运行错误", "Runtime error") : Ui.Pick("程序遥测", "Telemetry");
             heading.Foreground = error ? Brushes.LightSalmon : Brushes.White;
             if (log.Text == message) return;
             var scroll = error ? 0 : log.VerticalOffset;
@@ -97,11 +97,16 @@ namespace Studio
             Clear();
             source.Text = mode == null ? "" : mode.name;
             source.ToolTip = mode == null ? "" : mode.className;
-            if (mode == null) Display("未找到可用的 OpMode。请检查 FTC 项目目录。");
-            else if (mode.supported == false) Display("当前版本暂不支持该程序。\n\n" + mode.reason);
-            else Display("点击「初始化」编译所选程序并加载虚拟硬件。\n"
-                         + "迭代式 OpMode 可暂停和单步。LinearOpMode 在独立线程中运行。\n\n"
-                         + "请仅运行受信任的项目。程序将在本机 Java 进程中执行。");
+            Describe(mode);
+        }
+
+        internal void Describe(Mode mode)
+        {
+            if (mode == null) Display(Ui.Pick("未找到可用的 OpMode。请检查 FTC 项目目录。", "No available OpModes. Check your project directory."));
+            else if (mode.supported == false) Display(Ui.Pick("当前版本暂不支持该程序。\n\n", "Unsupported OpMode.\n\n") + mode.reason);
+            else Display(Ui.Pick("点击「初始化」编译所选程序并加载虚拟硬件。\n", "Click Init to compile and load virtual hardware.\n")
+                         + Ui.Pick("迭代式 OpMode 可暂停和单步。LinearOpMode 在独立线程中运行。\n\n", "Iterative OpModes support pause and step. LinearOpMode runs independently.\n\n")
+                         + Ui.Pick("请仅运行受信任的项目。程序将在本机 Java 进程中执行。", "Run only trusted projects. Code executes in a local Java process."));
         }
 
         public void Render(Reply reply)
@@ -119,16 +124,16 @@ namespace Studio
             foreach (var pair in reply.hardware) {
                 var data = pair.Value;
                 if (data.type == "crservo") {
-                    readings.Add(String.Format("CR Servo / {0}   功率 {1:F2}   {2}", pair.Key, data.power, data.direction));
+                    readings.Add(String.Format(Ui.Pick("CR Servo / {0}   功率 {1:F2}   {2}", "CR Servo / {0}   Power {1:F2}   {2}"), pair.Key, data.power, data.direction));
                     continue;
                 }
                 if (data.type == "imu") {
-                    readings.Add(String.Format("{0}   航向 {1}°   俯仰 {2}°   横滚 {3}°   Z 轴 {4}°/s",
+                    readings.Add(String.Format(Ui.Pick("{0}   航向 {1}°   俯仰 {2}°   横滚 {3}°   Z 轴 {4}°/s", "{0}   Yaw {1}°   Pitch {2}°   Roll {3}°   Z {4}°/s"),
                         pair.Key + " · " + data.model, Number(data.yaw), Number(data.pitch), Number(data.roll), Number(data.yawRate)));
                     continue;
                 }
                 if (data.type == "pinpoint") {
-                    readings.Add(String.Format("Pinpoint / {0}   {1}   X {2}   Y {3} mm   航向 {4}°",
+                    readings.Add(String.Format(Ui.Pick("Pinpoint / {0}   {1}   X {2}   Y {3} mm   航向 {4}°", "Pinpoint / {0}   {1}   X {2}   Y {3} mm   Heading {4}°"),
                         pair.Key, data.status, Number(data.x), Number(data.y), Number(data.heading)));
                     continue;
                 }
@@ -158,8 +163,8 @@ namespace Studio
                 case "led": return d.lit ? "● LED ON" : "○ LED OFF";
                 case "color":
                 case "distance":
-                    string range = !d.hasRange ? "" : d.distanceMm.HasValue ? Number(d.distanceMm) + " mm" : "超出量程";
-                    return d.type == "distance" ? range : String.Format("RGBA {0}/{1}/{2}/{3}   色号 {4}   {5}",
+                    string range = !d.hasRange ? "" : d.distanceMm.HasValue ? Number(d.distanceMm) + " mm" : Ui.Pick("超出量程", "Out of range");
+                    return d.type == "distance" ? range : String.Format(Ui.Pick("RGBA {0}/{1}/{2}/{3}   色号 {4}   {5}", "RGBA {0}/{1}/{2}/{3}   Color {4}   {5}"),
                         d.red,d.green,d.blue,d.alpha,d.colorNumber,range);
                 default: return null;
             }
@@ -198,7 +203,7 @@ namespace Studio
                 }
                 AutomationProperties.SetName(control,name);
                 if (data.source == "SCENE") {
-                    var follow = new CheckBox { Foreground = Brushes.White, Content = "跟随场景", IsChecked = true, Margin = new Thickness(10,0,0,0),
+                    var follow = new CheckBox { Foreground = Brushes.White, Content = Ui.Pick("跟随场景", "Follow scene"), IsChecked = true, Margin = new Thickness(10,0,0,0),
                         VerticalAlignment = VerticalAlignment.Center };
                     control.IsEnabled = false;
                     follow.Click += delegate {

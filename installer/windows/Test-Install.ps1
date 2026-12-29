@@ -17,7 +17,7 @@ $links = @()
 $original = @{}
 function Assert-Result($condition, $message) { if (!$condition) { throw $message } }
 Assert-Result (![IO.Directory]::Exists($default) -and !(Test-Path -LiteralPath $key)) 'Existing installation. Stop.'
-Assert-Result (!(Test-Path -LiteralPath "$data\workspace.txt") -and !(Test-Path -LiteralPath "$data\config\workspace.path") -and !(Test-Path -LiteralPath "$data\config\robots\default\active.txt")) 'Use an account without an active project or profile.'
+Assert-Result (!(Test-Path -LiteralPath "$HOME\AppData\LocalLow\FTC Digital Twin Studio\config\workspace.path") -and !(Test-Path -LiteralPath "$data\workspace.txt") -and !(Test-Path -LiteralPath "$data\config\workspace.path") -and !(Test-Path -LiteralPath "$data\config\robots\default\active.txt")) 'Use an account without an active project or profile.'
 Assert-Result (!$env:FTC_PROJECT -and !$env:FTC_STUDIO_LOG_DIR) 'Remove project and logging overrides before testing.'
 foreach ($folder in $folders) {
     $link = "$folder\$name.lnk"
@@ -105,11 +105,11 @@ function Save-TestData($dir) {
     $profiles = "$data\config\robots\default"
     [IO.Directory]::CreateDirectory($profiles) | Out-Null
     $script:robot = Join-Path $profiles ('check-' + [guid]::NewGuid().ToString('N') + '.json')
-    [IO.File]::Copy("$data\config\default.json", $robot)
+    [IO.File]::Copy("$PSScriptRoot\..\..\runtime\test\motion.json", $robot)
     $external = "$test\external"
-    Copy-Item -LiteralPath "$dir\examples\bench" -Destination $external -Recurse
+    Copy-Item -LiteralPath "$PSScriptRoot\..\..\runtime\fixtures\lifecycle" -Destination $external -Recurse
     $script:hashes = @{}
-    foreach ($file in "$data\config\default.json","$data\config\input.json",$robot,$retainedLog,"$external\src\main\java\example\EncoderBench.java") {
+    foreach ($file in "$data\config\input.json",$robot,$retainedLog,"$external\src\main\java\fixture\MotorCycle.java") {
         $hashes[$file] = (Get-FileHash -LiteralPath $file).Hash
     }
 }

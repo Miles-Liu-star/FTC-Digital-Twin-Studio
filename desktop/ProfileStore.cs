@@ -24,8 +24,9 @@ namespace Studio
         public bool RegistrationError { get; set; }
         public string ActiveLabel {
             get {
+                if (Active == null) return "Not Configured";
                 if (RegistrationError) return "Configuration Error";
-                if (ActiveChanged) return Path.GetFileNameWithoutExtension(Active) + "   ·   待重新激活";
+                if (ActiveChanged) return Path.GetFileNameWithoutExtension(Active) + Ui.Pick("   ·   待重新激活", "   ·   Reactivate");
                 return Empty ? "Not Configured" : Path.GetFileNameWithoutExtension(Active);
             }
         }
@@ -37,10 +38,13 @@ namespace Studio
         public string StartupError { get; private set; }
         public string Selected { get { return Pending ?? Active; } }
 
-        public ProfileStore(string original, bool restoreSelection = true)
+        public ProfileStore(string original, bool restoreSelection = true, string configDirectory = null)
         {
-            Active = Original = Path.GetFullPath(original);
-            directory = Path.Combine(Path.GetDirectoryName(Original), "robots", Path.GetFileNameWithoutExtension(Original));
+            Active = Original = String.IsNullOrEmpty(original) ? null : Path.GetFullPath(original);
+            Empty = Active == null;
+            // Keep existing user libraries and active markers, even without a launch file.
+            directory = Original == null ? Path.Combine(configDirectory, "robots", "default")
+                : Path.Combine(Path.GetDirectoryName(Original), "robots", Path.GetFileNameWithoutExtension(Original));
             marker = Path.Combine(directory, "active.txt");
             if (!restoreSelection) return;
             try {
@@ -49,14 +53,14 @@ namespace Studio
                 if (lines.Length == 0) return;
                 string name = lines[0];
                 string path = Managed(name);
-                if (!File.Exists(path)) throw new FileNotFoundException("找不到已应用的配置 " + name);
+                if (!File.Exists(path)) throw new FileNotFoundException(Ui.Pick("找不到已应用的配置 ", "Missing active profile ") + name);
                 Active = path;
                 if (lines.Length > 1) {
                     ActiveChanged = true;
                     Pending = path;
                 }
             } catch (Exception error) {
-                StartupError = error.Message + "。已恢复启动配置。";
+                StartupError = error.Message + Ui.Pick("。请检查配置库。", ". Check the configuration library.");
             }
         }
 
@@ -67,7 +71,7 @@ namespace Studio
 
         public IEnumerable<ProfileFile> Files()
         {
-            yield return new ProfileFile(Original);
+            if (Original != null) yield return new ProfileFile(Original);
             if (!Directory.Exists(directory)) yield break;
             foreach (string file in Directory.GetFiles(directory, "*.json").OrderBy(f => f)) {
                 if (Same(Path.GetExtension(file), ".json")) yield return new ProfileFile(file);
@@ -79,9 +83,9 @@ namespace Studio
             if (String.IsNullOrWhiteSpace(name) || name != name.Trim() || name.Length > 70 || name.EndsWith(".") ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", RegexOptions.IgnoreCase))
-                throw new ArgumentException("请输入有效的 Windows 文件名，不需要 .json 后缀。");
+                throw new ArgumentException(Ui.Pick("请输入有效的 Windows 文件名，不需要 .json 后缀。", "Enter a valid Windows filename without .json."));
             if (Same(name, Path.GetFileNameWithoutExtension(Original)))
-                throw new ArgumentException("该名称已用于启动配置，请换一个名称。");
+                throw new ArgumentException(Ui.Pick("该名称已用于启动配置，请换一个名称。", "Name reserved by launch profile."));
             return Path.Combine(directory, name + ".json");
         }
 
@@ -105,7 +109,7 @@ namespace Studio
         {
             RequireManaged(path);
             if (previous != null && File.ReadAllText(path) != previous)
-                throw new IOException("磁盘配置已经改变，请重新加载或另存为。");
+                throw new IOException(Ui.Pick("磁盘配置已经改变，请重新加载或另存为。", "File changed on disk. Reload or save a copy."));
             // Mark the old selection pending before replacing its file. A crash
             // between Save and Apply must never activate the edit on startup.
             if (Same(path, Active) && !ActiveChanged) {
@@ -129,13 +133,13 @@ namespace Studio
         void RequireManaged(string path)
         {
             if (!Same(path, Managed(Path.GetFileNameWithoutExtension(path))))
-                throw new InvalidOperationException("只能修改配置库内的用户配置。");
+                throw new InvalidOperationException(Ui.Pick("只能修改配置库内的用户配置。", "Only library profiles can be modified."));
         }
 
         public void Delete(string path)
         {
             RequireManaged(path);
-            if (Same(path, Active)) throw new InvalidOperationException("请先应用其他配置。");
+            if (Same(path, Active)) throw new InvalidOperationException(Ui.Pick("请先应用其他配置。", "Apply another profile first."));
             File.Delete(path);
             if (Same(path, Pending)) Pending = ActiveChanged ? Active : null;
         }

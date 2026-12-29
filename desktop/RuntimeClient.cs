@@ -25,7 +25,7 @@ namespace Studio
 
         public override string ToString()
         {
-            return kind + "   /   " + name + (supported == false ? "  （暂不支持）" : "");
+            return kind + "   /   " + name + (supported == false ? Ui.Pick("  （暂不支持）", " (unsupported)") : "");
         }
     }
 
@@ -112,7 +112,7 @@ namespace Studio
 
         public void Save(string path)
         {
-            if (Full || frames.Count == 0) throw new InvalidOperationException("没有完整的回放记录。");
+            if (Full || frames.Count == 0) throw new InvalidOperationException(Ui.Pick("没有完整的回放记录。", "No complete replay."));
             using (var file = File.Create(path))
                 foreach (var frame in frames) file.Write(frame, 0, frame.Length);
         }
@@ -138,7 +138,7 @@ namespace Studio
             var options = new ProcessStartInfo {
                 FileName = java,
                 Arguments = "-Dfile.encoding=UTF-8 -cp " + Quote(classpath)
-                    + " studio.Main serve " + Quote(project) + " " + Quote(config),
+                    + " studio.Main serve " + Quote(project ?? "") + " " + Quote(config ?? ""),
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = utf8, StandardErrorEncoding = utf8
@@ -164,7 +164,7 @@ namespace Studio
         static string Quote(string path)
         {
             // A trailing backslash must be doubled before the closing quote.
-            if (path.IndexOf('"') >= 0) throw new ArgumentException("路径里不能包含双引号。");
+            if (path.IndexOf('"') >= 0) throw new ArgumentException(Ui.Pick("路径里不能包含双引号。", "Paths cannot contain double quotes."));
             return "\"" + path + new string('\\', path.Length - path.TrimEnd('\\').Length) + "\"";
         }
 
@@ -180,11 +180,11 @@ namespace Studio
                 lock (input) input.WriteLine(request);
                 var line = output.ReadLine();
                 if (line == null) {
-                    lock (errors) throw new IOException("Java 进程已断开。\n" + errors);
+                    lock (errors) throw new IOException(Ui.Pick("Java 进程已断开。\n", "Java disconnected.\n") + errors);
                 }
                 var reply = json.Deserialize<Reply>(line);
                 if (reply == null || String.IsNullOrEmpty(reply.state))
-                    throw new InvalidDataException("Java 进程未返回有效状态。");
+                    throw new InvalidDataException(Ui.Pick("Java 进程未返回有效状态。", "Invalid Java response."));
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
                 if (interrupted || command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
                 else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();

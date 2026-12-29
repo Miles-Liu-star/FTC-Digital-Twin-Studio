@@ -95,7 +95,7 @@
         </Border>
         <Border DockPanel.Dock="Top" Background="#ECEDED" BorderBrush="#AEB2B4" BorderThickness="0,0,0,1" Padding="20,10,11,10">
             <DockPanel>
-                <Button Name="Back" ToolTip="返回上一级 (Esc)" AutomationProperties.Name="Back">
+                <Button Name="Back" ToolTip="{DynamicResource LabelBackEsc}" AutomationProperties.Name="Back">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M8,0 L0,8 8,16 M0,8 H19" Stroke="White" StrokeThickness="2" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock Name="BackLabel" Text="Back"/>
@@ -103,12 +103,12 @@
                 </Button>
                 <StackPanel Name="LibraryActions" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Name="NewProfile" Content="New Configuration"/>
-                    <Button Name="ImportXml" Content="Import Configuration" ToolTip="导入 FTC XML 或 Studio JSON"/>
+                    <Button Name="ImportXml" Content="Import Configuration" ToolTip="{DynamicResource LabelImportFTCXMLOrStudio}"/>
                     <Button Name="RefreshProfiles" Content="Refresh"/>
                 </StackPanel>
                 <StackPanel Name="EditActions" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Name="ReloadProfile" Content="Reload" ToolTip="从磁盘重新加载"/>
-                    <Button Name="ExportXml" Content="Export" ToolTip="导出当前草稿"/>
+                    <Button Name="ReloadProfile" Content="Reload" ToolTip="{DynamicResource LabelReloadFromDisk}"/>
+                    <Button Name="ExportXml" Content="Export" ToolTip="{DynamicResource LabelExportDraft}"/>
                     <Button Name="SaveAs" Content="Save As"/>
                     <Button Name="Save" Content="Save"/>
                     <Button Name="Apply" Background="#990B1A"/>
@@ -120,7 +120,7 @@
             <StackPanel>
                 <TextBlock Name="Feedback" TextWrapping="Wrap" FontSize="14" MaxHeight="55" AutomationProperties.LiveSetting="Polite"/>
                 <ListBox Name="Issues" MaxHeight="84" BorderThickness="0" Background="Transparent" FontSize="13"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="配置验证结果">
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{DynamicResource LabelValidationResults}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel Margin="0,3">
@@ -148,7 +148,7 @@
                     <Button DockPanel.Dock="Right" Name="Done" Content="Done" MinWidth="90" Background="#006D85" Margin="10,0,0,0"/>
                     <Button DockPanel.Dock="Right" Name="ReviewWiring" Content="Review Wiring" Margin="10,0,0,0"/>
                     <Button DockPanel.Dock="Right" Name="AddHub" Content="Add Hub" Margin="10,0,0,0"/>
-                    <Button DockPanel.Dock="Right" Name="ImportFromDraft" Content="Import" ToolTip="导入为新草稿。FTC XML 可沿用当前草稿中同名设备的仿真参数。" Margin="10,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Name="ImportFromDraft" Content="Import" ToolTip="{DynamicResource LabelImportAsADraftFTC}" Margin="10,0,0,0"/>
                     <Button DockPanel.Dock="Right" Name="EditHub" Content="Hub Settings" Margin="10,0,0,0"/>
                     <TextBlock DockPanel.Dock="Right" Name="DraftStatus" Style="{StaticResource Hint}" Margin="12,0"/>
                     <TextBlock Name="Editing" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -164,9 +164,9 @@
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Tag="Edit" Content="Edit"/>
-                                            <Button Tag="Activate" Content="Activate" ToolTip="使用此文件重新注册 HardwareMap"/>
-                                            <Button Tag="Duplicate" Content="Duplicate" ToolTip="复制为独立配置"/>
-                                            <Button Tag="Export" Content="Export" ToolTip="导出 FTC XML 或 Studio JSON"/>
+                                            <Button Tag="Activate" Content="Activate" ToolTip="{DynamicResource LabelRegisterHardwareUsingThisFile}"/>
+                                            <Button Tag="Duplicate" Content="Duplicate" ToolTip="{DynamicResource LabelDuplicateAsASeparateConfiguration}"/>
+                                            <Button Tag="Export" Content="Export" ToolTip="{DynamicResource LabelExportFTCXMLOrStudio}"/>
                                             <Button Tag="Delete" Content="Delete" IsEnabled="{Binding CanDelete}" ToolTip="{Binding DeleteHint}"
                                                     ToolTipService.ShowOnDisabled="True" Margin="0"/>
                                         </StackPanel>
@@ -239,50 +239,50 @@
                         <StackPanel Name="Settings" Margin="8,18,12,12">
                             <TextBlock Name="InspectorTitle" Style="{StaticResource Heading}"/>
                             <StackPanel Name="HubFields" MaxWidth="720" HorizontalAlignment="Left">
-                                <TextBlock Text="Hub 类型" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{DynamicResource LabelHubType}" Style="{StaticResource Label}"/>
                                 <TextBlock Name="HubType" FontWeight="SemiBold"/>
-                                <TextBlock Text="Hub 名称" Style="{StaticResource Label}"/>
-                                <TextBox Name="HubName" MinWidth="490" AutomationProperties.Name="Hub 名称"/>
-                                <TextBlock Text="虚拟标识" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{DynamicResource LabelHubName}" Style="{StaticResource Label}"/>
+                                <TextBox Name="HubName" MinWidth="490" AutomationProperties.Name="{DynamicResource LabelHubName}"/>
+                                <TextBlock Text="{DynamicResource LabelVirtualID}" Style="{StaticResource Label}"/>
                                 <TextBlock Name="HubId" FontFamily="Consolas" TextWrapping="Wrap" Foreground="#456387"/>
-                                <Expander Header="二维传感器场景" Margin="0,14,0,0">
+                                <Expander Header="{DynamicResource Label2DSensorScene}" Margin="0,14,0,0">
                                     <StackPanel>
-                                        <TextBlock Style="{StaticResource Hint}" Margin="0,6" Text="每行一个圆形物体，依次输入前方 X、左方 Y、半径（mm）和 #RRGGBB。原点为底盘初始位置。"/>
+                                        <TextBlock Style="{StaticResource Hint}" Margin="0,6" Text="{DynamicResource LabelEnterXForwardYLeft}"/>
                                         <TextBox Name="SceneTargets" Height="95" VerticalContentAlignment="Top" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Padding="5"/>
                                     </StackPanel>
                                 </Expander>
                                 <TextBlock Name="HubSlots" TextWrapping="Wrap" Margin="0,15,0,0"/>
-                                <Button Name="DeleteHub" Content="删除 Hub" Margin="0,22,0,0" Background="#8C1E27" HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True"/>
+                                <Button Name="DeleteHub" Content="{DynamicResource LabelDeleteHub}" Margin="0,22,0,0" Background="#8C1E27" HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True"/>
                             </StackPanel>
                             <Grid Name="DeviceFields">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition/><ColumnDefinition Width="50"/><ColumnDefinition/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="设备类型" Style="{StaticResource Label}"/>
-                                    <ComboBox Name="DeviceKind" AutomationProperties.Name="设备类型"/>
-                                    <TextBlock Text="设备名称" Style="{StaticResource Label}"/>
-                                    <TextBox Name="DeviceName" AutomationProperties.Name="HardwareMap 名称"/>
-                                    <TextBlock Text="名称需与 Java 中的 HardwareMap 查询完全一致，区分大小写。" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{DynamicResource LabelDeviceType}" Style="{StaticResource Label}"/>
+                                    <ComboBox Name="DeviceKind" AutomationProperties.Name="{DynamicResource LabelDeviceType}"/>
+                                    <TextBlock Text="{DynamicResource LabelDeviceName}" Style="{StaticResource Label}"/>
+                                    <TextBox Name="DeviceName" AutomationProperties.Name="{DynamicResource LabelHardwareMapName}"/>
+                                    <TextBlock Text="{DynamicResource LabelNamesMustExactlyMatchJava}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="135"/></Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,12,0">
-                                            <TextBlock Text="所属 Hub" Style="{StaticResource Label}"/>
-                                            <ComboBox Name="DeviceHub" DisplayMemberPath="Name" AutomationProperties.Name="所属 Hub"/>
+                                            <TextBlock Text="{DynamicResource LabelParentHub}" Style="{StaticResource Label}"/>
+                                            <ComboBox Name="DeviceHub" DisplayMemberPath="Name" AutomationProperties.Name="{DynamicResource LabelParentHub}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="Port" Style="{StaticResource Label}"/>
-                                            <ComboBox Name="DevicePort" AutomationProperties.Name="端口"/>
+                                            <ComboBox Name="DevicePort" AutomationProperties.Name="{DynamicResource LabelPort}"/>
                                         </StackPanel>
                                     </Grid>
                                     <TextBlock Name="BusAddress" FontWeight="SemiBold" Margin="0,14,0,0" TextWrapping="Wrap"/>
                                     <TextBlock Name="RegistrationState" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
-                                    <Button Name="RemoveDevice" Content="移除设备" Margin="0,22,0,0" Background="#8C1E27" HorizontalAlignment="Left"/>
+                                    <Button Name="RemoveDevice" Content="{DynamicResource LabelRemoveDevice}" Margin="0,22,0,0" Background="#8C1E27" HorizontalAlignment="Left"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <StackPanel Name="DirectionField">
-                                        <TextBlock Text="电机初始方向 · Direction" Style="{StaticResource Label}"/>
-                                        <ComboBox Name="MotorDirection" AutomationProperties.Name="电机初始方向"/>
+                                        <TextBlock Text="{DynamicResource LabelInitialMotorDirectionCaption}" Style="{StaticResource Label}"/>
+                                        <ComboBox Name="MotorDirection" AutomationProperties.Name="{DynamicResource LabelInitialMotorDirection}"/>
                                     </StackPanel>
                                     <StackPanel Name="SensorFields"/>
                                     <StackPanel Name="PinpointFields">
@@ -305,8 +305,8 @@
                     <TextBlock Name="NamingTitle" Foreground="#007899" FontSize="21"/>
                 </Border>
                 <StackPanel Margin="20,0,20,16">
-                    <TextBlock Text="配置名称" Style="{StaticResource Label}"/>
-                    <TextBox Name="FileName" MaxLength="70" AutomationProperties.Name="配置名称"/>
+                    <TextBlock Text="{DynamicResource LabelConfigurationName}" Style="{StaticResource Label}"/>
+                    <TextBox Name="FileName" MaxLength="70" AutomationProperties.Name="{DynamicResource LabelConfigurationName}"/>
                     <TextBlock Name="NameError" TextWrapping="Wrap" Foreground="#A51131" Margin="0,6,0,0"/>
                 </StackPanel>
                 <UniformGrid Columns="2">

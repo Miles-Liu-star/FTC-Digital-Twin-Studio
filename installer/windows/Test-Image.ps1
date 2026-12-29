@@ -13,7 +13,8 @@ try {
     $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
     $env:FTC_STUDIO_LOG_DIR = $check
     $launcher = "$Image\FTC Digital Twin Studio.exe"
-    $params = '-PrepareOnly -Project examples\bench -Config config\default.json -InputConfig config\input.json'
+    if ((Test-Path "$Image\examples\bench") -or (Test-Path "$Image\config\default.json")) { throw 'Unexpected starter files' }
+    $params = "-PrepareOnly -Project ""$root\runtime\fixtures\lifecycle"" -Config ""$root\runtime\test\motion.json"" -InputConfig config\input.json"
     $proc = Start-Process -FilePath $launcher -WorkingDirectory $check -ArgumentList $params -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput "$check\output.txt" -RedirectStandardError "$check\error.txt"
     $lines = Get-Content -LiteralPath "$check\output.txt" -Encoding UTF8
     if ($proc.ExitCode -or $lines -notcontains 'READY') { throw "Launcher failed. Inspect $check" }
@@ -25,7 +26,7 @@ try {
     foreach ($file in $p.classpath.Split(';')) {
         if (!$file.StartsWith("$Image\app\lib\", [StringComparison]::OrdinalIgnoreCase)) { throw "External classpath: $file" }
     }
-    $frames = @(& $p.java '-Dfile.encoding=UTF-8' -cp $p.classpath studio.Main replay $p.project $p.config "$root\examples\bench.jsonl")
+    $frames = @(& $p.java '-Dfile.encoding=UTF-8' -cp $p.classpath studio.Main replay $p.project $p.config "$root\runtime\fixtures\lifecycle.jsonl")
     if ($LASTEXITCODE) { throw "Replay failed: $frames" }
     $states = foreach ($line in $frames) {
         $reply = $line | ConvertFrom-Json
@@ -33,7 +34,7 @@ try {
         $reply.state
     }
     if (($states -join ',') -ne 'INIT,RUNNING,RUNNING,RUNNING,STOPPED') { throw "Unexpected replay: $states" }
-    Write-Host 'PASS isolated launcher preparation, bundled JVM, TeamCode compilation and Encoder bench replay'
+    Write-Host 'PASS isolated launcher preparation, bundled JVM, TeamCode compilation and external fixture replay'
 } finally {
     foreach ($key in $original.Keys) { [Environment]::SetEnvironmentVariable($key, $original[$key]) }
 }

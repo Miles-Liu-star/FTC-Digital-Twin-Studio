@@ -55,12 +55,12 @@ namespace Studio
         bool Active { get { return Running || state == "INIT"; } }
         bool AutoAdvance { get { return Active && (linear || (Running ? !paused : !manualInit)); } }
         bool Connected { get { return client != null && client.Available; } }
-        bool CanInit { get { return Connected && pads.Available && profiles.Pending == null && !Active && !stopping && pending == null &&
+        bool CanInit { get { return Connected && profiles.Active != null && pads.Available && profiles.Pending == null && !Active && !stopping && pending == null &&
             Selected != null && Selected == confirmed && Selected.supported != false; } }
         bool CanStart { get { return Connected && state == "INIT" && !stopping && !startQueued &&
             (pending == null || pending == "step" || pending == "status"); } }
         bool CanStop { get { return Connected && !stopping && (Active || pending == "init"); } }
-        bool CanReset { get { return Connected && !stopping && (pending == null || pending == "step" || pending == "status"); } }
+        bool CanReset { get { return Connected && profiles.Active != null && project != null && !stopping && (pending == null || pending == "step" || pending == "status"); } }
 
         bool starting;
 
@@ -68,11 +68,12 @@ namespace Studio
             bool restoreSelection = true, WorkspaceHistory workspace = null)
         {
             starting = supervised;
-            java = args[0]; classpath = args[1]; project = args[2];
-            profiles = new ProfileStore(args[3], restoreSelection);
+            java = args[0]; classpath = args[1]; project = String.IsNullOrEmpty(args[2]) ? null : args[2];
+            profiles = new ProfileStore(args[3], restoreSelection,
+                Path.GetDirectoryName(Path.GetFullPath(args.Length >= 5 ? args[4] : Path.Combine("config", "input.json"))));
             using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(xaml);
-            Window.Language = XmlLanguage.GetLanguage(Brand.UiCulture(CultureInfo.CurrentUICulture).IetfLanguageTag);
+            Ui.Apply(Window);
             Window.Icon = Brand.Logo;
             Window.ContentRendered += delegate {
                 if (Window.IsActive && !Window.IsKeyboardFocusWithin)
@@ -102,10 +103,10 @@ namespace Studio
             projectName = (TextBlock)Window.FindName("Project");
             history = workspace ?? new WorkspaceHistory(Directory.GetCurrentDirectory());
             workspaceNotice = (TextBlock)Window.FindName("WorkspaceNotice");
-            if (history.IsTest(project) && restoreSelection) {
+            if (project == null && restoreSelection) {
                 history.Restore();
-                if (history.ReadError != null) WorkspaceMessage("无法读取 Workspace 记录。" + history.ReadError);
-                else if (history.Invalid) WorkspaceMessage("上次选择的项目已失效，已打开 Test Project。请点击 Workspace 重新选择项目。");
+                if (history.ReadError != null) WorkspaceMessage(Ui.Pick("无法读取 Workspace 记录。", "Could not read workspace history. ") + history.ReadError);
+                else if (history.Invalid) WorkspaceMessage(Ui.Pick("上次选择的项目已失效，请点击 Workspace 重新选择项目。", "The previous project is unavailable. Select a workspace."));
             }
             configure = (Button)Window.FindName("ConfigureRobot");
             configStatus = (TextBlock)Window.FindName("StationConfigState");
@@ -121,6 +122,28 @@ namespace Studio
             if (starting) Console.WriteLine("STAGE Initializing input devices...");
             pads = new Gamepads(Window, args.Length >= 5 ? args[4] : Path.Combine("config", "input.json"),
                 message => station.Report("INPUT", message));
+
+            var language = (Button)Window.FindName("LanguageSwitch");
+            language.Content = Brand.English ? "简体" : "EN";
+            if (Brand.LanguageError != null) WorkspaceMessage("无法读取语言设置。" + Brand.LanguageError);
+            language.Click += delegate {
+                try { Brand.SelectLanguage(!Brand.English); }
+                catch (Exception error) {
+                    WorkspaceMessage(Ui.Pick("无法保存语言设置。", "Cannot save language. ") + error.Message);
+                    return;
+                }
+                Ui.Apply(Window);
+                language.Content = Brand.English ? "简体" : "EN";
+                pads.RefreshLabels();
+                diagnostics.RefreshLabels();
+                station.RefreshLabels();
+                ShowProject();
+                if (state == "IDLE" || state == "SELECTED") {
+                    if (project == null) dashboard.Display("");
+                    else dashboard.Describe(Selected);
+                }
+                Controls();
+            };
 
             Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None)
@@ -144,23 +167,31 @@ namespace Studio
                 Stop();
             };
             Window.Closed += delegate { timer.Stop(); pads.Dispose(); Disconnect(); };
+            ((Button)Window.FindName("CloseProject")).Click += delegate {
+                if (Active || pending != null) return;
+                try { history.Remember(null); }
+                catch (Exception error) { WorkspaceMessage(Ui.Pick("无法清除 Workspace 记录。", "Could not clear workspace history. ") + error.Message); return; }
+                project = requestedProject = null;
+                WorkspaceMessage("");
+                Reload();
+            };
             reload.Click += delegate { Reload(); };
             export.Click += delegate {
                 var dialog = new Microsoft.Win32.SaveFileDialog {
-                    Title = "导出回放", Filter = "JSON Lines (*.jsonl)|*.jsonl", DefaultExt = ".jsonl",
+                    Title = Ui.Pick("导出回放", "Export replay"), Filter = "JSON Lines (*.jsonl)|*.jsonl", DefaultExt = ".jsonl",
                     InitialDirectory = Directory.GetCurrentDirectory(),
                     FileName = "replay-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".jsonl"
                 };
                 if (dialog.ShowDialog(Window) != true) return;
                 try { SaveReplay(dialog.FileName); }
                 catch (Exception error) {
-                    MessageBox.Show(Window, error.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(Window, error.Message, Ui.Pick("导出失败", "Export failed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             };
             browse.Click += delegate {
                 using (var picker = new Forms.FolderBrowserDialog {
-                    SelectedPath = project, ShowNewFolderButton = false,
-                    Description = "选择可信的 FTC 工程根目录或 TeamCode 文件夹"
+                    SelectedPath = project ?? "", ShowNewFolderButton = false,
+                    Description = Ui.Pick("选择可信的 FTC 工程根目录或 TeamCode 文件夹", "Select a trusted FTC project or TeamCode directory")
                 }) {
                     if (picker.ShowDialog() != Forms.DialogResult.OK) return;
                     SelectWorkspace(picker.SelectedPath);
@@ -212,7 +243,7 @@ namespace Studio
 
         internal void SaveReplay(string path)
         {
-            if (!export.IsEnabled) throw new InvalidOperationException("请先停止运行。");
+            if (!export.IsEnabled) throw new InvalidOperationException(Ui.Pick("请先停止运行。", "Stop the program first."));
             client.Recording.Save(path);
         }
 
@@ -225,7 +256,7 @@ namespace Studio
         internal void SelectWorkspace(string path)
         {
             if (!WorkspaceHistory.HasTeamCode(path)) {
-                WorkspaceMessage("未找到 TeamCode/src/main/java 或 src/main/java。请点击 Workspace 重新选择项目。");
+                WorkspaceMessage(Ui.Pick("未找到 TeamCode/src/main/java 或 src/main/java。请点击 Workspace 重新选择项目。", "Expected TeamCode/src/main/java or src/main/java. Select another workspace."));
                 return;
             }
             requestedProject = Path.GetFullPath(path);
@@ -239,10 +270,16 @@ namespace Studio
                 requestedProject = null;
                 WorkspaceMessage("");
                 try { history.Remember(project); }
-                catch (Exception error) { WorkspaceMessage("项目已打开，但无法保存 Workspace 路径 " + history.StoragePath + "。请检查目录权限或文件占用。" + error.Message); }
+                catch (Exception error) { WorkspaceMessage(Ui.Pick("项目已打开，但无法保存 Workspace 路径 ", "Project opened but unable to save workspace path ") + history.StoragePath + Ui.Pick("。请检查目录权限或文件占用。", ". Check permissions and file locks.") + error.Message); }
             }
-            projectName.Text = history.IsTest(project) ? "Test Project" : new DirectoryInfo(project).Name;
-            browse.ToolTip = project + Environment.NewLine + "点击选择其他 FTC 工程或 TeamCode 文件夹";
+            ShowProject();
+        }
+
+        void ShowProject()
+        {
+            ((TextBlock)Window.FindName("ProjectCaption")).Visibility = project == null ? Visibility.Collapsed : Visibility.Visible;
+            projectName.Text = project == null ? Ui.Pick("无项目", "No project") : new DirectoryInfo(project).Name;
+            browse.ToolTip = (project == null ? "" : project + Environment.NewLine) + Ui.Pick("点击选择其他 FTC 工程或 TeamCode 文件夹", "Select an FTC project or TeamCode directory");
             System.Windows.Automation.AutomationProperties.SetName(browse, "Workspace: " + projectName.Text);
         }
 
@@ -250,14 +287,17 @@ namespace Studio
         {
             Disconnect();
             confirmed = null;
+            ((TextBlock)Window.FindName("ProjectCaption")).Visibility = Visibility.Collapsed;
+            projectName.Text = Ui.Pick("无项目", "No project");
             station.Observe(null);
             hubCount = null;
-            profiles.RegistrationError = profiles.Empty = false;
+            profiles.RegistrationError = false;
+            profiles.Empty = profiles.Active == null;
             modes.ItemsSource = null;
             station.ResetFilter();
             station.ClearTelemetry();
             dashboard.Select(null);
-            dashboard.Display("正在读取 TeamCode…");
+            dashboard.Display(project == null && requestedProject == null ? "" : Ui.Pick("正在读取 TeamCode…", "Reading TeamCode…"));
             state = "IDLE";
             linear = false;
             diagnostics.Reset(state);
@@ -271,7 +311,7 @@ namespace Studio
                         // An outstanding read reports its own failure, including stderr.
                         if (current != client || pending != null) return;
                         Disconnect();
-                        Fail("Java 进程已退出，请重新加载。");
+                        Fail(Ui.Pick("Java 进程已退出，请重新加载。", "Java exited. Reload the project."));
                     }));
                 };
                 Request("list");
@@ -293,9 +333,16 @@ namespace Studio
 
         void Fail(string message, string category = null, Reply reply = null)
         {
+            if (project != null && requestedProject == null && modes.Items.Count == 0 && confirmed == null &&
+                (starting || !WorkspaceHistory.HasTeamCode(project))) {
+                project = null;
+                WorkspaceMessage(Ui.Pick("项目加载失败。", "Project load failed. ") + message);
+                Reload();
+                return;
+            }
             if (requestedProject != null) {
                 requestedProject = null;
-                WorkspaceMessage("无法打开所选项目，已返回原 Workspace。" + message);
+                WorkspaceMessage(Ui.Pick("无法打开所选项目，已返回原 Workspace。", "Could not open project. Restoring previous workspace. ") + message);
                 Reload();
                 return;
             }
@@ -335,7 +382,7 @@ namespace Studio
         async Task ApplyConfiguration(string path)
         {
             if (!Connected || Active || pending != null || stopping)
-                throw new InvalidOperationException("Runtime 未就绪，请返回驾驶站重新加载。");
+                throw new InvalidOperationException(Ui.Pick("Runtime 未就绪，请返回驾驶站重新加载。", "Runtime not ready. Return to Driver Station and reload."));
             var current = client;
             pending = "apply";
             Controls();
@@ -353,7 +400,7 @@ namespace Studio
                 // A rejected candidate never replaces the previously registered robot.
                 if (ProfileStore.Same(path, profiles.Active)) profiles.RegistrationError = true;
                 diagnostics.Render(reply);
-                string reason = "Configuration Error · " + (reply.error ?? "Java 未确认新的 HardwareMap。");
+                string reason = "Configuration Error · " + (reply.error ?? Ui.Pick("Java 未确认新的 HardwareMap。", "Java did not confirm the new HardwareMap."));
                 Fail(reason, "HARDWARE_REGISTRATION");
                 throw new InvalidOperationException(reason);
             }
@@ -364,7 +411,7 @@ namespace Studio
             try {
                 profiles.Applied(path);
             } catch (Exception error) {
-                throw new IOException("硬件已应用，但无法保存下次启动的配置选择。" + error.Message, error);
+                throw new IOException(Ui.Pick("硬件已应用，但无法保存下次启动的配置选择。", "Hardware applied but the selection could not be saved. ") + error.Message, error);
             } finally {
                 diagnostics.Reset(state);
                 dashboard.Clear();
@@ -423,14 +470,14 @@ namespace Studio
             }
             if (client != current || !stopping || sequence != stopSequence) return;
             Disconnect();
-            Fail("Java 进程没有响应" + (reset ? "重置" : "停止") + "指令，已终止。点击「重新加载」后可重新初始化。");
+            Fail(Ui.Pick("Java 进程没有响应", "Java did not respond to ") + (reset ? Ui.Pick("重置", "Reset") : Ui.Pick("停止", "Stop")) + Ui.Pick("指令，已终止。点击「重新加载」后可重新初始化。", ". Process terminated. Reload before INIT."));
         }
 
         void ObserveProfile(Reply reply)
         {
             profiles.RegistrationError = reply.errorCategory == "HARDWARE_REGISTRATION" &&
                 (reply.diagnostics == null || reply.diagnostics.devices == null || reply.diagnostics.devices.Length == 0);
-            profiles.Empty = !profiles.RegistrationError && hubCount == 0 && reply.diagnostics != null &&
+            profiles.Empty = profiles.Active == null || !profiles.RegistrationError && hubCount == 0 && reply.diagnostics != null &&
                 reply.diagnostics.devices != null && !reply.diagnostics.devices.Any(d => !String.IsNullOrEmpty(d.id));
         }
 
@@ -451,9 +498,9 @@ namespace Studio
                 manualInit = stepQueued = false;
                 station.Observe(null);
                 station.ClearTelemetry();
-                diagnostics.Reset("初始化中");
+                diagnostics.Reset(Ui.Pick("初始化中", "Initializing"));
                 dashboard.Clear();
-                dashboard.Display("正在编译并初始化 " + Selected.name + "…");
+                dashboard.Display(Ui.Pick("正在编译并初始化 ", "Compiling and initializing ") + Selected.name + "…");
                 body = pads.Frame(command);
             } else if (!autoStep && (command == "start" || command == "step")) body = pads.Frame(command);
             try {
@@ -472,7 +519,7 @@ namespace Studio
                 if (state == "ERROR" || reply.rejected) {
                     diagnostics.Render(reply);
                     string message = (String.IsNullOrEmpty(reply.stage) ? "" : "[" + reply.stage + "] ") +
-                        (reply.error ?? "运行失败。") + Environment.NewLine + reply.stackTrace;
+                        (reply.error ?? Ui.Pick("运行失败。", "Run failed. ")) + Environment.NewLine + reply.stackTrace;
                     if (reply.rejected || reply.diagnostics != null && reply.diagnostics.reloadRequired) Disconnect();
                     Fail(message, reply.errorCategory, reply);
                     return;
@@ -481,7 +528,7 @@ namespace Studio
                     var actual = reply.diagnostics == null ? null : reply.diagnostics.current;
                     if (actual == null || actual.className != Selected.className ||
                         actual.name != Selected.name || actual.kind != Selected.kind)
-                        throw new InvalidDataException("Java Runtime 返回的程序与选择不一致。");
+                        throw new InvalidDataException(Ui.Pick("Java Runtime 返回的程序与选择不一致。", "Java runtime returned a different OpMode."));
                 }
                 if (command == "list") {
                     diagnostics.Render(reply);
@@ -490,12 +537,13 @@ namespace Studio
                     modes.ItemsSource = entries;
                     station.ResetFilter();
                     var target = reply.diagnostics.current;
-                    confirmed = entries.Single(m => m.className == target.className && m.kind == target.kind && m.name == target.name);
+                    confirmed = target == null ? null : entries.Single(m => m.className == target.className && m.kind == target.kind && m.name == target.name);
                     modes.SelectedItem = confirmed;
                     loadingList = false;
                     ConfirmWorkspace();
                     station.Observe(reply.diagnostics);
                     dashboard.Select(Selected);
+                    if (project == null) dashboard.Display("");
                     station.CheckDevices(reply, true);
                     if (!String.IsNullOrEmpty(reply.error)) {
                         station.Report(reply.errorCategory, reply.error);
@@ -559,7 +607,7 @@ namespace Studio
             } catch (Exception error) {
                 if (client != current) return;
                 Disconnect();
-                Fail(error.Message + "\n\n点击「重新加载」以重连运行环境。");
+                Fail(error.Message + Ui.Pick("\n\n点击「重新加载」以重连运行环境。", "\n\nClick Reload to reconnect."));
             }
         }
 
@@ -575,42 +623,45 @@ namespace Studio
             bool selectable = ready && !Active;
             configure.IsEnabled = !busy && !stopping && !startQueued;
             ((TextBlock)Window.FindName("HardwareTitle")).Text = profiles.RegistrationError ? "Configuration Error" :
-                profiles.Empty ? "No Robot Configuration" : "等待硬件初始化";
+                profiles.Empty ? "No Robot Configuration" : Ui.Pick("等待硬件初始化", "Waiting for hardware");
             ((TextBlock)Window.FindName("HardwareHint")).Text = profiles.Empty || profiles.RegistrationError
-                ? "Driver Station → Configure Robot" : "初始化后显示电机、编码器与舵机数据";
-            configStatus.Text = !Connected || pending == "list" ? "未连接" :
-                pending == "apply" ? "应用中" : profiles.RegistrationError ? "Configuration Error" :
-                profiles.Pending != null ? "未应用 · 需确认" :
+                ? "Driver Station → Configure Robot" : Ui.Pick("初始化后显示电机、编码器与舵机数据", "Show motor, encoder and servo data after INIT");
+            configStatus.Text = !Connected || pending == "list" ? Ui.Pick("未连接", "Disconnected") :
+                pending == "apply" ? Ui.Pick("应用中", "Applying") : profiles.RegistrationError ? "Configuration Error" :
+                profiles.Pending != null ? Ui.Pick("未应用 · 需确认", "Activation required") :
                 profiles.Empty ? "Not Configured" : "Configured · " + hubCount + " Hub";
-            configStatus.ToolTip = profiles.Pending != null ? "待应用配置 · " + profiles.Pending :
-                (profiles.RegistrationError ? "硬件注册失败" : "当前配置 · " + profiles.Active);
+            configStatus.ToolTip = profiles.Pending != null ? Ui.Pick("待应用配置 · ", "Pending configuration · ") + profiles.Pending :
+                (profiles.RegistrationError ? Ui.Pick("硬件注册失败", "Hardware registration failed") : Ui.Pick("当前配置 · ", "Current configuration · ") + profiles.Active);
             configStatus.Foreground = profiles.RegistrationError || profiles.Pending != null ? Brushes.LightSalmon : Brushes.White;
             modes.IsEnabled = selectable && modes.Items.Count > 0;
             UpdateStation();
-            browse.IsEnabled = reload.IsEnabled = selectable;
+            ((Button)Window.FindName("LanguageSwitch")).IsEnabled = ready && !Active;
+            browse.IsEnabled = selectable;
+            reload.IsEnabled = selectable && project != null;
+            ((Button)Window.FindName("CloseProject")).IsEnabled = selectable && project != null;
             bool recorded = ready && (state == "STOPPED" || state == "SELECTED") && client != null && client.Recording != null;
             bool full = recorded && client.Recording.Full;
             export.IsEnabled = recorded && !full;
-            export.Content = full ? "回放超限" : "导出回放";
-            export.ToolTip = linear ? "LinearOpMode 线程独立执行，无法确定性回放。"
-                : full ? "本次记录超过 64 MiB，无法导出完整回放。"
-                : "停止后可导出输入、硬件状态及遥测。重新加载或初始化会清除本次记录。";
-            action.Content = Running ? (linear ? "独立运行" : paused ? "继续" : "暂停") : state == "INIT" ? "启动" : "初始化";
+            export.Content = full ? Ui.Pick("回放超限", "Replay too large") : Ui.Pick("导出回放", "Export replay");
+            export.ToolTip = linear ? Ui.Pick("LinearOpMode 线程独立执行，无法确定性回放。", "Deterministic replay is unavailable for LinearOpMode.")
+                : full ? Ui.Pick("本次记录超过 64 MiB，无法导出完整回放。", "Recording exceeds 64 MiB and cannot be exported.")
+                : Ui.Pick("停止后可导出输入、硬件状态及遥测。重新加载或初始化会清除本次记录。", "Stop to export inputs, hardware and telemetry. Reload or INIT clears the recording.");
+            action.Content = Running ? (linear ? Ui.Pick("独立运行", "Independent") : paused ? Ui.Pick("继续", "Resume") : Ui.Pick("暂停", "Pause")) : state == "INIT" ? Ui.Pick("启动", "Start") : Ui.Pick("初始化", "Init");
             action.IsEnabled = CanInit || CanStart || (Running && Connected && !linear && !stopping && !busy);
             station.Commands(CanInit, CanStart, CanStop, CanReset && profiles.Pending == null);
-            ((Button)Window.FindName("StationInit")).ToolTip = pending == "list" ? "正在加载程序列表" :
-                !Connected ? "请重新加载 Java Runtime" : profiles.Pending != null ? "请在 Configure Robot 中激活配置" :
-                !pads.Available ? "请检查手柄与输入设置" : Selected == null ? "项目中没有可选择的程序" :
-                Selected.supported == false ? Selected.reason : "编译并初始化 " + Selected.className;
+            ((Button)Window.FindName("StationInit")).ToolTip = pending == "list" ? Ui.Pick("正在加载程序列表", "Loading OpModes") :
+                !Connected ? Ui.Pick("请重新加载 Java Runtime", "Reload the Java runtime") : profiles.Active == null || profiles.Pending != null ? Ui.Pick("请在 Configure Robot 中激活配置", "Activate a configuration in Configure Robot") :
+                !pads.Available ? Ui.Pick("请检查手柄与输入设置", "Check the input settings") : Selected == null ? Ui.Pick("项目中没有可选择的程序", "No selectable OpModes") :
+                Selected.supported == false ? Selected.reason : Ui.Pick("编译并初始化 ", "Compile and initialize ") + Selected.className;
             step.IsEnabled = ready && Active && !linear && (!Running || paused);
-            step.ToolTip = linear ? "LinearOpMode 按独立线程执行，不支持暂停或单步。"
-                : state == "INIT" ? "切换到手动步进并调用一次 init_loop()" : "执行一次 loop()（20 ms）";
+            step.ToolTip = linear ? Ui.Pick("LinearOpMode 按独立线程执行，不支持暂停或单步。", "LinearOpMode runs on a separate thread and cannot pause or step.")
+                : state == "INIT" ? Ui.Pick("切换到手动步进并调用一次 init_loop()", "Switch to manual stepping and call init_loop() once") : Ui.Pick("执行一次 loop()（20 ms）", "Run loop() once (20 ms)");
             stop.IsEnabled = CanStop;
-            status.Text = resetting ? "重置中" : stopping ? "停止中" : pending == "list" ? "加载中" : pending == "init" ? "初始化中"
-                : pending == "select" ? "选择中" : pending == "start" || startQueued ? "启动中" : state == "ERROR" ? "出错"
-                : Running ? (paused ? "已暂停" : "运行中") : state == "INIT" ? "已初始化"
-                : state == "STOPPED" ? "已停止" : Selected == null ? "无程序"
-                : Selected.supported == false ? "暂不支持" : "就绪";
+            status.Text = resetting ? Ui.Pick("重置中", "Resetting") : stopping ? Ui.Pick("停止中", "Stopping") : pending == "list" ? Ui.Pick("加载中", "Loading") : pending == "init" ? Ui.Pick("初始化中", "Initializing")
+                : pending == "select" ? Ui.Pick("选择中", "Selecting") : pending == "start" || startQueued ? Ui.Pick("启动中", "Starting") : state == "ERROR" ? Ui.Pick("出错", "Error")
+                : Running ? (paused ? Ui.Pick("已暂停", "Paused") : Ui.Pick("运行中", "Running")) : state == "INIT" ? Ui.Pick("已初始化", "Initialized")
+                : state == "STOPPED" ? Ui.Pick("已停止", "Stopped") : Selected == null ? Ui.Pick("无程序", "No OpModes")
+                : Selected.supported == false ? Ui.Pick("暂不支持", "Unsupported") : Ui.Pick("就绪", "Ready");
             statusBox.Background = state == "ERROR" && !busy ? Brushes.Firebrick :
                 paused ? Brushes.DarkGoldenrod : Running ? Brushes.Teal : Brushes.SteelBlue;
         }
@@ -629,7 +680,7 @@ namespace Studio
                     Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
                     Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
                 }
-                if (args.Length != 4 && args.Length != 5) throw new ArgumentException("请通过项目启动脚本运行 Studio。");
+                if (args.Length != 4 && args.Length != 5) throw new ArgumentException(Ui.Pick("请通过项目启动脚本运行 Studio。", "Start Studio using the project launcher."));
                 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
                 Brand.InitializeLanguage();
                 var app = new Application();

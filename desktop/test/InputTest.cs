@@ -17,11 +17,6 @@ namespace Studio
         {
             try {
                 if (args[1] == "--focus") { FocusTest(args[0]); return 0; }
-                foreach (string locale in new[] { "zh-CN", "zh-TW", "zh-Hant", "zh-Hans", "en-US", "en-GB" }) {
-                    var ui = Brand.UiCulture(System.Globalization.CultureInfo.GetCultureInfo(locale));
-                    Check(ui.Name == (locale.StartsWith("en") ? locale : "zh-CN"), "UI language " + locale);
-                }
-                Console.WriteLine("PASS simplified Chinese UI fallback and English locale preservation");
                 Directory.CreateDirectory(args[1]);
                 string path = Path.Combine(args[1], "frames.jsonl");
                 RoutingTest.Run(args[0], path);
@@ -54,6 +49,7 @@ namespace Studio
             Window w;
             using (var xaml = typeof(InputTest).Assembly.GetManifestResourceStream("Main.xaml"))
                 w = (Window)XamlReader.Load(xaml);
+            Ui.Apply(w);
             using (var pads = new Gamepads(w, path)) {
                 var box = (ComboBox)w.FindName("InputModes");
                 Action pump = () => w.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => {}));

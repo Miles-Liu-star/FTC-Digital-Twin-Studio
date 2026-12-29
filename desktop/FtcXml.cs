@@ -39,7 +39,7 @@ namespace Studio
         static string Attr(XElement el, string key)
         {
             string value = (string)el.Attribute(key);
-            if (String.IsNullOrWhiteSpace(value)) throw new FormatException(el.Name + " 缺少 " + key);
+            if (String.IsNullOrWhiteSpace(value)) throw new FormatException(el.Name + Ui.Pick(" 缺少 ", " missing ") + key);
             return value;
         }
 
@@ -47,16 +47,16 @@ namespace Studio
         {
             int result;
             if (!Int32.TryParse(Attr(el,key), NumberStyles.None, CultureInfo.InvariantCulture, out result))
-                throw new FormatException(el.Name + " 的 " + key + " 必须为非负整数。");
+                throw new FormatException(el.Name + Ui.Pick(" 的 ", " of ") + key + Ui.Pick(" 必须为非负整数。", " must be nonnegative."));
             return result;
         }
 
         static void Expect(XElement el, string name, params string[] keys)
         {
             if (el == null || el.Name != name || el.Nodes().OfType<XText>().Any(t => !String.IsNullOrWhiteSpace(t.Value)))
-                throw new FormatException("Not Supported · 需要 " + name + "，收到 " + (el == null ? "空 XML" : el.Name.ToString()));
+                throw new FormatException(Ui.Pick("Not Supported · 需要 ", "Requires ") + name + Ui.Pick("，收到 ", ", received ") + (el == null ? Ui.Pick("空 XML", "Empty XML") : el.Name.ToString()));
             foreach (var a in el.Attributes())
-                if (!keys.Contains(a.Name.ToString())) throw new FormatException("Not Supported · " + name + " 属性 " + a.Name);
+                if (!keys.Contains(a.Name.ToString())) throw new FormatException("Not Supported · " + name + Ui.Pick(" 属性 ", " attribute ") + a.Name);
         }
 
         internal static RobotProfile ImportXml(string path, RobotProfile previous = null)
@@ -67,14 +67,14 @@ namespace Studio
             using (var reader = XmlReader.Create(path, settings)) root = XDocument.Load(reader).Root;
             Expect(root, "Robot", "type", "name");
             if (root.Attribute("type") != null && Attr(root, "type") != "FirstInspires-FTC")
-                throw new FormatException("需要 FTC Robot Configuration XML。");
+                throw new FormatException(Ui.Pick("需要 FTC Robot Configuration XML。", "Expected FTC configuration XML."));
             var result = new RobotProfile(new Json { { "testBench", SyntheticBench() } });
             if (root.Attribute("name") != null) result.original["xmlName"] = Attr(root, "name");
             var serials = new HashSet<string>();
             foreach (var portal in root.Elements()) {
                 Expect(portal, "LynxUsbDevice", "name", "serialNumber", "parentModuleAddress");
                 string serial = Attr(portal,"serialNumber");
-                if (!serials.Add(serial)) throw new FormatException("重复的 LynxUsbDevice " + serial);
+                if (!serials.Add(serial)) throw new FormatException(Ui.Pick("重复的 LynxUsbDevice ", "Duplicate LynxUsbDevice ") + serial);
                 int parent = portal.Attribute("parentModuleAddress") == null ?
                     (serial == Embedded ? 173 : 1) : Index(portal,"parentModuleAddress");
                 var addresses = new HashSet<int>();
@@ -83,7 +83,7 @@ namespace Studio
                     int address = Index(module, "port");
                     bool control = serial == Embedded && parent == address;
                     if (!addresses.Add(address) || address < 1 || address > 254 || !control && address == 173)
-                        throw new FormatException("重复或无效的 LynxModule 地址 " + address);
+                        throw new FormatException(Ui.Pick("重复或无效的 LynxModule 地址 ", "Invalid or duplicate LynxModule address ") + address);
                     var hub = RobotHub.Create(control, Attr(module, "name"));
                     hub.Metadata["portal"] = Attr(portal, "name");
                     hub.Metadata["serialNumber"] = serial;
@@ -93,7 +93,7 @@ namespace Studio
                     foreach (var element in module.Elements()) {
                         string tag = element.Name.ToString(), kind = KindFromXml(tag);
                         if (kind == null || element.HasElements)
-                            throw new FormatException("Not Supported · 缺少设备驱动或存在子设备 " + tag + " / " + element.Attribute("name"));
+                            throw new FormatException(Ui.Pick("Not Supported · 缺少设备驱动或存在子设备 ", "Unsupported driver or child devices ") + tag + " / " + element.Attribute("name"));
                         bool i2c = SensorCatalog.Bank(kind) == "I2C";
                         Expect(element, tag, i2c ? new[] { "name","port","bus" } : new[] { "name","port" });
                         int port = Index(element, "port");
@@ -106,13 +106,13 @@ namespace Studio
                         result.Devices.Add(d);
                     }
                 }
-                if (!addresses.Contains(parent)) throw new FormatException("找不到父 LynxModule " + parent);
+                if (!addresses.Contains(parent)) throw new FormatException(Ui.Pick("找不到父 LynxModule ", "Missing parent LynxModule ") + parent);
             }
-            if (!serials.Contains(Embedded)) throw new FormatException("此配置需要含内置 Control Hub 的 LynxUsbDevice。");
+            if (!serials.Contains(Embedded)) throw new FormatException(Ui.Pick("此配置需要含内置 Control Hub 的 LynxUsbDevice。", "Expected LynxUsbDevice with internal Control Hub."));
             int before = result.Devices.Count;
             result.EnsureImu();
-            if (before != result.Devices.Count) result.ImportNotes.Add("XML 未声明内置 IMU，已按虚拟 BHI260AP 添加 imu。");
-            result.ImportNotes.Add("FTC XML 仅包含接线。请核对安装、输入初值及 Pod 标定。");
+            if (before != result.Devices.Count) result.ImportNotes.Add(Ui.Pick("XML 未声明内置 IMU，已按虚拟 BHI260AP 添加 imu。", "Missing internal IMU. Added virtual BHI260AP."));
+            result.ImportNotes.Add(Ui.Pick("FTC XML 仅包含接线。请核对安装、输入初值及 Pod 标定。", "XML contains wiring only. Verify mounts, inputs and calibration."));
             if (previous != null && !previous.Validate().Any(i => i.Severity == "Error")) {
                 // Keep matching mechanics separate from the wiring file. Never infer a wheel order.
                 var old = Parse(previous.Serialize());
@@ -131,9 +131,9 @@ namespace Studio
                 }
                 result.original["testBench"] = old.original["testBench"];
                 if (old.original.ContainsKey("scene")) result.original["scene"] = old.original["scene"];
-                result.ImportNotes.Add("已沿用当前配置中同名同类型设备的仿真参数。");
+                result.ImportNotes.Add(Ui.Pick("已沿用当前配置中同名同类型设备的仿真参数。", "Reused matching device settings."));
             }
-            if (result.wheels.Count == 0) result.ImportNotes.Add("无匹配的四轮 drive，底盘静止。");
+            if (result.wheels.Count == 0) result.ImportNotes.Add(Ui.Pick("无匹配的四轮 drive，底盘静止。", "No matching drive. Chassis stationary."));
             var errors = result.Validate().Where(i => i.Severity == "Error").ToArray();
             if (errors.Length > 0) throw new FormatException(String.Join(" · ", errors.Select(i => i.Message)));
             return result;
@@ -179,7 +179,7 @@ namespace Studio
                         module.Add(el);
                     }
                 }
-                if (!foundParent) throw new InvalidOperationException("缺少父 LynxModule " + parent);
+                if (!foundParent) throw new InvalidOperationException(Ui.Pick("缺少父 LynxModule ", "Missing parent LynxModule ") + parent);
             }
             return "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n" + root;
         }

@@ -200,7 +200,7 @@ namespace Studio
         {
             await Open(args);
             var modes = Get<ComboBox>("Modes");
-            var op = modes.Items.Cast<Mode>().First(m => m.className == "example.EncoderBench");
+            var op = modes.Items.Cast<Mode>().First(m => m.className == "fixture.MotorCycle");
             var registry = Get<ItemsControl>("Registry");
             var names = registry.Items.Cast<Registration>().Select(d => d.name).OrderBy(n => n).ToArray();
             await Edit();

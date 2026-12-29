@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 using System.Globalization;
 using System.Threading;
 using System.Reflection;
@@ -21,15 +22,34 @@ namespace Studio
         internal static readonly BitmapFrame Logo = Load();
 
         // UI resources only. Do not change the system input language or data formatting.
-        internal static CultureInfo UiCulture(CultureInfo requested)
+        internal static bool English { get; private set; }
+        static string preference;
+        internal static string LanguageError { get; private set; }
+
+        internal static void InitializeLanguage(string file = null)
         {
-            return requested.TwoLetterISOLanguageName == "en" ? requested : CultureInfo.GetCultureInfo("zh-CN");
+            preference = file ?? Path.Combine(WorkspaceHistory.SettingsDirectory(), "ui-language.txt");
+            LanguageError = null;
+            string saved = null;
+            try { saved = WorkspaceHistory.Read(preference); }
+            catch (System.Security.SecurityException error) { LanguageError = error.Message; }
+            catch (IOException error) { LanguageError = error.Message; }
+            catch (UnauthorizedAccessException error) { LanguageError = error.Message; }
+            // Never infer a language from the OS, keyboard layout or installed fonts.
+            ApplyLanguage(String.Equals(saved, "en-US", StringComparison.OrdinalIgnoreCase));
         }
 
-        internal static void InitializeLanguage()
+        internal static void SelectLanguage(bool english)
         {
+            WorkspaceHistory.WriteSetting(preference, english ? "en-US" : "zh-CN");
+            ApplyLanguage(english);
+        }
+
+        static void ApplyLanguage(bool english)
+        {
+            English = english;
             CultureInfo.DefaultThreadCurrentUICulture = Thread.CurrentThread.CurrentUICulture =
-                UiCulture(CultureInfo.CurrentUICulture);
+                CultureInfo.GetCultureInfo(english ? "en-US" : "zh-CN");
         }
 
         static BitmapFrame Load()

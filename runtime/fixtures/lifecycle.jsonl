@@ -1,4 +1,4 @@
-{"cmd":"init","className":"example.EncoderBench"}
+{"cmd":"init","className":"fixture.MotorCycle"}
 {"cmd":"start"}
 {"cmd":"step"}
 {"cmd":"step"}

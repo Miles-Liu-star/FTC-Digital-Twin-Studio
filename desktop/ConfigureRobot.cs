@@ -77,7 +77,7 @@ namespace Studio
 
         public bool CanLeave()
         {
-            return !Open || (editor.IsEnabled && (!dirty || confirm("还有未保存的修改，确定放弃这些修改吗？")));
+            return !Open || (editor.IsEnabled && (!dirty || confirm(Ui.Pick("还有未保存的修改，确定放弃这些修改吗？", "Discard unsaved changes?"))));
         }
 
         bool Confirm(string message)
@@ -225,7 +225,7 @@ namespace Studio
                     draft = RobotProfile.Parse(draft.Serialize());
                     dirty = true;
                     Navigate(Screen.Hubs);
-                    Message("以下为旧版配置的虚拟接线建议，尚未保存或应用。请核对 Hub、设备端口和 IMU。");
+                    Message(Ui.Pick("以下为旧版配置的虚拟接线建议，尚未保存或应用。请核对 Hub、设备端口和 IMU。", "Unsaved wiring suggestions. Verify Hubs, ports and IMU."));
                 });
             };
             Btn("EditHub").Click += delegate { Navigate(Screen.HubSettings); };
@@ -313,7 +313,7 @@ namespace Studio
                 var validation = draft.Validate();
                 if (draft.Legacy) {
                     foreach (var info in validation.Where(i => i.Severity == "Info"))
-                        info.Message = "原文件声明 " + draft.DeclaredHubCount + " 个 Hub，建议接线使用 " + draft.Hubs.Count + " 个虚拟 Hub。";
+                        info.Message = Ui.Pick("原文件声明 ", "Declared: ") + draft.DeclaredHubCount + Ui.Pick(" 个 Hub，建议接线使用 ", " Hubs, suggested wiring uses ") + draft.Hubs.Count + Ui.Pick(" 个虚拟 Hub。", " virtual Hubs.");
                 }
                 bool valid = !validation.Any(i => i.Severity == "Error");
                 issues.ItemsSource = validation.OrderBy(i => i.Severity == "Error" ? 0 : i.Severity == "Warning" ? 1 : 2).ToArray();
@@ -325,16 +325,16 @@ namespace Studio
                 if (screen == Screen.DeviceSettings) context += "    ›    Port " + slot;
                 Label("Editing").Text = context;
                 Label("Editing").ToolTip = context;
-                Label("DraftStatus").Text = dirty ? "未保存" : active && store.ActiveChanged ? "待重新激活" :
-                    active ? "Active" : ProfileStore.Same(path, store.Pending) ? "已保存 · 待应用" : "Inactive";
+                Label("DraftStatus").Text = dirty ? Ui.Pick("未保存", "Unsaved") : active && store.ActiveChanged ? Ui.Pick("待重新激活", "Reactivate") :
+                    active ? "Active" : ProfileStore.Same(path, store.Pending) ? Ui.Pick("已保存 · 待应用", "Saved · Pending") : "Inactive";
                 Label("Active").Text = store.ActiveLabel;
                 Btn("Save").IsEnabled = valid && dirty;
-                Btn("Save").ToolTip = Original ? "启动配置受保护，修改会另存为副本。" : "保存当前配置";
+                Btn("Save").ToolTip = Original ? Ui.Pick("启动配置受保护，修改会另存为副本。", "Protected startup file. Changes require a copy.") : Ui.Pick("保存当前配置", "Save configuration");
                 Btn("ExportXml").IsEnabled = Btn("SaveAs").IsEnabled = valid;
                 Btn("Apply").IsEnabled = valid;
                 Btn("Apply").Content = dirty ? "Save & Activate" : "Activate";
-                Btn("Apply").ToolTip = !dirty && draft.Legacy ? "使用原始文件。应用建议端口前，请先另存为。" :
-                    "由 Java Runtime 重建 HardwareMap";
+                Btn("Apply").ToolTip = !dirty && draft.Legacy ? Ui.Pick("使用原始文件。应用建议端口前，请先另存为。", "Original file. Save a copy before applying suggested ports.") :
+                    Ui.Pick("由 Java Runtime 重建 HardwareMap", "Rebuild HardwareMap in Java");
                 Btn("ReloadProfile").IsEnabled = previous != null;
                 Btn("ReviewWiring").Visibility = Show(screen == Screen.Hubs && draft.Legacy);
                 Btn("AddHub").Visibility = Show(screen == Screen.Hubs && !draft.Legacy);
@@ -343,12 +343,12 @@ namespace Studio
                 if (screen == Screen.Hubs) {
                     Get<ItemsControl>("Hubs").ItemsSource = draft.Hubs.Take(draft.DeclaredHubCount).Select(h => new {
                         Hub = h, Detail = HubType(h) + "   ·   " + h.Id,
-                        Status = validation.Any(i => i.Hub == h && i.Severity == "Error") ? "配置错误" :
-                            draft.Devices.Count(d => d.Hub == h) + " 个设备" + (draft.Legacy ? "   ·   建议接线" : "")
+                        Status = validation.Any(i => i.Hub == h && i.Severity == "Error") ? Ui.Pick("配置错误", "Configuration error") :
+                            draft.Devices.Count(d => d.Hub == h) + Ui.Pick(" 个设备", " devices") + (draft.Legacy ? Ui.Pick("   ·   建议接线", "   ·   Suggested wiring") : "")
                     }).ToArray();
                     Label("PortHint").Visibility = Show(draft.DeclaredHubCount == 0);
                     if (draft.DeclaredHubCount == 0) {
-                        Label("PortHint").Text = draft.Legacy ? "原文件未声明 Hub。点击 Review Wiring 检查旧版配置的虚拟接线建议。" : "No hardware has been configured yet.  点击 Add Control Hub + IMU 开始配置。";
+                        Label("PortHint").Text = draft.Legacy ? Ui.Pick("原文件未声明 Hub。点击 Review Wiring 检查旧版配置的虚拟接线建议。", "No Hubs declared. Review wiring suggestions.") : Ui.Pick("No hardware has been configured yet.  点击 Add Control Hub + IMU 开始配置。", "No hardware yet. Choose Add Control Hub + IMU.");
                     }
                 } else if (screen == Screen.Categories) {
                     Get<ItemsControl>("Categories").ItemsSource = CategoryTitles.Select((title, index) => {
@@ -367,19 +367,19 @@ namespace Studio
 
         string HubType(RobotHub h)
         {
-            return h.Type == "ControlHub" ? "Control Hub" : h.Type == "ExpansionHub" ? "Expansion Hub" : "未知 Hub";
+            return h.Type == "ControlHub" ? "Control Hub" : h.Type == "ExpansionHub" ? "Expansion Hub" : Ui.Pick("未知 Hub", "Unknown Hub");
         }
 
         string RegistrationText(RobotDevice target)
         {
             if (target == null) return "";
             if (dirty || store.ActiveChanged || !ProfileStore.Same(path, store.Active) || draft.Legacy)
-                return "未核对注册状态 · 激活保存的接线后可查看 Java 注册结果";
+                return Ui.Pick("未核对注册状态 · 激活保存的接线后可查看 Java 注册结果", "Activate saved wiring to check registration");
             var registry = (ItemsControl)window.FindName("Registry");
             var row = registry.Items.Cast<Registration>().FirstOrDefault(r =>
                 r.id == target.Id && r.name == target.Name && r.hub == hub.Name && r.port == target.Port &&
                 (target.Bank != "I2C" || (r.bus == target.Port && Object.Equals(r.address, Value(target.Wiring, "address")))));
-            return row == null ? "无匹配的注册记录" : "最近一次 HardwareMap · " + row.status +
+            return row == null ? Ui.Pick("无匹配的注册记录", "No matching registration") : Ui.Pick("最近一次 HardwareMap · ", "Last HardwareMap · ") + row.status +
                 (String.IsNullOrEmpty(row.reason) ? "" : "   ·   " + row.reason);
         }
 
@@ -403,7 +403,7 @@ namespace Studio
             bool editing = screen == Screen.DeviceSettings;
             Get<StackPanel>("HubFields").Visibility = Show(!editing && hub != null);
             Get<Grid>("DeviceFields").Visibility = Show(editing);
-            Label("InspectorTitle").Text = editing ? (device == null ? "Add Device" : SensorCatalog.Labels[device.Kind]) : "Hub 属性";
+            Label("InspectorTitle").Text = editing ? (device == null ? "Add Device" : SensorCatalog.Labels[device.Kind]) : Ui.Pick("Hub 属性", "Hub settings");
             Label("InspectorHint").Text = "";
             if (!editing) {
                 if (hub == null) return;
@@ -413,24 +413,24 @@ namespace Studio
                 Label("HubType").Text = HubType(hub);
                 int motors = draft.Devices.Count(d => d.Hub == hub && d.Bank == "Motor");
                 int servos = draft.Devices.Count(d => d.Hub == hub && d.Bank == "Servo");
-                Label("HubSlots").Text = "电机  " + motors + " / 4     舵机  " + servos + " / 6";
-                Btn("DeleteHub").Content = "删除 " + HubType(hub);
+                Label("HubSlots").Text = Ui.Pick("电机  ", "Motors  ") + motors + Ui.Pick(" / 4     舵机  ", " / 4     Servos  ") + servos + " / 6";
+                Btn("DeleteHub").Content = Ui.Pick("删除 ", "Remove ") + HubType(hub);
                 Btn("DeleteHub").IsEnabled = CanDeleteHub;
-                Btn("DeleteHub").ToolTip = CanDeleteHub ? "从草稿移除此 Hub 及内置 IMU" : "请先移除外接设备和下级 Hub。";
+                Btn("DeleteHub").ToolTip = CanDeleteHub ? Ui.Pick("从草稿移除此 Hub 及内置 IMU", "Remove Hub and internal IMU") : Ui.Pick("请先移除外接设备和下级 Hub。", "Remove external devices and child Hubs first.");
                 return;
             }
             bool motor = bank == "Motor";
             bool actuator = motor || bank == "Servo";
             var kinds = Kinds();
             type.ItemsSource = BuiltIn ? new[] { "Built-in Device · " + SensorCatalog.Model(hub) } :
-                new[] { "未连接" }.Concat(kinds.Select(k => SensorCatalog.Labels[k])).ToArray();
+                new[] { Ui.Pick("未连接", "Disconnected") }.Concat(kinds.Select(k => SensorCatalog.Labels[k])).ToArray();
             type.SelectedIndex = device == null || BuiltIn ? 0 : Array.IndexOf(kinds, device.Kind) + 1;
             type.IsEnabled = !BuiltIn;
             deviceName.IsEnabled = device != null;
             deviceName.Text = device == null ? "" : device.Name;
             Label("BusAddress").Visibility = Show(bank == "I2C" && device != null);
             if (bank == "I2C" && device != null)
-                Label("BusAddress").Text = "I2C Bus " + Value(device.Wiring, "bus") + "   ·   固定 7 位地址 " + device.AddressText;
+                Label("BusAddress").Text = "I2C Bus " + Value(device.Wiring, "bus") + Ui.Pick("   ·   固定 7 位地址 ", "   ·   Fixed 7-bit address ") + device.AddressText;
             owner.ItemsSource = draft.Hubs.ToArray();
             owner.SelectedItem = device == null ? hub : device.Hub;
             port.ItemsSource = Enumerable.Range(0, SensorCatalog.Count(bank)).ToArray();
@@ -439,10 +439,10 @@ namespace Studio
             Get<StackPanel>("DirectionField").Visibility = Show(motor && device != null);
             direction.SelectedItem = device == null ? null : device.Direction;
             Btn("RemoveDevice").Visibility = Show(device != null && !BuiltIn);
-            Label("Support").Text = device == null ? "空闲端口 · 请先选择设备类型" :
-                device.Kind == "Servo" ? "标准舵机 · 与连续旋转舵机共用 PWM 端口。" :
-                device.Kind == "CRServo" ? "支持功率与方向指令，未模拟实体转速。" :
-                !actuator ? SensorCatalog.Support(device.Kind) : "已支持仿真";
+            Label("Support").Text = device == null ? Ui.Pick("空闲端口 · 请先选择设备类型", "Free port · Select device type") :
+                device.Kind == "Servo" ? Ui.Pick("标准舵机 · 与连续旋转舵机共用 PWM 端口。", "Standard servo · Shares PWM ports with CR servos.") :
+                device.Kind == "CRServo" ? Ui.Pick("支持功率与方向指令，未模拟实体转速。", "Power and direction supported. Speed is not simulated.") :
+                !actuator ? SensorCatalog.Support(device.Kind) : Ui.Pick("已支持仿真", "Simulated");
             SensorInspector();
         }
 
@@ -470,27 +470,27 @@ namespace Studio
                 Editable = !reserved;
                 PortLabel = port.HasValue ? port.ToString() : "—";
                 Kind = device == null ? "Not attached" : SensorCatalog.Labels[device.Kind];
-                Title = device == null ? "＋  添加设备" : String.IsNullOrWhiteSpace(device.Name) ? "待命名" : device.Name;
-                Status = error ? "错误" : device == null ? "空闲" : device.Hub == null ? "未接线" : "已配置";
+                Title = device == null ? Ui.Pick("＋  添加设备", "＋  Add device") : String.IsNullOrWhiteSpace(device.Name) ? Ui.Pick("待命名", "Unnamed") : device.Name;
+                Status = error ? Ui.Pick("错误", "Error") : device == null ? Ui.Pick("空闲", "Free") : device.Hub == null ? Ui.Pick("未接线", "Unwired") : Ui.Pick("已配置", "Configured");
                 Accent = error ? "#BB0B28" : device == null ? "#62696C" : "#006956";
                 if (device != null && bank == "Motor") Detail = device.Direction;
                 if (bank == "I2C" || bank == "Digital" || bank == "AnalogInput") {
                     if (device != null && device.Kind == "IMU") Kind = "IMU · " + SensorCatalog.Model(device.Hub);
                     if (bank == "I2C") {
-                        if (device == null) Status = "可添加";
-                        Detail = "I2C Bus " + port + (device == null ? "   ·   添加外接设备" :
-                            "   ·   " + (device.Kind == "IMU" ? "Built-in Device" : "外接") + "   ·   " +
+                        if (device == null) Status = Ui.Pick("可添加", "Available");
+                        Detail = "I2C Bus " + port + (device == null ? Ui.Pick("   ·   添加外接设备", "   ·   Add device") :
+                            "   ·   " + (device.Kind == "IMU" ? "Built-in Device" : Ui.Pick("外接", "External")) + "   ·   " +
                             device.AddressText + "   ·   " + SensorCatalog.Support(device.Kind));
                     } else if (device != null) {
                         object mode, source, initial;
                         device.Details.TryGetValue("mode", out mode);
                         device.Details.TryGetValue("source", out source);
                         device.Details.TryGetValue("initial", out initial);
-                        Detail = mode + "   ·   " + (Object.Equals(source, "SCENE") ? "场景联动" :
-                            "初值 " + initial + (bank == "AnalogInput" ? " V" : "")) + "   ·   " + SensorCatalog.Support(device.Kind);
+                        Detail = mode + "   ·   " + (Object.Equals(source, "SCENE") ? Ui.Pick("场景联动", "Scene") :
+                            Ui.Pick("初值 ", "Initial ") + initial + (bank == "AnalogInput" ? " V" : "")) + "   ·   " + SensorCatalog.Support(device.Kind);
                     }
                 }
-                if (reserved) { Status = "保留"; Title = "内置 IMU"; Detail = "I2C Bus 0"; }
+                if (reserved) { Status = Ui.Pick("保留", "Reserved"); Title = Ui.Pick("内置 IMU", "Built-in IMU"); Detail = "I2C Bus 0"; }
                 Tip = "Port " + PortLabel + " · " + Kind + " · " + Title;
             }
         }

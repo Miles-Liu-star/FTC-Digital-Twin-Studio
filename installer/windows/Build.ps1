@@ -18,9 +18,8 @@ $src = "$work\src"
 $image = "$work\image"
 $lib = "$image\app\lib"
 $deps = "$src\.build\dependencies"
-$bench = 'examples\bench\src\main\java\example'
 Write-Host "Isolated build: $work"
-foreach ($dir in $deps,$lib,"$image\config","$src\config","$src\runtime","$src\tools","$src\desktop","$src\$bench","$image\$bench") {
+foreach ($dir in $deps,$lib,"$image\config","$src\config","$src\runtime","$src\tools","$src\desktop") {
     [IO.Directory]::CreateDirectory($dir) | Out-Null
 }
 $field = 'assets\fields\biobuzz_2026_2027'
@@ -35,8 +34,7 @@ Copy-Item -LiteralPath "$root\runtime\src" -Destination "$src\runtime" -Recurse
 Get-ChildItem -LiteralPath "$root\desktop" -File | Where-Object Extension -in '.cs','.ps1','.xaml' | Copy-Item -Destination "$src\desktop"
 Copy-Item -LiteralPath "$root\desktop\launcher","$root\desktop\assets" -Destination "$src\desktop" -Recurse
 foreach ($target in $src,$image) {
-    Copy-Item -LiteralPath "$root\config\default.json","$root\config\input.json" -Destination "$target\config"
-    Copy-Item -LiteralPath "$root\$bench\EncoderBench.java" -Destination "$target\$bench"
+    Copy-Item -LiteralPath "$root\config\input.json" -Destination "$target\config"
 }
 $cache = $env:GRADLE_USER_HOME
 if (!$cache) { $cache = "$HOME\.gradle" }
@@ -71,7 +69,7 @@ $zip = [IO.Compression.ZipFile]::OpenRead($aar)
 try {
     [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('assets/java/android.jar'), "$lib\android.jar")
 } finally { $zip.Dispose() }
-& "$src\studio.ps1" -Mode Build -Project "$src\examples\bench" -Jdk $Jdk -AndroidSdk $AndroidSdk -Fetch:$Fetch
+& "$src\studio.ps1" -Mode Build -Jdk $Jdk -AndroidSdk $AndroidSdk -Fetch:$Fetch
 if ($LASTEXITCODE) { throw "Studio build failed: $LASTEXITCODE" }
 $launcher = 'FTC Digital Twin Studio.exe'
 Copy-Item -LiteralPath "$src\$launcher" -Destination $image

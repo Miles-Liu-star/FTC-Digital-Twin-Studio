@@ -113,7 +113,7 @@ namespace Studio
         {
             var value = Field(data, key);
             if (value == null) return new Json();
-            if (!(value is Json)) throw new FormatException(key + " 需要 JSON 对象。");
+            if (!(value is Json)) throw new FormatException(key + Ui.Pick(" 需要 JSON 对象。", " requires JSON object."));
             return (Json)value;
         }
 
@@ -121,17 +121,17 @@ namespace Studio
         {
             var value = Field(data, key);
             if (value == null && optional) return new object[0];
-            if (!(value is IList)) throw new FormatException(key + " 需要 JSON 数组。");
+            if (!(value is IList)) throw new FormatException(key + Ui.Pick(" 需要 JSON 数组。", " requires JSON array."));
             return (IList)value;
         }
 
         public static RobotProfile Parse(string json)
         {
             var data = new JavaScriptSerializer().DeserializeObject(json) as Json;
-            if (data == null) throw new FormatException("机器人配置需要 JSON 对象。");
+            if (data == null) throw new FormatException(Ui.Pick("机器人配置需要 JSON 对象。", "Expected robot JSON object."));
             var version = Field(data, "studioVersion");
             if (data.ContainsKey("studioVersion") && !Object.Equals(version, 2))
-                throw new FormatException("不支持的 studioVersion " + version);
+                throw new FormatException(Ui.Pick("不支持的 studioVersion ", "Unsupported studioVersion ") + version);
             var result = new RobotProfile(data) { Legacy = version == null };
             var info = ObjectField(data, "hubInfo");
             foreach (var item in Items(data, "hubs", result.Legacy)) {
@@ -145,7 +145,7 @@ namespace Studio
                 result.Hubs.Add(hub);
             }
             foreach (var key in info.Keys)
-                if (!result.Hubs.Any(h => h.Name == key)) throw new FormatException("hubInfo 包含未声明的 Hub " + key);
+                if (!result.Hubs.Any(h => h.Name == key)) throw new FormatException(Ui.Pick("hubInfo 包含未声明的 Hub ", "Unknown Hub in hubInfo ") + key);
             var wires = ObjectField(data, "connections");
             result.ReadDevices("Motor", Items(data, "motors"), wires);
             result.ReadDevices("Servo", Items(data, "servos"), wires);
@@ -153,16 +153,16 @@ namespace Studio
             result.ReadDevices("IMU", Items(data, "imus"), wires);
             result.ReadDevices("Pinpoint", Items(data, "pinpoints", true), wires);
             if (data.ContainsKey("sensorVersion") && !Object.Equals(data["sensorVersion"], 1))
-                throw new FormatException("不支持的传感器配置版本。");
+                throw new FormatException(Ui.Pick("不支持的传感器配置版本。", "Unsupported sensor version."));
             foreach (var item in Items(data, "sensors", true)) {
                 var spec = item as Json;
-                if (spec == null) throw new FormatException("传感器记录必须为对象。");
+                if (spec == null) throw new FormatException(Ui.Pick("传感器记录必须为对象。", "Expected sensor object."));
                 string kind = Field(spec, "kind") as string;
-                if (!SensorCatalog.IsProbe(kind)) throw new FormatException("Not Supported · 缺少驱动 " + kind);
+                if (!SensorCatalog.IsProbe(kind)) throw new FormatException(Ui.Pick("Not Supported · 缺少驱动 ", "Missing driver ") + kind);
                 result.ReadDevices(kind, new object[] { item }, wires);
             }
             foreach (var key in wires.Keys)
-                if (!result.Devices.Any(d => d.Name == key)) throw new FormatException("connections 包含未注册设备 " + key);
+                if (!result.Devices.Any(d => d.Name == key)) throw new FormatException(Ui.Pick("connections 包含未注册设备 ", "Unregistered device in connections ") + key);
             if (result.Legacy && !result.IsEmpty) result.SuggestWiring();
             if (!result.IsEmpty && !data.ContainsKey("sensorVersion") && !data.ContainsKey("sensors")) result.MigrateSensors();
             if (Field(data, "testBench") == null && !result.Devices.Any(d => d.Kind == "Motor"))
@@ -182,16 +182,16 @@ namespace Studio
             foreach (var item in records) {
                 bool structured = kind == "Motor" || kind == "Pinpoint" || SensorCatalog.IsProbe(kind);
                 if (structured ? !(item is Json) : !(item is string))
-                    throw new FormatException("无效的 " + kind + " 设备记录。");
+                    throw new FormatException(Ui.Pick("无效的 ", "Invalid ") + kind + Ui.Pick(" 设备记录。", " device record."));
                 var details = item as Json ?? new Json();
                 string name = structured ? Field(details, "name") as string ?? "" : (string)item;
                 var wire = ObjectField(wires, name);
                 var hubName = Field(wire, "hub");
                 var hub = Hubs.FirstOrDefault(h => h.Name == hubName as string);
                 if (hubName != null && hub == null)
-                    throw new FormatException(name + " 引用了未声明的 Hub " + hubName);
+                    throw new FormatException(name + Ui.Pick(" 引用了未声明的 Hub ", " references unknown Hub ") + hubName);
                 var port = Field(wire, "port");
-                if (port != null && !(port is int)) throw new FormatException(name + " 的端口必须是整数。");
+                if (port != null && !(port is int)) throw new FormatException(name + Ui.Pick(" 的端口必须是整数。", " requires integer port."));
                 var device = RobotDevice.Create(kind, hub, (int?)port, name);
                 device.Details = details;
                 device.Wiring = wire;
@@ -251,62 +251,62 @@ namespace Studio
         {
             var issues = new List<ProfileIssue>();
             if (!IsEmpty && Hubs.Count(h => h.Type == "ControlHub") != 1)
-                issues.Add(Error("配置必须包含一个 Control Hub。"));
+                issues.Add(Error(Ui.Pick("配置必须包含一个 Control Hub。", "One Control Hub required.")));
             var ids = new HashSet<string>();
             foreach (var hub in Hubs) {
                 if (!ValidName(hub.Name) || Hubs.Count(h => h.Name == hub.Name) > 1)
-                    issues.Add(Error("Hub 名称为空、非法或重复 · " + hub.Name, null, hub));
+                    issues.Add(Error(Ui.Pick("Hub 名称为空、非法或重复 · ", "Invalid or duplicate Hub · ") + hub.Name, null, hub));
                 if (hub.Type != "ControlHub" && hub.Type != "ExpansionHub")
-                    issues.Add(Error("无效的 Hub 类型 · " + hub.Name, null, hub));
+                    issues.Add(Error(Ui.Pick("无效的 Hub 类型 · ", "Invalid Hub type · ") + hub.Name, null, hub));
                 if (String.IsNullOrWhiteSpace(hub.Id) || !hub.Id.StartsWith("virtual-", StringComparison.Ordinal)
                     || hub.Id.Length == "virtual-".Length || hub.Id != hub.Id.Trim() || !ids.Add(hub.Id))
-                    issues.Add(Error("虚拟 Hub 标识无效或重复 · " + hub.Name, null, hub));
+                    issues.Add(Error(Ui.Pick("虚拟 Hub 标识无效或重复 · ", "Invalid or duplicate Hub ID · ") + hub.Name, null, hub));
             }
             ids.Clear();
             // Both rows need an actionable error, even when the edited row is first.
             var duplicates = new HashSet<string>(Devices.GroupBy(d => d.Name)
                 .Where(group => group.Count() > 1).Select(group => group.Key));
             foreach (var d in Devices) {
-                if (!ValidName(d.Name)) issues.Add(Error("设备名不能为空、首尾带空格或包含非法字符 · " + d.Name, d));
-                else if (duplicates.Contains(d.Name) || Hubs.Any(h => h.Name == d.Name)) issues.Add(Error("重复的设备名称 · " + d.Name, d));
+                if (!ValidName(d.Name)) issues.Add(Error(Ui.Pick("设备名不能为空、首尾带空格或包含非法字符 · ", "Invalid device name · ") + d.Name, d));
+                else if (duplicates.Contains(d.Name) || Hubs.Any(h => h.Name == d.Name)) issues.Add(Error(Ui.Pick("重复的设备名称 · ", "Duplicate device name · ") + d.Name, d));
                 if (String.IsNullOrWhiteSpace(d.Id) || d.Id != d.Id.Trim() || !ids.Add(d.Id))
-                    issues.Add(Error("设备标识无效或重复 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("设备标识无效或重复 · ", "Invalid or duplicate device ID · ") + d.Name, d));
                 if (d.PortCount == 0)
-                    issues.Add(Error("不支持的设备类型 · " + d.Kind, d));
+                    issues.Add(Error(Ui.Pick("不支持的设备类型 · ", "Unsupported device · ") + d.Kind, d));
                 if ((d.PortCount > 0 || d.Hub != null || d.Port.HasValue) && !Hubs.Contains(d.Hub))
-                    issues.Add(Error("未分配有效 Hub · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("未分配有效 Hub · ", "Invalid Hub assignment · ") + d.Name, d));
                 if ((d.PortCount > 0 && (!d.Port.HasValue || d.Port >= d.PortCount)) || d.Port < 0)
-                    issues.Add(Error("端口超出范围 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("端口超出范围 · ", "Port out of range · ") + d.Name, d));
                 if (d.Bank != "I2C" && d.Port.HasValue && d.Hub != null && Devices.Any(other => d != other &&
                     d.Hub == other.Hub && d.Bank == other.Bank && d.Port == other.Port))
-                    issues.Add(Error("端口冲突 · " + d.Hub.Name + " / " + d.Bank + " " + d.Port + " · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("端口冲突 · ", "Port conflict · ") + d.Hub.Name + " / " + d.Bank + " " + d.Port + " · " + d.Name, d));
                 if (d.Kind == "Motor") {
-                    if (d.Direction != "FORWARD" && d.Direction != "REVERSE") issues.Add(Error("电机方向无效 · " + d.Name, d));
+                    if (d.Direction != "FORWARD" && d.Direction != "REVERSE") issues.Add(Error(Ui.Pick("电机方向无效 · ", "Invalid motor direction · ") + d.Name, d));
                     if (Field(d.Details, "ticksPerRevolution") != null && !Number(d.Details, "ticksPerRevolution", true))
-                        issues.Add(Error("每转编码器计数必须为正数 · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("每转编码器计数必须为正数 · ", "Ticks/rev must be positive · ") + d.Name, d));
                 }
                 if (d.Kind == "Pinpoint" && (!Number(d.Details, "xOffsetMm", false) || !Number(d.Details, "yOffsetMm", false)
                     || !(Field(d.Details, "xReversed") is bool) || !(Field(d.Details, "yReversed") is bool)))
-                    issues.Add(Error("Pinpoint 缺少有效偏移量或方向 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("Pinpoint 缺少有效偏移量或方向 · ", "Invalid Pinpoint offsets or direction · ") + d.Name, d));
             }
             ValidateSensors(issues);
             var bench = Field(original, "testBench") as Json;
             if (bench == null || new[] { "maxTicksPerSecond", "responseSeconds", "brakeSeconds", "coastSeconds" }
-                .Any(key => !Number(bench, key, true))) issues.Add(Error("testBench 缺少有效的虚拟电机运动参数。"));
+                .Any(key => !Number(bench, key, true))) issues.Add(Error(Ui.Pick("testBench 缺少有效的虚拟电机运动参数。", "Invalid testBench motor parameters.")));
             if (wheels.Count != 0) {
                 var drive = ObjectField(original, "drive");
                 if (wheels.Values.Any(d => d == null || d.Kind != "Motor") || wheels.Values.Distinct().Count() != 4)
-                    issues.Add(Error("drive 需要四个不同的已配置电机。"));
+                    issues.Add(Error(Ui.Pick("drive 需要四个不同的已配置电机。", "Drive requires four distinct motors.")));
                 else if (DriveRemoved)
-                    issues.Add(new ProfileIssue { Severity = "Warning", Message = "已移除底盘电机，保存时将移除 drive 运动模型。" });
+                    issues.Add(new ProfileIssue { Severity = "Warning", Message = Ui.Pick("已移除底盘电机，保存时将移除 drive 运动模型。", "Drive removed on save because a motor was removed.") });
                 else if (!Number(drive, "forwardInchesPerSecond", true) || !Number(drive, "strafeInchesPerSecond", true)
                     || new[] { "gradeX", "gradeY" }.Any(key => drive.ContainsKey(key) && !Number(drive, key, false)))
-                    issues.Add(Error("drive 的运动速度或坡度无效。"));
+                    issues.Add(Error(Ui.Pick("drive 的运动速度或坡度无效。", "Invalid drive speed or slope.")));
             }
             if (Legacy && !IsEmpty) issues.Add(new ProfileIssue { Severity = "Warning",
-                Message = "旧配置中缺少的接线已按虚拟端口建议分配，保存前请核对。此分配不代表实车接线。" });
+                Message = Ui.Pick("旧配置中缺少的接线已按虚拟端口建议分配，保存前请核对。此分配不代表实车接线。", "Verify suggested ports against your robot before saving.") });
             if (!issues.Any(i => i.Severity == "Error"))
-                issues.Add(new ProfileIssue { Severity = "Info", Message = Hubs.Count + " 个 Hub · " + Devices.Count + " 个设备 · 验证通过" });
+                issues.Add(new ProfileIssue { Severity = "Info", Message = Hubs.Count + Ui.Pick(" 个 Hub · ", " Hubs · ") + Devices.Count + Ui.Pick(" 个设备 · 验证通过", " devices · Valid") });
             return issues;
         }
 

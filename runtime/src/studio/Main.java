@@ -40,7 +40,7 @@ public final class Main {
         Session current = null;
         try {
             if (args.length < 3) throw new IllegalArgumentException("Expected serve|list|replay <project> <config> [input.jsonl]");
-            current = new Session(Path.of(args[1]), Path.of(args[2]));
+            current = new Session(args[1].isEmpty() ? null : Path.of(args[1]), args[2].isEmpty() ? null : Path.of(args[2]));
             try (var session = current) {
                 switch (args[0]) {
                     case "list" -> out.println(process(session, "{\"cmd\":\"list\"}"));

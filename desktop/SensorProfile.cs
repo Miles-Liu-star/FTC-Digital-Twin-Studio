@@ -23,7 +23,7 @@ namespace Studio
             { "AnalogInput", "Analog Input" }, { "IMU", "Built-in Device · IMU" },
             { "Pinpoint", "goBILDA Pinpoint" }, { "RevColorSensorV3", "REV Color Sensor V3" },
             { "LynxColorSensor", "REV Color/Range Sensor" }, { "Rev2mDistanceSensor", "REV 2m Distance Sensor" },
-            { "AdafruitColorSensor", "Adafruit Color Sensor" }, { "HuskyLens", "HuskyLens · 仅配置" }
+            { "AdafruitColorSensor", "Adafruit Color Sensor" }, { "HuskyLens", Ui.Pick("HuskyLens · 仅配置", "HuskyLens · Configuration only") }
         };
 
         public static string Bank(string kind)
@@ -172,62 +172,62 @@ namespace Studio
                 var t = item as Json;
                 if (t == null || !Number(t,"xMm",false) || !Number(t,"yMm",false) || !Number(t,"radiusMm",true) ||
                     !System.Text.RegularExpressions.Regex.IsMatch(Field(t,"color") as string ?? "", "^#[a-fA-F0-9]{6}$"))
-                    issues.Add(Error("场景格式无效，请输入 X Y 正半径 #RRGGBB。", null, Hubs.FirstOrDefault()));
+                    issues.Add(Error(Ui.Pick("场景格式无效，请输入 X Y 正半径 #RRGGBB。", "Use X Y positive-radius #RRGGBB."), null, Hubs.FirstOrDefault()));
             }
             foreach (string note in ImportNotes) issues.Add(new ProfileIssue { Severity = "Warning", Message = note });
             if (Migrated && !Legacy) issues.Add(new ProfileIssue { Severity = "Warning",
-                Message = "P0 配置已补齐虚拟 IMU 和 I2C 接线，请确认型号和端口。" });
+                Message = Ui.Pick("P0 配置已补齐虚拟 IMU 和 I2C 接线，请确认型号和端口。", "Added virtual IMU and I2C wiring. Verify model and ports.") });
             foreach (var h in Hubs) {
                 var imus = Devices.Where(d => d.Hub == h && d.Kind == "IMU").ToList();
                 if (h.Type == "ControlHub" && imus.Count != 1)
-                    issues.Add(Error("Control Hub 必须有且仅有一个内置 IMU。", imus.FirstOrDefault(), h));
+                    issues.Add(Error(Ui.Pick("Control Hub 必须有且仅有一个内置 IMU。", "Control Hub requires one internal IMU."), imus.FirstOrDefault(), h));
                 if (imus.Count == 0) continue;
                 var model = SensorCatalog.Model(h);
                 if (model != "BHI260AP" && model != "BNO055" || h.Type == "ExpansionHub" && model != "BNO055")
-                    issues.Add(Error("Hub 的 IMU 型号不支持 · " + h.Name, imus[0]));
+                    issues.Add(Error(Ui.Pick("Hub 的 IMU 型号不支持 · ", "Unsupported Hub IMU · ") + h.Name, imus[0]));
                 if (h.Metadata.ContainsKey("logo") || h.Metadata.ContainsKey("usb")) {
                     int logo = Array.IndexOf(SensorCatalog.Directions, Field(h.Metadata, "logo") as string);
                     int usb = Array.IndexOf(SensorCatalog.Directions, Field(h.Metadata, "usb") as string);
                     if (logo < 0 || usb < 0 || logo / 2 == usb / 2)
-                        issues.Add(Error("Logo 和 USB 朝向必须垂直 · " + h.Name, imus[0]));
+                        issues.Add(Error(Ui.Pick("Logo 和 USB 朝向必须垂直 · ", "Logo and USB must be perpendicular · ") + h.Name, imus[0]));
                 }
             }
             foreach (var d in Devices) {
                 var p = d.Details;
                 if (d.Bank == "I2C") {
                     if (!Object.Equals(Field(d.Wiring, "bus"), d.Port))
-                        issues.Add(Error("物理接口与 REV 总线不匹配 · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("物理接口与 REV 总线不匹配 · ", "REV bus mismatch · ") + d.Name, d));
                     if (!Object.Equals(Field(d.Wiring, "address"), SensorCatalog.Addresses[d.Kind]))
-                        issues.Add(Error("驱动的 7 位 I2C 地址无效 · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("驱动的 7 位 I2C 地址无效 · ", "Invalid 7-bit address · ") + d.Name, d));
                     if (d.Kind == "IMU" ? d.Port != 0 : d.Hub != null && d.Hub.Type == "ControlHub" && d.Port == 0)
-                        issues.Add(Error("Control Hub I2C Port 0 保留给内置 IMU · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("Control Hub I2C Port 0 保留给内置 IMU · ", "Control Hub I2C P0 reserved for IMU · ") + d.Name, d));
                     if (Devices.Any(o => o != d && o.Bank == "I2C" && o.Hub == d.Hub &&
                         Object.Equals(Field(d.Wiring,"bus"), Field(o.Wiring,"bus")) &&
                         Object.Equals(Field(d.Wiring,"address"), Field(o.Wiring,"address"))))
-                        issues.Add(Error("同一总线 I2C 地址冲突 · " + d.AddressText + " · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("同一总线 I2C 地址冲突 · ", "I2C address conflict · ") + d.AddressText + " · " + d.Name, d));
                     if (d.Kind == "Pinpoint" && !Number(p, "ticksPerMm", true))
-                        issues.Add(Error("Pinpoint 编码器分辨率必须为正数 · " + d.Name, d));
+                        issues.Add(Error(Ui.Pick("Pinpoint 编码器分辨率必须为正数 · ", "Pinpoint resolution must be positive · ") + d.Name, d));
                     if (d.Kind == "Pinpoint" && Object.Equals(Field(p, "unverified"), true))
                         issues.Add(new ProfileIssue { Severity = "Warning", Device = d, Hub = d.Hub,
-                            Message = d.Name + " · 使用虚拟 Pod 初值，请核对安装方向、偏移和分辨率。" });
+                            Message = d.Name + Ui.Pick(" · 使用虚拟 Pod 初值，请核对安装方向、偏移和分辨率。", " · Verify virtual Pod orientation, offsets and resolution.") });
                     if (d.Kind == "HuskyLens") issues.Add(new ProfileIssue { Severity = "Warning", Device = d, Hub = d.Hub,
-                        Message = d.Name + " · Configuration Only · 无模拟驱动，不会注册到 HardwareMap。" });
+                        Message = d.Name + Ui.Pick(" · Configuration Only · 无模拟驱动，不会注册到 HardwareMap。", " · Configuration only. No simulated driver or HardwareMap entry.") });
                 } else if (d.Wiring.ContainsKey("bus") || d.Wiring.ContainsKey("address"))
-                    issues.Add(Error("非 I2C 设备不能分配总线或地址 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("非 I2C 设备不能分配总线或地址 · ", "Bus and address require I2C · ") + d.Name, d));
                 if (!SensorCatalog.IsProbe(d.Kind) || d.Kind == "HuskyLens") continue;
                 if (new[] { "forwardMm", "leftMm", "bearingDeg" }.Any(k => !Number(p,k,false)))
-                    issues.Add(Error("传感器安装位置或朝向无效 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("传感器安装位置或朝向无效 · ", "Invalid sensor mount · ") + d.Name, d));
                 if (d.Bank == "I2C") continue;
                 string mode = Field(p,"mode") as string, source = Field(p,"source") as string;
                 bool analog = d.Kind == "AnalogInput";
                 if ((mode != "INPUT" && mode != "OUTPUT") || (d.Kind == "LED" && mode != "OUTPUT")
                     || (analog || d.Kind == "TouchSensor") && mode != "INPUT")
-                    issues.Add(Error("INPUT / OUTPUT 模式无效 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("INPUT / OUTPUT 模式无效 · ", "Invalid INPUT / OUTPUT mode · ") + d.Name, d));
                 if (source != "MANUAL" && source != "SCENE" || d.Kind == "LED" && source != "MANUAL")
-                    issues.Add(Error("信号来源无效 · " + d.Name, d));
+                    issues.Add(Error(Ui.Pick("信号来源无效 · ", "Invalid signal source · ") + d.Name, d));
                 double value = Number(p, "initial", false) ? Convert.ToDouble(p["initial"], CultureInfo.InvariantCulture) : -1;
                 if (analog ? value < 0 || value > 3.3 : value != 0 && value != 1)
-                    issues.Add(Error((analog ? "电压必须在 0–3.3 V" : "电平必须为 0 或 1") + " · " + d.Name, d));
+                    issues.Add(Error((analog ? Ui.Pick("电压必须在 0–3.3 V", "Voltage must be 0–3.3 V") : Ui.Pick("电平必须为 0 或 1", "Level must be 0 or 1")) + " · " + d.Name, d));
             }
         }
     }

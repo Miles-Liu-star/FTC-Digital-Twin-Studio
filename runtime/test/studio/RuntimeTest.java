@@ -10,7 +10,7 @@ import java.util.*;
 
 /** Test the same JSON protocol as the WPF app, including real compilation and SDK telemetry. */
 public final class RuntimeTest {
-    private static final Path BENCH = Path.of("examples/bench");
+    private static final Path BENCH = Path.of("runtime/fixtures/lifecycle");
 
     private final Session session;
     private JsonObject frame;
@@ -104,12 +104,12 @@ public final class RuntimeTest {
     private void bench() throws Exception {
         check(reject("{\"cmd\":\"start\"}", "Cannot start") == Session.ErrorCategory.RUNTIME_INITIALIZATION,
                 "initialization category");
-        init("example.EncoderBench");
+        init("fixture.MotorCycle");
         send("step", "", "INIT");
         telemetry("Waiting (s) : 0.02");
         send("start", "\"gamepad1\":{\"a\":true}", "STOPPED");
         stopped();
-        init("example.EncoderBench");
+        init("fixture.MotorCycle");
         send("step", "", "INIT");
         send("start", "", "RUNNING");
         step("");
@@ -126,7 +126,7 @@ public final class RuntimeTest {
         stopped();
         near(5.02, frame.get("time").getAsDouble());
         reject("{\"cmd\":\"step\"}", "Cannot step");
-        init("example.EncoderBench");
+        init("fixture.MotorCycle");
         check(reject("{\"cmd\":\"step\",\"gamepad1\":{\"left_trigger\":-1}}", "Axis outside")
                 == Session.ErrorCategory.INPUT, "gamepad category");
         reject("{\"cmd\":\"start\"}", "Cannot start");
@@ -139,7 +139,7 @@ public final class RuntimeTest {
         check(frame.get("tick").getAsLong() == 0 && frame.get("time").getAsDouble() == 0
                 && frame.getAsJsonArray("telemetry").isEmpty() && sequence() == 0
                 && diagnostics().get("thread").getAsString().equals("NOT_APPLICABLE"), "invalid initial reset");
-        init("studio.diagnostics.TelemetryProbe");
+        init("fixture.MotionFeedback");
         send("start", "", "RUNNING");
         for (int i = 0; i < 15; i++) step("");
         check(sequence() > 0 && read("lf", "encoder") != 0 && !frame.get("pose").equals(baseline.get("pose")),
@@ -150,7 +150,7 @@ public final class RuntimeTest {
         reject("{\"cmd\":\"start\"}", "Cannot start");
         send("reset", "", "IDLE");
         check(baseline.equals(frame), "failed command poisoned reset");
-        init("example.EncoderBench");
+        init("fixture.MotorCycle");
         send("stop", "", "STOPPED");
         send("reset", "", "IDLE");
         check(baseline.equals(frame), "post-stop reset did not restore initial hardware");
@@ -171,7 +171,7 @@ public final class RuntimeTest {
     }
 
     private void probe() throws Exception {
-        init("studio.diagnostics.TelemetryProbe");
+        init("fixture.MotionFeedback");
         telemetry("Studio · Telemetry probe");
         telemetry("State : INIT");
         send("start", "", "RUNNING");
@@ -204,12 +204,12 @@ public final class RuntimeTest {
 
     private List<String> replay() throws Exception {
         var frames = new ArrayList<String>();
-        for (String line : Files.readAllLines(Path.of("examples/bench.jsonl"))) frames.add(Main.process(session, line));
+        for (String line : Files.readAllLines(Path.of("runtime/fixtures/lifecycle.jsonl"))) frames.add(Main.process(session, line));
         return frames;
     }
 
     private void verifyRecording(List<String> frames) throws Exception {
-        List<String> inputs = Files.readAllLines(Path.of("examples/bench.jsonl"));
+        List<String> inputs = Files.readAllLines(Path.of("runtime/fixtures/lifecycle.jsonl"));
         for (int i = 0; i < inputs.size(); i++) {
             var input = Main.JSON.fromJson(inputs.get(i), JsonObject.class);
             input.add("expected", Main.JSON.fromJson(frames.get(i), JsonObject.class));
@@ -239,20 +239,17 @@ public final class RuntimeTest {
         new RuntimeTest(BENCH, config).stationReset();
         new RuntimeTest(BENCH, config).bench();
         new RuntimeTest(BENCH, config).probe();
-        var empty = new RuntimeTest(BENCH, Path.of("config/default.json"));
-        empty.send("list", "", "IDLE");
-        check(empty.frame.get("hubCount").getAsInt() == 0 && !empty.frame.has("error")
-                && empty.diagnostics().getAsJsonArray("devices").isEmpty(), "default registry");
-        for (String program : List.of("example.EncoderBench", "studio.diagnostics.TelemetryProbe")) {
-            empty.send("init", "\"className\":\"" + program + "\"", "INIT");
-            empty.send("start", "", "RUNNING");
-            empty.step("");
-            check(empty.devices().size() == 0 && empty.diagnostics().getAsJsonArray("devices").isEmpty()
-                    && empty.sequence() > 0, "empty registry or telemetry");
-            empty.send("stop", "", "STOPPED");
-        }
+        var empty = new RuntimeTest(null, null);
+        empty.send("list", "\"autoSelect\":true", "IDLE");
+        check(empty.frame.getAsJsonArray("opModes").isEmpty() && empty.diagnostics().get("config").isJsonNull()
+                && empty.diagnostics().get("current").isJsonNull() && empty.diagnostics().getAsJsonArray("devices").isEmpty(),
+                "implicit project, OpMode or configuration");
         empty.session.close();
-        System.out.println("PASS zero Hub, zero device INIT, START, telemetry and STOP");
+        var noConfig = new RuntimeTest(BENCH, null);
+        noConfig.send("list", "", "IDLE");
+        check(noConfig.frame.getAsJsonArray("opModes").size() == 2 && !noConfig.frame.has("error"), "project-only discovery");
+        noConfig.session.close();
+        System.out.println("PASS no project, no config and project-only registration");
         Path src = (Files.isDirectory(root.resolve("TeamCode")) ? root.resolve("TeamCode") : root).resolve("src");
         var before = fingerprint(src);
         var project = new RuntimeTest(root, config);

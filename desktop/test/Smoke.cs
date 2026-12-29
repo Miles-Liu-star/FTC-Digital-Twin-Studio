@@ -25,7 +25,7 @@ namespace Studio
 
         static async Task Probe(ComboBox modes, string folder)
         {
-            modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+            modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "fixture.MotionFeedback");
             await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             Click("Diagnostics");
             Click("Action");
@@ -61,12 +61,17 @@ namespace Studio
         static void Snapshot(string folder, string fileName, int width = 1240, int height = 850)
         {
             var root = (FrameworkElement)window.Content;
+            if (window.IsVisible) {
+                window.UpdateLayout();
+                width = (int)root.ActualWidth;
+                height = (int)root.ActualHeight;
+            }
             var size = new Size(width, height);
             root.Measure(size);
             root.Arrange(new Rect(size));
             root.UpdateLayout();
             if (Get<DockPanel>("Workspace").Visibility == Visibility.Visible && Get<Grid>("DriverBody").Visibility == Visibility.Visible) {
-                if (Get<Grid>("Station").RenderSize != size) throw new Exception("Overlay is not full window");
+                if (Get<Grid>("Station").RenderSize != root.RenderSize) throw new Exception("Overlay is not full window");
                 foreach (string name in new[] { "Gamepad1", "Gamepad2", "StationReset", "StationTelemetry" }) {
                     var element = Get<FrameworkElement>(name);
                     var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
@@ -223,8 +228,7 @@ namespace Studio
                     throw new Exception("Bad selection " + kind);
             }
             Snapshot(folder, "driver-station.png");
-            // Diagnostics are available through the monitor only.
-            var probe = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+            var probe = modes.Items.Cast<Mode>().Single(m => m.className == "fixture.MotionFeedback");
             modes.SelectedItem = probe;
             await WaitFor(() => Get<Button>("StationInit").IsEnabled);
             var inputs = Get<ComboBox>("InputModes");
@@ -531,36 +535,52 @@ namespace Studio
             var winner = migration.Restore();
             if (winner != other && winner != alternate) throw new Exception("Concurrent workspace update corrupted selection");
             using (File.Open(cache, FileMode.Open, FileAccess.Read, FileShare.None)) {
-                if (migration.Restore() != migration.TestProject || migration.ReadError == null)
+                if (migration.Restore() != null || migration.ReadError == null)
                     throw new Exception("Locked workspace read not reported");
                 try {
-                    migration.Remember(migration.TestProject);
+                    migration.Remember(null);
                     throw new Exception("Unexpected locked write");
                 } catch (IOException) { }
             }
             if (migration.Restore() != winner || Directory.GetFiles(Path.GetDirectoryName(cache), "*.tmp").Length != 0)
                 throw new Exception("Failed workspace update lost previous selection");
-            migration.Remember(migration.TestProject);
-            if (migration.Restore() != migration.TestProject || migration.Invalid) throw new Exception("Legacy path resurrected");
+            migration.Remember(null);
+            if (migration.Restore() != null || migration.Invalid) throw new Exception("Legacy path resurrected");
             Console.WriteLine("PASS workspace legacy, 12 concurrent writers, exclusive lock, cleanup and explicit reset");
             cache = Path.Combine(dir, "fresh", "workspace.path");
             var history = new WorkspaceHistory(root, cache);
             var clean = (string[])args.Clone();
             clean[2] = history.Restore();
-            clean[3] = Path.Combine(dir, "default.json");
-            File.Copy(Path.Combine(root, "config", "default.json"), clean[3]);
-            if (!RobotProfile.Parse(File.ReadAllText(clean[3])).IsEmpty ||
-                !RobotProfile.Parse(RobotProfile.Create().Serialize()).IsEmpty)
-                throw new Exception("Default or empty draft contains hardware");
+            clean[3] = "";
+            clean[4] = Path.Combine(dir, "input.json");
+            File.Copy(args[4], clean[4]);
             studio = new StudioWindow(clean, workspace: history);
             window = studio.Window;
             window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-            await WaitFor(() => Get<Button>("Action").IsEnabled);
-            if (Get<TextBlock>("Project").Text != "Test Project" || File.Exists(cache) ||
+            await WaitFor(() => Get<TextBlock>("Status").Text == "无程序");
+            if (Get<Button>("Action").IsEnabled || Get<ComboBox>("Modes").Items.Count != 0 ||
+                Get<TextBlock>("Project").Text != "无项目" || File.Exists(cache) ||
                 Get<TextBlock>("StationConfigState").Text != "Not Configured" ||
                 Get<ItemsControl>("Registry").Items.Count != 0 || Get<TextBox>("StationErrors").Text != "")
-                throw new Exception("First launch did not produce a clean Test Project");
+                throw new Exception("Unexpected initial project");
             Snapshot(output, "empty-dashboard.png", 1020, 720);
+            var external = Path.Combine(dir, "測試工程");
+            var sources = Directory.CreateDirectory(Path.Combine(external, "src", "main", "java")).FullName;
+            studio.SelectWorkspace(external);
+            await WaitFor(() => Get<Button>("Reload").IsEnabled);
+            if (Get<ComboBox>("Modes").Items.Count != 0 || Get<TextBlock>("Project").Text != "測試工程")
+                throw new Exception("Injected program or altered project name");
+            File.WriteAllText(Path.Combine(sources, "Test.java"),
+                "import com.qualcomm.robotcore.eventloop.opmode.*; @TeleOp(name=\"測試 Test\",group=\"Test\") " +
+                "public class Test extends OpMode { public void init(){} public void loop(){} }");
+            Click("Reload");
+            await WaitFor(() => Get<Button>("Reload").IsEnabled);
+            if (Get<ComboBox>("Modes").Items.Cast<Mode>().Single().name != "測試 Test" ||
+                Get<Button>("Action").IsEnabled || File.Exists(Path.Combine(dir,"default.json")))
+                throw new Exception("User Test changed or implicit profile");
+            Click("CloseProject");
+            await WaitFor(() => Get<TextBlock>("Status").Text == "无程序");
+            Console.WriteLine("PASS empty external project, reload user Test and preserve original names without config");
             Click("OpenStation");
             Click("ConfigureRobot");
             var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
@@ -574,15 +594,12 @@ namespace Studio
             await WaitFor(() => ((DockPanel)editor.FindName("Editor")).IsEnabled);
             if (Get<ItemsControl>("Registry").Items.Count != 10) throw new Exception("JSON import failed");
             string export = Path.Combine(output, "roundtrip.json");
-            var saved = RobotProfile.Parse(File.ReadAllText(new ProfileStore(clean[3]).Active));
+            var saved = RobotProfile.Parse(File.ReadAllText(new ProfileStore(null,true,dir).Active));
             studio.Configuration.WriteExport(saved, export);
             if (RobotProfile.Parse(File.ReadAllText(export)).Serialize() != saved.Serialize())
                 throw new Exception("JSON export did not round trip");
-            ConfigureTest.RowButton(window, "Profiles", 0, "Activate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await WaitFor(() => ((DockPanel)editor.FindName("Editor")).IsEnabled);
             ((Button)editor.FindName("Back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (Get<TextBlock>("StationConfigState").Text != "Not Configured" ||
-                Get<ItemsControl>("Registry").Items.Count != 0) throw new Exception("Reapplying empty profile retained hardware");
+            if (Get<ItemsControl>("Registry").Items.Count != 10) throw new Exception("Imported hardware lost");
             string project = Path.GetFullPath("runtime/fixtures/configure");
             studio.SelectWorkspace(project);
             await WaitFor(() => Get<Button>("Action").IsEnabled);
@@ -608,22 +625,25 @@ namespace Studio
             if (Get<TextBlock>("Project").Text != "configure" ||
                 !Get<ComboBox>("Modes").Items.Cast<Mode>().Any(m => m.className == "fixture.ShooterProbe"))
                 throw new Exception("Restored workspace did not load TeamCode");
+            Click("CloseProject");
+            await WaitFor(() => Get<TextBlock>("Status").Text == "无程序");
+            if (history.Restore() != null || history.Invalid || Get<ComboBox>("Modes").Items.Count != 0 ||
+                Get<TextBlock>("Project").Text != "无项目" || Get<ItemsControl>("Registry").Items.Count != 10)
+                throw new Exception("Closing project lost hardware or retained programs");
             window.Close();
             File.WriteAllText(cache, Path.Combine(dir, "missing"));
             clean[2] = history.Restore();
             studio = new StudioWindow(clean, workspace: history);
             window = studio.Window;
             window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-            await WaitFor(() => Get<Button>("Action").IsEnabled);
-            if (Get<TextBlock>("Project").Text != "Test Project" ||
+            await WaitFor(() => Get<TextBlock>("Status").Text == "无程序");
+            if (Get<Button>("Action").IsEnabled || Get<ComboBox>("Modes").Items.Count != 0 ||
+                Get<TextBlock>("Project").Text != "无项目" ||
                 Get<TextBlock>("WorkspaceNotice").Visibility != Visibility.Visible)
                 throw new Exception("Missing workspace warning or fallback");
-            studio.SelectWorkspace(history.TestProject);
-            await WaitFor(() => Get<Button>("Action").IsEnabled);
-            if (history.Restore() != history.TestProject || history.Invalid || Get<TextBlock>("WorkspaceNotice").Visibility == Visibility.Visible)
-                throw new Exception("Bundled project cached as user selection");
+            if (!history.Invalid || File.Exists(Path.Combine(dir, "default.json"))) throw new Exception("Implicit default");
             window.Close();
-            Console.WriteLine("PASS WPF empty launch, JSON import/export, empty activation, Workspace switch, restore and fallback");
+            Console.WriteLine("PASS WPF empty launch, JSON import/export, user activation, Workspace switch, close and restore");
         }
 
         static async void Run(string[] args)
@@ -648,7 +668,7 @@ namespace Studio
                 window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                 await WaitFor(() => Get<Button>("Action").IsEnabled);
                 var modes = Get<ComboBox>("Modes");
-                var mode = modes.Items.Cast<Mode>().First(m => m.className == "example.EncoderBench");
+                var mode = modes.Items.Cast<Mode>().First(m => m.className == "fixture.MotorCycle");
                 modes.SelectedItem = mode;
                 await WaitFor(() => Get<Button>("StationInit").IsEnabled);
                 Click("Action");
@@ -724,7 +744,7 @@ namespace Studio
                     if (args.Length > 5 && args[5] == "--field-run") {
                         await WaitFor(() => Get<Button>("Action").IsEnabled);
                         var modes = Get<ComboBox>("Modes");
-                        modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "studio.diagnostics.TelemetryProbe");
+                        modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "fixture.MotionFeedback");
                         await WaitFor(() => Get<Button>("StationInit").IsEnabled);
                         Click("Action");
                         await WaitFor(() => Get<Button>("StationStart").IsEnabled);
@@ -764,13 +784,81 @@ namespace Studio
             }
         }
 
+        static async void CheckLanguage(string[] args)
+        {
+            int result = 1;
+            try {
+                bool english = args[7] == "en-US";
+                string folder = Path.GetDirectoryName(args[6]);
+                window.Show();
+                await WaitFor(() => Get<TextBlock>("Status").Text == (english ? "No OpModes" : "无程序"));
+                await WaitFor(() => studio.dashboard.Viewport.Field != null);
+                if (!String.Equals(window.Language.IetfLanguageTag, args[7], StringComparison.OrdinalIgnoreCase) ||
+                    System.Globalization.CultureInfo.CurrentUICulture.Name != args[7] ||
+                    Get<ComboBox>("Modes").Items.Count != 0 || Get<Button>("Action").IsEnabled ||
+                    Get<TextBlock>("Project").Text != (english ? "No project" : "无项目"))
+                    throw new Exception("Startup " + window.Language.IetfLanguageTag + " " + System.Globalization.CultureInfo.CurrentUICulture.Name + " " + Get<TextBlock>("Project").Text);
+                var client = studio.client;
+                if (args[8] == "switch") { Click("LanguageSwitch"); english = !english; }
+                string language = english ? "en-US" : "zh-CN";
+                if (client != studio.client || !String.Equals(window.Language.IetfLanguageTag, language, StringComparison.OrdinalIgnoreCase) ||
+                    Get<TextBlock>("Project").Text != (english ? "No project" : "无项目") ||
+                    (string)Get<Button>("Reload").Content != (english ? "Reload" : "重新加载") ||
+                    (string)Get<Button>("CloseProject").ToolTip != (english ? "Close project" : "关闭项目") ||
+                    (string)Get<Button>("Action").Content != (english ? "Init" : "初始化"))
+                    throw new Exception("Main toolbar language mismatch");
+                Snapshot(folder, language + "-home.png", 1020,720);
+                Click("Diagnostics");
+                if (Get<TextBlock>("Connection").Text != (english ? "Java connected" : "Java 通信正常"))
+                    throw new Exception("Diagnostics language mismatch");
+                Snapshot(folder, language + "-diagnostics.png");
+                Click("Diagnostics");
+                Click("OpenStation");
+                if (Get<TextBlock>("StationInitState").Text != (english ? "Not initialized" : "未初始化"))
+                    throw new Exception("Station language mismatch");
+                Snapshot(folder, language + "-station.png");
+                Click("ModeToggle");
+                if (Get<TextBlock>("Heading").Text != (english ? "Telemetry" : "程序遥测"))
+                    throw new Exception("Monitor language mismatch");
+                Snapshot(folder, language + "-monitor.png");
+                Click("ConfigureRobot");
+                var editor = (Grid)Get<Grid>("ConfigureHost").Children[0];
+                if ((string)((Button)editor.FindName("Back")).ToolTip != (english ? "Back (Esc)" : "返回上一级 (Esc)") ||
+                    ((ItemsControl)editor.FindName("Profiles")).Items.Count != 0)
+                    throw new Exception("Configuration language mismatch or implicit profile");
+                Snapshot(folder, language + "-settings.png");
+                ((Button)editor.FindName("NewProfile")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var name = (TextBox)editor.FindName("FileName");
+                name.Text = "測試機器人 / 简体";
+                if (name.Text != "測試機器人 / 简体" || System.Windows.Automation.AutomationProperties.GetName(name)
+                        != (english ? "Configuration name" : "配置名称")) throw new Exception("Dialog or input language");
+                Snapshot(folder, language + "-dialog.png");
+                ((Button)editor.FindName("CancelName")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (File.Exists(Path.Combine(folder, "default.json"))) throw new Exception("Default config recreated");
+                Console.WriteLine("PASS language process " + System.Diagnostics.Process.GetCurrentProcess().Id +
+                    " host=" + args[9] + " startup=" + args[7] + " final=" + language + " six views, input intact");
+                result = 0;
+            } catch (Exception e) { Console.Error.WriteLine(e); }
+            finally { window.Close(); Application.Current.Shutdown(result); }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
             if (args.Length == 3 && args[0] == "--verify-workspace")
                 return new WorkspaceHistory(Directory.GetCurrentDirectory(), args[1]).Restore() == args[2] ? 0 : 1;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            if (args.Length == 6 && args[5] == "--configuration-restart") {
+            if (args.Length == 10 && args[5] == "--language") {
+                System.Threading.Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(args[9]);
+                Brand.InitializeLanguage(args[6]);
+                args[2] = args[3] = null;
+                studio = new StudioWindow(args.Take(5).ToArray(), workspace: new WorkspaceHistory(".", args[6] + ".workspace"));
+                window = studio.Window;
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                window.Left = SystemParameters.VirtualScreenLeft - 2000;
+                window.ShowActivated = window.ShowInTaskbar = false;
+                app.Dispatcher.BeginInvoke(new Action(delegate { CheckLanguage(args); }));
+            } else if (args.Length == 6 && args[5] == "--configuration-restart") {
                 app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
             } else {
                 studio = new StudioWindow(args.Take(5).ToArray(), restoreSelection:false);
