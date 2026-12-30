@@ -37,7 +37,12 @@ namespace Studio
             labels["LabelStep"] = Pick("单步", "Step");
             labels["LabelTwoControllers"] = Pick("双手柄", "Two controllers");
             labels["LabelName"] = Pick("名称", "Name");
-            labels["LabelExportReplay"] = Pick("导出回放", "Export replay");
+            labels["LabelEditField"] = Pick("场地编辑", "Field Editor");
+            labels["LabelEditMove"] = Pick("选择与移动", "Select & Move");
+            labels["LabelEditPose"] = Pick("初始位姿", "Start Pose");
+            labels["LabelEditDefaults"] = Pick("恢复默认", "Reset to Default");
+            labels["LabelEditCancel"] = Pick("取消", "Cancel");
+            labels["LabelEditExit"] = Pick("退出", "Exit");
             labels["LabelReady"] = Pick("就绪", "Ready");
             labels["LabelGamepads"] = Pick("手柄详情", "Gamepads");
             labels["LabelGamepadInputRemainsActive"] = Pick("手柄输入仍然有效", "Gamepad input remains active");
@@ -51,7 +56,6 @@ namespace Studio
             labels["LabelUnsupportedOperations"] = Pick("未支持的操作种数", "Unsupported operations");
             labels["LabelLocalRobotAndJavaRuntime"] = Pick("本地虚拟机器人与 Java Runtime 的连接", "Local robot and Java runtime connection");
             labels["LabelLast50ErrorsInThis"] = Pick("本次打开 Studio 以来最近 50 条错误", "Last 50 errors in this session");
-            labels["LabelViewRuntimeTelemetryAndDevice"] = Pick("查看运行环境、遥测发布及设备注册状态", "View runtime, telemetry and device registration");
             labels["LabelNoMatchingOpMode"] = Pick("没有匹配的 OpMode", "No matching OpMode");
             labels["LabelMotorDirection"] = Pick("电机 / 方向", "Motor / Direction");
             labels["LabelHardwareRegistry"] = Pick("硬件注册", "Hardware registry");

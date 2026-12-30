@@ -22,6 +22,30 @@ namespace Studio
         readonly TextBlock status, error, pose;
         readonly Grid surface;
         bool closed, pan, fit;
+        internal FieldEditor Editor;
+        SensorView.Pose live;
+        internal void Preview(SensorView.Pose value)
+        {
+            SetPose(value ?? live);
+        }
+        // Project/unproject in the camera basis, with WPF's horizontal FOV.
+        double Focal { get { return Math.Max(1,surface.ActualWidth) / (2*Math.Tan(camera.FieldOfView*Math.PI/360)); } }
+        internal Point3D Eye { get { return (Point3D)((Vector3D)camera.Position*1000); } }
+        internal Vector3D Ray(Point p)
+        {
+            var ray = camera.LookDirection + (right*(p.X-surface.ActualWidth/2) + up*(surface.ActualHeight/2-p.Y))/Focal;
+            ray.Normalize();
+            return ray;
+        }
+        internal bool Project(Point3D p,out Point screen,out double scale)
+        {
+            var d=p-Eye;
+            double depth=Vector3D.DotProduct(d,camera.LookDirection);
+            scale=Focal/Math.Max(20,depth);
+            screen=new Point(surface.ActualWidth/2+scale*Vector3D.DotProduct(d,right),
+                surface.ActualHeight/2-scale*Vector3D.DotProduct(d,up));
+            return depth>20;
+        }
         Point last;
         Point3D target;
         double azimuth, elevation, distance;
@@ -60,13 +84,17 @@ namespace Studio
             surface.SizeChanged += delegate { Camera(); };
             surface.MouseDown += delegate(object sender, MouseButtonEventArgs e) {
                 if (e.ChangedButton != MouseButton.Left && e.ChangedButton != MouseButton.Right) return;
+                if (surface.IsMouseCaptured) return;
                 pan = e.ChangedButton == MouseButton.Right;
                 last = e.GetPosition(surface);
                 surface.Focus();
                 surface.CaptureMouse();
                 e.Handled = true;
             };
-            surface.MouseUp += delegate { surface.ReleaseMouseCapture(); };
+            surface.MouseUp += delegate(object sender, MouseButtonEventArgs e) {
+                if (surface.IsMouseCaptured && e.ChangedButton==(pan ? MouseButton.Right : MouseButton.Left))
+                    surface.ReleaseMouseCapture();
+            };
             surface.MouseMove += delegate(object sender, MouseEventArgs e) {
                 if (!surface.IsMouseCaptured) return;
                 Point current = e.GetPosition(surface);
@@ -136,10 +164,13 @@ namespace Studio
                     stage = Ui.Pick("挂接场地 ", "Attaching field ") + (i+1) + "/" + count;
                     bool attached = await dispatcher.InvokeAsync(delegate {
                         if (closed) return false;
-                        field.Children.Add(new ModelVisual3D { Content = model.Children[index] });
+                        var module = new ModelVisual3D();
+                        if (Editor==null || !Editor.Attach(index,module)) module.Content=model.Children[index];
+                        field.Children.Add(module);
                         status.Text = stage;
                         if (index+1 == count) {
                             Field = model;
+                            if (Editor!=null) Editor.Ready();
                             Camera();
                             status.Text = String.Empty;
                             FieldAsset.Log("Ready modules=" + count + " ms=" + clock.ElapsedMilliseconds +
@@ -169,6 +200,12 @@ namespace Studio
         }
 
         internal void Update(SensorView.Pose value)
+        {
+            live=value;
+            if (Editor==null || !Editor.Open) SetPose(value);
+        }
+
+        void SetPose(SensorView.Pose value)
         {
             offset.OffsetX = value == null ? 0 : value.xMm / 1000;
             offset.OffsetY = value == null ? 0 : value.yMm / 1000;
@@ -225,6 +262,7 @@ namespace Studio
             camera.Position = target + distance*eye;
             camera.LookDirection = -eye;
             camera.UpDirection = up;
+            if (Editor!=null && Editor.Open) Editor.Draw();
         }
 
         // Visual only. Keep these local boxes in sync with drive_colliders.py (mm).

@@ -20,6 +20,14 @@ final class PlanarDrive {
     private Pose pose = new Pose(0, 0, 0);
     private FieldCollision collision = FieldCollision.BIOBUZZ;
 
+    boolean initialize(FieldCollision candidate, double[] start) {
+        if (start == null) return install(candidate);
+        if (!candidate.validStart(start)) return false;
+        pose = new Pose(start[0], start[1], start[2]);
+        collision = candidate;
+        return true;
+    }
+
     boolean install(FieldCollision candidate) {
         if (candidate.overlaps(pose)) return false;
         collision = candidate;

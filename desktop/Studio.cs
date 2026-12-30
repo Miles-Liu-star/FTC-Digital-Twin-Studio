@@ -31,7 +31,8 @@ namespace Studio
         bool configureQueued;
         int? hubCount;
         string project;
-        readonly Button action, step, stop, browse, reload, export;
+        readonly Button action, step, stop, browse, reload, editField;
+        internal readonly FieldEditor Editor;
         readonly ComboBox modes;
         readonly TextBlock status, projectName;
         readonly Border statusBox;
@@ -56,12 +57,12 @@ namespace Studio
         bool Active { get { return Running || state == "INIT"; } }
         bool AutoAdvance { get { return Active && (linear || (Running ? !paused : !manualInit)); } }
         bool Connected { get { return client != null && client.Available; } }
-        bool CanInit { get { return Connected && profiles.Active != null && pads.Available && profiles.Pending == null && !Active && !stopping && pending == null &&
+        bool CanInit { get { return !Editor.Open && (!Editor.HasLayout || Editor.Loaded) && Connected && profiles.Active != null && pads.Available && profiles.Pending == null && !Active && !stopping && pending == null &&
             Selected != null && Selected == confirmed && Selected.supported != false; } }
         bool CanStart { get { return Connected && state == "INIT" && !stopping && !startQueued &&
             (pending == null || pending == "step" || pending == "status"); } }
         bool CanStop { get { return Connected && !stopping && (Active || pending == "init"); } }
-        bool CanReset { get { return Connected && profiles.Active != null && project != null && !stopping && (pending == null || pending == "step" || pending == "status"); } }
+        bool CanReset { get { return !Editor.Open && Connected && profiles.Active != null && project != null && !stopping && (pending == null || pending == "step" || pending == "status"); } }
 
         bool starting;
 
@@ -97,7 +98,7 @@ namespace Studio
             stop = (Button)Window.FindName("Stop");
             browse = (Button)Window.FindName("Browse");
             reload = (Button)Window.FindName("Reload");
-            export = (Button)Window.FindName("Export");
+            editField = (Button)Window.FindName("EditField");
             modes = (ComboBox)Window.FindName("Modes");
             status = (TextBlock)Window.FindName("Status");
             statusBox = (Border)Window.FindName("StatusBox");
@@ -120,7 +121,7 @@ namespace Studio
                 bool compact = Window.ActualWidth < 1150;
                 browse.MaxWidth = compact ? 112 : 176;
                 double inset = compact ? 6 : 12;
-                reload.Padding = export.Padding = ((Button)Window.FindName("Diagnostics")).Padding = new Thickness(inset, 7, inset, 7);
+                reload.Padding = editField.Padding = new Thickness(inset, 7, inset, 7);
             };
             configure.Click += delegate {
                 if (Active) { configureQueued = true; Stop(); }
@@ -143,6 +144,7 @@ namespace Studio
                 Ui.Apply(Window);
                 language.Content = Brand.English ? "简体" : "EN";
                 Models.RefreshLabels();
+                Editor.RefreshLabels();
                 pads.RefreshLabels();
                 diagnostics.RefreshLabels();
                 station.RefreshLabels();
@@ -185,17 +187,10 @@ namespace Studio
                 Reload();
             };
             reload.Click += delegate { Reload(); };
-            export.Click += delegate {
-                var dialog = new Microsoft.Win32.SaveFileDialog {
-                    Title = Ui.Pick("导出回放", "Export replay"), Filter = "JSON Lines (*.jsonl)|*.jsonl", DefaultExt = ".jsonl",
-                    InitialDirectory = Directory.GetCurrentDirectory(),
-                    FileName = "replay-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".jsonl"
-                };
-                if (dialog.ShowDialog(Window) != true) return;
-                try { SaveReplay(dialog.FileName); }
-                catch (Exception error) {
-                    MessageBox.Show(Window, error.Message, Ui.Pick("导出失败", "Export failed"), MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+            Editor = new FieldEditor(Window, dashboard.Viewport, profiles, () => client, Controls);
+            editField.Click += delegate {
+                if (Editor.Open) Editor.Exit();
+                else if (editField.IsEnabled && !Active && pending == null && !stopping) Editor.Enter();
             };
             browse.Click += delegate {
                 using (var picker = new Forms.FolderBrowserDialog {
@@ -244,15 +239,20 @@ namespace Studio
 
         internal bool HandleTab(IInputElement target, bool repeat)
         {
-            if (Models.Open || Configuration.Open ||
+            if (Editor.Open || Models.Open || Configuration.Open ||
                 !pads.AllowsOverlay(target)) return false;
             if (!repeat) station.ToggleOverlay();
             return true;
         }
 
+        internal bool CanSaveReplay {
+            get { return pending == null && !stopping && (state == "STOPPED" || state == "SELECTED") &&
+                client != null && client.Recording != null && !client.Recording.Full; }
+        }
+
         internal void SaveReplay(string path)
         {
-            if (!export.IsEnabled) throw new InvalidOperationException(Ui.Pick("请先停止运行。", "Stop the program first."));
+            if (!CanSaveReplay) throw new InvalidOperationException(Ui.Pick("请先停止运行。", "Stop the program first."));
             client.Recording.Save(path);
         }
 
@@ -512,11 +512,32 @@ namespace Studio
                 dashboard.Clear();
                 dashboard.Display(Ui.Pick("正在编译并初始化 ", "Compiling and initializing ") + Selected.name + "…");
                 body = pads.Frame(command);
+            } else if (command=="reset") {
+                body = new { cmd=command, startPose=Editor.SavedStart };
             } else if (!autoStep && (command == "start" || command == "step")) body = pads.Frame(command);
             try {
+                // Shared ball positions can invalidate a different model’s saved start.
+                // Reject before calling INIT, leaving the session and editor available.
+                if (command=="init" && Editor.HasLayout) {
+                    var check=await current.FieldQuery(Editor.SavedStart,Editor.Bodies(),-1,null);
+                    if (current!=client) return;
+                    if (!check.legal || stopping) {
+                        pending=null;
+                        stopping=resetting=false;
+                        if (!check.legal) {
+                            string problem=Ui.Pick("当前机器人与场地布局冲突，请在场地编辑中调整初始位姿或球体。",
+                                "The current robot conflicts with the layout. Adjust the start pose or balls in Field Editor.");
+                            station.Report("FIELD",problem);
+                            dashboard.Display(problem,true);
+                        }
+                        Controls();
+                        CloseIfRequested();
+                        return;
+                    }
+                }
                 Reply reply = sample ?? await current.Send(command, body,
                     command == "step" || command == "start" ? dashboard.TakeInputs() : null,
-                    command == "init" ? Selected.className : null);
+                    command == "init" ? Selected.className : null, command == "init" ? Editor.SavedStart : null);
                 if (current == client && command == "list" && !reply.rejected && reply.state != "ERROR")
                     await Models.Connect();
                 if (current != client) return;
@@ -632,8 +653,14 @@ namespace Studio
         {
             bool ready = pending == null && !stopping;
             bool busy = pending != null && pending != "step" && pending != "status";
-            bool selectable = ready && !Active;
-            configure.IsEnabled = !busy && !stopping && !startQueued;
+            bool selectable = ready && !Active && !Editor.Open;
+            var modelButton = (Button)Window.FindName("CurrentRobotModel");
+            editField.IsEnabled = Editor.Open || (selectable && Connected && Editor.Loaded && modelButton.IsEnabled);
+            editField.ToolTip = Active ? Ui.Pick("停止程序后可编辑场地", "Stop the OpMode before editing") : null;
+            ((Button)Window.FindName("ModeToggle")).IsEnabled = !Editor.Open && ((Border)Window.FindName("ModePicker")).Visibility != Visibility.Visible;
+            ((Button)Window.FindName("OpenStation")).IsEnabled = !Editor.Open;
+            ((Border)Window.FindName("InputPanel")).Visibility = Editor.Open ? Visibility.Collapsed : Visibility.Visible;
+            configure.IsEnabled = !Editor.Open && !busy && !stopping && !startQueued;
             ((TextBlock)Window.FindName("HardwareTitle")).Text = profiles.RegistrationError ? "Configuration Error" :
                 profiles.Empty ? "No Robot Configuration" : Ui.Pick("等待硬件初始化", "Waiting for hardware");
             ((TextBlock)Window.FindName("HardwareHint")).Text = profiles.Empty || profiles.RegistrationError
@@ -651,13 +678,6 @@ namespace Studio
             browse.IsEnabled = selectable;
             reload.IsEnabled = selectable && project != null;
             ((Button)Window.FindName("CloseProject")).IsEnabled = selectable && project != null;
-            bool recorded = ready && (state == "STOPPED" || state == "SELECTED") && client != null && client.Recording != null;
-            bool full = recorded && client.Recording.Full;
-            export.IsEnabled = recorded && !full;
-            export.Content = full ? Ui.Pick("回放超限", "Replay too large") : Ui.Pick("导出回放", "Export replay");
-            export.ToolTip = linear ? Ui.Pick("LinearOpMode 线程独立执行，无法确定性回放。", "Deterministic replay is unavailable for LinearOpMode.")
-                : full ? Ui.Pick("本次记录超过 64 MiB，无法导出完整回放。", "Recording exceeds 64 MiB and cannot be exported.")
-                : Ui.Pick("停止后可导出输入、硬件状态及遥测。重新加载或初始化会清除本次记录。", "Stop to export inputs, hardware and telemetry. Reload or INIT clears the recording.");
             action.Content = Running ? (linear ? Ui.Pick("独立运行", "Independent") : paused ? Ui.Pick("继续", "Resume") : Ui.Pick("暂停", "Pause")) : state == "INIT" ? Ui.Pick("启动", "Start") : Ui.Pick("初始化", "Init");
             action.IsEnabled = CanInit || CanStart || (Running && Connected && !linear && !stopping && !busy);
             station.Commands(CanInit, CanStart, CanStop, CanReset && profiles.Pending == null);

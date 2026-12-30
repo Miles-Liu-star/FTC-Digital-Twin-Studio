@@ -34,6 +34,10 @@ namespace Studio
         public bool Available { get { return transport.Available; } }
         public ReplayBuffer Recording { get { return transport.Recording; } }
         public void InterruptCallback() { transport.InterruptCallback(); }
+        internal Task<Reply> FieldQuery(double[] startPose,double[][] pieces,int moving,double[] target)
+        {
+            return transport.Send("fieldEdit",new { cmd="fieldEdit",startPose,pieces,moving,target });
+        }
         internal Task ChangeCollision(double[][] bodies,Action persist) { return transport.ChangeCollision(bodies,persist); }
         internal long LastCompletedTick { get { return Interlocked.Read(ref completedTick); } }
         internal Reply Latest { get { return Volatile.Read(ref latest); } }
@@ -48,14 +52,14 @@ namespace Studio
         // Explicit lifecycle commands drain the outstanding sample before
         // writing to the pipe. A terminal sample takes priority over stale UI.
         public async Task<Reply> Send(string command, object body,
-            Dictionary<string,object> inputs = null, string target = null)
+            Dictionary<string,object> inputs = null, string target = null, double[] startPose = null)
         {
             running = false;
             await worker.ConfigureAwait(false);
             var last = Take();
             if (last != null && command != "reset" &&
                 (last.rejected || last.state == "ERROR" || last.state == "STOPPED")) return last;
-            return await transport.Send(command, body, inputs, target).ConfigureAwait(false);
+            return await transport.Send(command, body, inputs, target, startPose).ConfigureAwait(false);
         }
 
         public void Run(bool advance)

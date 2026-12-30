@@ -20,6 +20,7 @@ namespace Studio
         readonly TextBox search;
         readonly Border modePicker;
         readonly Grid configuration, models;
+        readonly StackPanel editor;
         readonly Action<string> reportError;
         string lastError;
         bool inactive, composing;
@@ -73,6 +74,8 @@ namespace Studio
             modePicker = (Border)window.FindName("ModePicker");
             configuration = (Grid)window.FindName("ConfigureHost");
             models = (Grid)window.FindName("ModelsHost");
+            editor = (StackPanel)window.FindName("EditorTools");
+            editor.IsVisibleChanged += delegate { FocusChanged(); };
             models.IsVisibleChanged += delegate { FocusChanged(); };
             configuration.IsVisibleChanged += delegate { FocusChanged(); };
             monitor = new InputMonitor(window, ChangeMode);
@@ -117,7 +120,7 @@ namespace Studio
         void FocusChanged()
         {
             Trace("focus");
-            router.Suspend(inactive || configuration.IsVisible || models.IsVisible || modes.IsDropDownOpen || inputs.IsDropDownOpen);
+            router.Suspend(inactive || editor.IsVisible || configuration.IsVisible || models.IsVisible || modes.IsDropDownOpen || inputs.IsDropDownOpen);
             monitor.Render(router.View);
         }
 
@@ -147,7 +150,7 @@ namespace Studio
 
         bool PassThrough(KeyEventArgs args)
         {
-            return inactive || models.Visibility == Visibility.Visible || configuration.Visibility == Visibility.Visible || modes.IsDropDownOpen || inputs.IsDropDownOpen ||
+            return inactive || editor.IsVisible || models.Visibility == Visibility.Visible || configuration.Visibility == Visibility.Visible || modes.IsDropDownOpen || inputs.IsDropDownOpen ||
                 router.Mode == InputMode.TwoControllers || composing || modePicker.IsKeyboardFocusWithin ||
                 Editable(args.KeyboardDevice.FocusedElement) || Editable(args.OriginalSource as IInputElement) ||
                 args.Key == Key.ImeProcessed || args.Key == Key.DeadCharProcessed;

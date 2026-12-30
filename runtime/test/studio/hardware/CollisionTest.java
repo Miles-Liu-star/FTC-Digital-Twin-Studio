@@ -158,7 +158,38 @@ public final class CollisionTest {
         System.out.println("PASS 5000 deterministic combined moves, independent Java2D overlap and perimeter checks");
     }
 
+    private static void pieces() {
+        double[] pose={0,0,0};
+        double[][] balls={{1000,0,35.7,35.7}};
+        double[] slide=FIELD.edit(pose,balls,0,new double[]{-1000,200,35.7});
+        check(slide[0]>640 && slide[0]<700,"passed through foot bar "+Arrays.toString(slide));
+        check(Math.abs(slide[1]-200)<.1,"did not slide along CAD face");
+        near(35.7,slide[2]);
+        double[] lifted=FIELD.edit(pose,balls,0,new double[]{1000,0,400});
+        near(400,lifted[2]);
+        balls[0][2]=400;
+        near(-1000,FIELD.edit(pose,balls,0,new double[]{-1000,0,400})[0]);
+        balls[0][0]=600;
+        double[] down=FIELD.edit(pose,balls,0,new double[]{600,0,-500});
+        check(down[2]>35.7 && down[2]<150,"bar failed to stop drop");
+        balls[0][0]=1000;
+        near(35.7,FIELD.edit(pose,balls,0,new double[]{1000,0,-500})[2]);
+        near(EDGE-35.7,FIELD.edit(pose,balls,0,new double[]{5000,0,400})[0]);
+        double[][] pair={{-1000,1100,40,40},{0,1100,40,40}};
+        near(-80,FIELD.edit(pose,pair,0,new double[]{1000,1100,40})[0]);
+        pair[0][0]=0; pair[0][2]=1400;
+        near(120,FIELD.edit(pose,pair,0,new double[]{0,1100,40})[2]);
+        pair[0][2]=70;
+        check(FIELD.edit(pose,pair,-1,null)==null,"invalid pair accepted");
+        check(FIELD.edit(pose,new double[][]{{0,0,80,36}},-1,null)==null,"robot overlap");
+        check(!FIELD.validStart(new double[]{1540,0,Math.PI/4}) && FIELD.validStart(new double[]{1540,0,0}),
+                "rotated footprint");
+        check(!FIELD.validStart(new double[]{Double.NaN,0,0}),"NaN pose");
+        System.out.println("PASS field editor swept sphere, bar slide, lift, drop, deck, fast ball contacts, rotated start");
+    }
+
     public static void main(String[] args) throws Exception {
+        pieces();
         walls();
         flowers();
         frames();

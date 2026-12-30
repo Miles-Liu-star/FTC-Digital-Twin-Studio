@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 namespace Studio
 {
     // Exercise the real XAML, dispatcher and Java process without showing a window.
-    internal static class Smoke
+    internal static partial class Smoke
     {
         static StudioWindow studio;
         static Window window;
@@ -28,7 +28,6 @@ namespace Studio
         {
             modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "fixture.MotionFeedback");
             await WaitFor(() => Get<Button>("StationInit").IsEnabled);
-            Click("Diagnostics");
             Click("Action");
             await WaitFor(() => Get<Button>("Step").IsEnabled);
             Click("Action");
@@ -40,14 +39,14 @@ namespace Studio
             await WaitFor(() => fields.Select(Field).Zip(first, (a,b) => a != null && a != b).All(changed => changed)
                 && Int32.Parse(Field("Loop")) > Int32.Parse(first[0]) + 10);
             var rows = Get<ItemsControl>("Registry").Items.Cast<Registration>().ToArray();
-            if (Get<Border>("DiagnosticPanel").Visibility != Visibility.Visible ||
+            if (Get<Border>("DiagnosticPanel").Visibility != Visibility.Collapsed ||
                 Get<TextBlock>("ModeState").Text != "RUNNING" || Get<TextBlock>("TelemetryState").Text == publication ||
                 !rows.Any(r => r.type == "GoBildaPinpointDriver" && r.status == "READY") ||
                 !rows.Any(r => r.type == "IMU" && r.status == "READY") ||
                 Get<ItemsControl>("Servos").Items.Count != rows.Count(r => r.type == "Servo"))
                 throw new Exception("Unexpected diagnostics: " + Log);
 
-            Snapshot(folder, "diagnostics.png");
+            Snapshot(folder, "live.png");
 
             Console.WriteLine("PASS WPF live telemetry: " + String.Join(", ", fields.Select((f,i) => f + " " + first[i] + " -> " + Field(f))));
             Click("Stop");
@@ -217,7 +216,10 @@ namespace Studio
             }
             if (previous <= initial || pose == Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
                 imu == Field("Heading") || x == Field("X (mm)")) throw new Exception("Stale pose, motors or sensors");
-            var currentPose = run.Latest.pose;
+            // The render timer drains Latest. Capture one whole frame before using its pose.
+            Reply currentFrame=null;
+            await WaitFor(()=>(currentFrame=run.Latest)!=null);
+            var currentPose = currentFrame.pose;
             viewport.Update(currentPose);
             CheckChassis((ModelVisual3D)robot, currentPose);
 
@@ -290,9 +292,7 @@ namespace Studio
             await Continuity(folder);
             Snapshot(folder, "station-small.png", 1002, 620);
             Snapshot(folder, "station.png");
-            Click("Diagnostics");
-            if (Get<Border>("DiagnosticPanel").Visibility != Visibility.Visible) throw new Exception("Diagnostics hidden");
-            Click("Diagnostics");
+            if (window.FindName("Diagnostics") != null || window.FindName("Export") != null || Get<Button>("EditField").IsEnabled) throw new Exception("Unexpected toolbar during run");
             if (Get<Grid>("Station").Visibility != Visibility.Visible || Get<Border>("InputPanel").Visibility != Visibility.Visible)
                 throw new Exception("Gamepads did not return with Driver Station");
             Click("StationStop");
@@ -301,7 +301,7 @@ namespace Studio
             if (duration == "0.00 s") throw new Exception("Missing runtime duration");
             string stopped = updated.Text;
             await Task.Delay(120);
-            if (Get<TextBlock>("StationTime").Text != duration || updated.Text != stopped || telemetry.Text != Log || !Get<Button>("Export").IsEnabled)
+            if (Get<TextBlock>("StationTime").Text != duration || updated.Text != stopped || telemetry.Text != Log || !studio.CanSaveReplay)
                 throw new Exception("Bad STOP publication or replay");
             for (int i = 0; i < 2; i++) {
                 if (i == 1) {
@@ -312,7 +312,7 @@ namespace Studio
                 }
                 Click("StationReset");
                 await WaitFor(() => runtime.Text == "IDLE" && Get<Button>("StationInit").IsEnabled);
-                if (Tick != "0 ticks" || telemetry.Text.Length != 0 || updated.Text.Length != 0 || Get<Button>("Export").IsEnabled ||
+                if (Tick != "0 ticks" || telemetry.Text.Length != 0 || updated.Text.Length != 0 || studio.CanSaveReplay ||
                     modes.SelectedItem != probe || inputs.SelectedIndex != changed || Get<Button>("StationStart").IsEnabled)
                     throw new Exception("Unclean robot reset or lost settings");
             }
@@ -489,7 +489,7 @@ namespace Studio
             Click("StationStop");
             await WaitFor(() => Get<TextBlock>("StationRuntime").Text == "STOPPED");
             File.Delete(marker);
-            if (!Log.Contains("cleaned") || !Get<Button>("StationInit").IsEnabled || Get<Button>("Export").IsEnabled)
+            if (!Log.Contains("cleaned") || !Get<Button>("StationInit").IsEnabled || studio.CanSaveReplay)
                 throw new Exception("Blocked init did not clean up safely");
             Console.WriteLine("PASS WPF STOP interrupts an entered 30s init callback, cleanup runs, connection stays usable");
             all.SelectedItem = all.Items.Cast<Mode>().Single(m => m.name == "PausedFailure");
@@ -534,7 +534,7 @@ namespace Studio
             if (Get<Button>("Action").IsEnabled) throw new Exception("LinearOpMode pause enabled");
             Click("Stop");
             await WaitFor(() => Get<TextBlock>("ModeState").Text == "STOPPED");
-            if (Get<Button>("Export").IsEnabled || Get<TextBlock>("ThreadState").Text != "TERMINATED")
+            if (studio.CanSaveReplay || Get<TextBlock>("ThreadState").Text != "TERMINATED")
                 throw new Exception("LinearOpMode stop or replay policy failed");
             Console.WriteLine("PASS WPF LinearProbe ready, START, live steps, STOP and thread termination");
         }
@@ -697,6 +697,12 @@ namespace Studio
                 }
                 // Keep WPF's icon decoder on the dispatcher before worker-side Ui.Pick.
                 if (Brand.Logo == null) throw new Exception("Missing application icon");
+                if (args.Length==6 && args[5]=="--field-reopen") {
+                    await FieldScenario(args.Take(5).ToArray(),true);
+                    return;
+                }
+                await FieldScenario(args.Take(5).ToArray(),false);
+                if (args.Length==6 && args[5]=="--field-editor") return;
                 await Task.Run(()=>CollisionRuntimeTest.Run(args));
                 if (args.Length == 6 && args[5] == "--collision-runtime") return;
                 CollisionGenerationTest.Run();
@@ -729,7 +735,7 @@ namespace Studio
                 string before = Tick;
                 Click("Step");
                 await WaitFor(() => Tick != before && Get<Button>("Step").IsEnabled);
-                if (Get<Button>("Export").IsEnabled) throw new Exception("Export offered before stop");
+                if (studio.CanSaveReplay) throw new Exception("Export offered before stop");
 
                 var content = (FrameworkElement)window.Content;
                 var size = new Size(1240, 790);
@@ -875,11 +881,9 @@ namespace Studio
                 Click("ModelsBack");
                 window.Width = 1440;
                 window.UpdateLayout();
-                Click("Diagnostics");
                 if (Get<TextBlock>("Connection").Text != (english ? "Java connected" : "Java 通信正常"))
                     throw new Exception("Diagnostics language mismatch");
-                Snapshot(folder, language + "-diagnostics.png");
-                Click("Diagnostics");
+                if ((string)Get<Button>("EditField").Content != (english ? "Field Editor" : "场地编辑")) throw new Exception("Editor language");
                 Click("OpenStation");
                 if (Get<TextBlock>("StationInitState").Text != (english ? "Not initialized" : "未初始化"))
                     throw new Exception("Station language mismatch");
@@ -926,7 +930,7 @@ namespace Studio
                 window.ShowActivated = window.ShowInTaskbar = false;
                 app.Dispatcher.BeginInvoke(new Action(delegate { CheckLanguage(args); }));
             } else if (args.Length == 6 && (args[5] == "--configuration-restart" || args[5] == "--robot-model" ||
-                        args[5] == "--robot-reopen" || args[5] == "--collision-runtime")) {
+                        args[5] == "--robot-reopen" || args[5] == "--field-editor" || args[5] == "--field-reopen" || args[5] == "--collision-runtime")) {
                 app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
             } else {
                 studio = new StudioWindow(args.Take(5).ToArray(), restoreSelection:false);

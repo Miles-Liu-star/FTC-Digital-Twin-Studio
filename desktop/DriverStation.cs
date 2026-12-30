@@ -12,7 +12,7 @@ namespace Studio
     internal sealed class DriverStation
     {
         readonly Window window;
-        readonly Button navigation, diagnostics;
+        readonly Button navigation;
         readonly Button init, start, stop, reset;
 
         readonly TextBlock connection, runtime, currentName, currentKind, initialization, hardware;
@@ -31,7 +31,7 @@ namespace Studio
         readonly GradientStop connectionColor;
         string pickerKind;
         string lifecycle;
-        bool showingStation, showingDiagnostics, driving = true, details = true;
+        bool showingStation, driving = true, details = true;
         readonly Brush workspaceBrush;
 
         T Get<T>(string name) { return (T)window.FindName(name); }
@@ -57,7 +57,6 @@ namespace Studio
             stop.Click += delegate { halt(); };
             reset.Click += delegate { resetRobot(); };
             navigation = Get<Button>("OpenStation");
-            diagnostics = Get<Button>("Diagnostics");
             connection = Get<TextBlock>("StationConnection");
             runtime = Get<TextBlock>("StationRuntime");
             currentName = Get<TextBlock>("StationMode");
@@ -111,26 +110,14 @@ namespace Studio
             Get<Button>("ModeToggle").Click += delegate {
                 driving = !driving;
                 showingStation = true;
-                showingDiagnostics = false;
                 Navigate();
             };
             Get<Button>("PadDetails").Click += delegate { details = !details; Navigate(); };
-            diagnostics.Click += delegate {
-                showingDiagnostics = !showingDiagnostics;
-                if (showingDiagnostics) {
-                    restoreOverlay = showingStation;
-                    showingStation = false;
-                } else showingStation = restoreOverlay;
-                Navigate();
-            };
             Navigate();
         }
 
-        bool restoreOverlay;
-
         internal void ToggleOverlay()
         {
-            showingDiagnostics = false;
             showingStation = !showingStation;
             Navigate();
         }
@@ -347,12 +334,8 @@ namespace Studio
             navigation.Content = driving ? Ui.Pick("Tab  显示驾驶站", "Tab  Show station") : Ui.Pick("Tab  显示监视器", "Tab  Show monitor");
             Get<Grid>("DriverBody").Visibility = visible && driving ? Visibility.Visible : Visibility.Collapsed;
             Get<Grid>("Monitor").Visibility = visible && !driving ? Visibility.Visible : Visibility.Collapsed;
-            Get<Border>("DiagnosticPanel").Visibility = showingDiagnostics ? Visibility.Visible : Visibility.Collapsed;
-            Get<Border>("HardwarePanel").Visibility = showingDiagnostics ? Visibility.Collapsed : Visibility.Visible;
-            Get<Border>("InputPanel").Visibility = showingDiagnostics && !visible ? Visibility.Collapsed : Visibility.Visible;
             Get<StackPanel>("PadBody").Visibility = details ? Visibility.Visible : Visibility.Collapsed;
             Get<Button>("PadDetails").Content = details ? Ui.Pick("收起手柄", "Hide gamepads") : Ui.Pick("手柄详情", "Gamepads");
-            diagnostics.Content = showingDiagnostics ? Ui.Pick("返回", "Back") : Ui.Pick("系统诊断", "Diagnostics");
         }
     }
 }

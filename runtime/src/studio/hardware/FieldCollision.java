@@ -8,8 +8,8 @@ import studio.hardware.PlanarDrive.Pose;
 
 /** Kinematic chassis against static BIOBUZZ geometry. All lengths in mm, angles in radians. */
 public final class FieldCollision {
-    private record Layer(double[][] boxes, Map<String, double[]> polygons) {}
-    private record Solid(double low, double high, double[] xy) {}
+    private record Layer(double[] z, double[][] boxes, Map<String, double[]> polygons) {}
+    record Solid(double low, double high, double[] xy) {}
     private record Field(double[][] deck, Layer[] layers, Solid[] solids) {}
     private interface Body {
         double minimum(double offset, double u, double v);
@@ -25,6 +25,20 @@ public final class FieldCollision {
     private static final double EPS = 1e-9;
     private static final double SKIN = 1e-6;
     private static final Field FIELD = load();
+    private static final List<PieceSweep.Prism> FIXED =
+            Arrays.stream(FIELD.solids).map(PieceSweep.Prism::new).toList();
+    private final List<PieceSweep.Prism> robotParts = new ArrayList<>();
+
+    public boolean validStart(double[] start) {
+        return start != null && start.length == 3 && Arrays.stream(start).allMatch(Double::isFinite)
+                && !overlaps(new Pose(start[0], start[1], start[2]));
+    }
+
+    /** Stateless edit query. Shares the exact field, deck and installed body with move(). */
+    public double[] edit(double[] start, double[][] pieces, int moving, double[] target) {
+        if (!validStart(start)) return null;
+        return new PieceSweep(FIELD.deck, FIXED, robotParts, start, pieces).query(moving, target);
+    }
     public static final FieldCollision BIOBUZZ = new FieldCollision(FIELD);
 
     private final List<Obstacle> obstacles = new ArrayList<>();
@@ -48,6 +62,10 @@ public final class FieldCollision {
                 double[] b = layer.boxes[i];
                 boxes[i] = new Box(b[0], b[1], b[2]/2, b[3]/2);
                 chassis.add(boxes[i]);
+                var box = boxes[i];
+                double l=box.x-box.hx, r=box.x+box.hx, btm=box.y-box.hy, top=box.y+box.hy;
+                robotParts.add(new PieceSweep.Prism(new Solid(layer.z[0], layer.z[1],
+                        new double[]{l,btm, r,btm, r,top, l,top})));
                 radius = Math.max(radius, Math.hypot(Math.abs(b[0])+b[2]/2, Math.abs(b[1])+b[3]/2));
             }
             for (double[] polygon : layer.polygons.values()) add(polygon, boxes);
@@ -74,6 +92,7 @@ public final class FieldCollision {
             var convex = new ConvexBody(xyz);
             var footprint = new Hull(convex.footprint());
             entire.add(footprint);
+            robotParts.add(new PieceSweep.Prism(new Solid(convex.low, convex.high, footprint.xy)));
             radius = Math.max(radius, footprint.radiusFromOrigin);
             record Band(double bottom, double top) {}
             var cache = new HashMap<Band, Hull>();

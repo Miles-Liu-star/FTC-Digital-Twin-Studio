@@ -74,6 +74,19 @@ final class Session implements AutoCloseable {
         phase = ErrorCategory.RUNTIME_INITIALIZATION;
         String command = stage = required(request, "cmd");
         switch (command) {
+            case "fieldEdit" -> {
+                require(!active(), command);
+                try {
+                    var gson = new com.google.gson.Gson();
+                    var result = collision.edit(gson.fromJson(request.get("startPose"), double[].class),
+                            gson.fromJson(request.get("pieces"), double[][].class), request.get("moving").getAsInt(),
+                            gson.fromJson(request.get("target"), double[].class));
+                    return Map.of("state", state, "tick", tick, "legal", result != null,
+                            "position", result == null ? new double[0] : result);
+                } catch (RuntimeException error) {
+                    throw new Rejected("Invalid field edit query");
+                }
+            }
             case "collisions" -> {
                 // A failed swap is a rejected command, never an OpMode failure.
                 var candidate = readCollision(request);
@@ -173,10 +186,10 @@ final class Session implements AutoCloseable {
                     if (!ended()) finish(true);
                 }
             }
-            case "reset" -> resetRobot(config);
+            case "reset" -> resetRobot(config, startPose(request));
             case "apply" -> {
                 phase = ErrorCategory.HARDWARE_REGISTRATION;
-                resetRobot(Path.of(required(request, "config")).toAbsolutePath().normalize());
+                resetRobot(Path.of(required(request, "config")).toAbsolutePath().normalize(), null);
             }
             default -> throw new Rejected("Unknown command " + command);
         }
@@ -223,7 +236,18 @@ final class Session implements AutoCloseable {
         if (!valid) throw new Rejected("Cannot " + cmd + " in " + state);
     }
 
-    private void registerHardware(Path candidate) throws IOException {
+    private double[] startPose(JsonObject request) {
+        if (!request.has("startPose")) return null;
+        double[] pose;
+        try { pose = new com.google.gson.Gson().fromJson(request.get("startPose"), double[].class); }
+        catch (RuntimeException error) { throw new Rejected("Invalid start pose"); }
+        if (!collision.validStart(pose)) throw new Rejected("Start pose overlaps the field");
+        return pose;
+    }
+
+    private void registerHardware(Path candidate) throws IOException { registerHardware(candidate, null); }
+
+    private void registerHardware(Path candidate, double[] start) throws IOException {
         phase = ErrorCategory.HARDWARE_REGISTRATION;
         if (candidate == null) throw new Rejected("No robot configuration selected");
         VirtualHardware replacement;
@@ -236,7 +260,7 @@ final class Session implements AutoCloseable {
             }
             throw failure;
         }
-        if (!replacement.installCollision(collision)) {
+        if (!replacement.initializeDrive(collision, start)) {
             replacement.stop();
             throw new Rejected("Collider overlaps the field at the reset pose");
         }
@@ -257,13 +281,13 @@ final class Session implements AutoCloseable {
         DesktopPlatform.reset();
     }
 
-    private void resetRobot(Path candidate) throws IOException {
+    private void resetRobot(Path candidate, double[] start) throws IOException {
         if (active() && !ended()) finish(true);
         stage = "reset";
         clearRun();
         OpMode.blackboard.clear();
         if (!explicitSelection) selected = null;
-        registerHardware(candidate);
+        registerHardware(candidate, start);
         state = State.IDLE;
     }
 
@@ -277,6 +301,7 @@ final class Session implements AutoCloseable {
         if (explicitSelection && !id.equals(selected.className())) throw new Rejected("INIT target differs from selection");
         // A standalone recording carries its starting geometry with INIT.
         if (request.has("bodies")) collision = readCollision(request);
+        var start = startPose(request);
         state = State.INITIALIZING;
         clearRun();
         project.refresh();
@@ -286,7 +311,7 @@ final class Session implements AutoCloseable {
         selected = target;
         if (!target.supported()) throw new IllegalArgumentException(target.reason());
         OpMode.blackboard.clear();
-        registerHardware(config);
+        registerHardware(config, start);
         threads = new RunThreads();
         threads.invoke(() -> {
             try {

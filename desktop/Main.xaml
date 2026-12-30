@@ -260,10 +260,8 @@
                         <TextBlock Name="Project" Text="{DynamicResource LabelNoProject}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
                     </DockPanel>
                 </Button>
-                <Button DockPanel.Dock="Right" Name="Export" Content="{DynamicResource LabelExportReplay}" Margin="7,0,0,0"
-                        IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
-                <Button DockPanel.Dock="Right" Name="Diagnostics" Content="{DynamicResource LabelDiagnostics}" Margin="7,0,0,0"
-                        Background="#E6EFFF" Foreground="#2352B4" ToolTip="{DynamicResource LabelViewRuntimeTelemetryAndDevice}"/>
+                <Button DockPanel.Dock="Right" Name="EditField" Content="{DynamicResource LabelEditField}" Margin="7,0,0,0"
+                        Background="#E6EFFF" Foreground="#2352B4" ToolTipService.ShowOnDisabled="True" IsEnabled="False"/>
                 <Button DockPanel.Dock="Right" Name="Reload" Content="{DynamicResource LabelReload}" Margin="7,0,0,0" ToolTip="{DynamicResource LabelReloadProjectAndHardware}"/>
                 <Button DockPanel.Dock="Right" Name="CurrentRobotModel" Width="166" Margin="6,0,8,0" Padding="8,2" Background="#F4F7FB">
                     <StackPanel Width="144">
@@ -322,14 +320,46 @@
                         <Button Name="CameraHome" DockPanel.Dock="Right" Content="{DynamicResource LabelHome}" Padding="9,4"/>
                         <Button Name="CameraTop" DockPanel.Dock="Right" Content="{DynamicResource LabelTop}" Padding="9,4" Margin="0,0,6,0"/>
                         <TextBlock Text="BIOBUZZ" Foreground="White" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+                        <StackPanel Name="EditorTools" Visibility="Collapsed" Orientation="Horizontal" Margin="16,0,0,0">
+                            <StackPanel.Resources>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Margin" Value="0,0,6,0"/>
+                                    <Setter Property="Padding" Value="10,5"/>
+                                </Style>
+                            </StackPanel.Resources>
+                            <Button Name="EditMove" Content="{DynamicResource LabelEditMove}"/>
+                            <Button Name="EditPose" Content="{DynamicResource LabelEditPose}"/>
+                            <Button Name="EditDefaults" Content="{DynamicResource LabelEditDefaults}" Margin="12,0,6,0"/>
+                            <Button Name="EditCancel" Content="{DynamicResource LabelEditCancel}"/>
+                            <Button Name="EditSave" Background="#3668E8" Foreground="White" FontWeight="SemiBold"/>
+                            <Button Name="EditExit" Content="{DynamicResource LabelEditExit}"/>
+                        </StackPanel>
                         <TextBlock Name="FieldStatus" Foreground="#A4C4EB" Text="{DynamicResource LabelReadingCADMesh}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0"/>
                     </DockPanel>
                     <Grid Name="OrbitSurface" Grid.Row="1" Background="Transparent" ClipToBounds="True" Focusable="True">
                         <Viewport3D Name="World" IsHitTestVisible="False"/>
+                        <Canvas Name="EditorOverlay" IsHitTestVisible="False" ClipToBounds="True"/>
                         <TextBlock Name="RobotModelStatus" Foreground="#FFD591" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,10" IsHitTestVisible="False"/>
                         <TextBlock Name="FieldError" Foreground="#FFA493" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,10" IsHitTestVisible="False"/>
                     </Grid>
                     <StackPanel Name="PosePanel" Grid.Row="2">
+                        <StackPanel Name="EditorInfo" Visibility="Collapsed" Margin="0,6,0,0">
+                            <DockPanel>
+                                <TextBlock Name="EditObject" VerticalAlignment="Center" Foreground="#75E6FF" FontWeight="SemiBold"
+                                           Margin="0,0,16,0" MaxWidth="210" TextTrimming="CharacterEllipsis"/>
+                                <StackPanel Name="PoseInput" Orientation="Horizontal">
+                                    <StackPanel.Resources>
+                                        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="White"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+                                        <Style TargetType="TextBox"><Setter Property="Width" Value="92"/><Setter Property="Padding" Value="6,4"/><Setter Property="Margin" Value="6,0,16,0"/></Style>
+                                    </StackPanel.Resources>
+                                    <TextBlock Text="X (mm)"/><TextBox Name="StartX"/>
+                                    <TextBlock Text="Y (mm)"/><TextBox Name="StartY"/>
+                                    <TextBlock Text="Heading (°)"/><TextBox Name="StartHeading"/>
+                                </StackPanel>
+                                <TextBlock Name="EditCoordinates" FontFamily="Consolas" VerticalAlignment="Center" Foreground="White"/>
+                            </DockPanel>
+                            <TextBlock Name="EditHint" Visibility="Collapsed" Margin="0,4,0,0" Foreground="LightSalmon" TextWrapping="Wrap"/>
+                        </StackPanel>
                         <TextBlock Name="WorldPose" Foreground="#EDF5FF" FontFamily="Consolas" FontSize="14"/>
                     </StackPanel>
                 </Grid>

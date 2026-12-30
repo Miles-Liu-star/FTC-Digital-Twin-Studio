@@ -20,7 +20,7 @@ namespace Studio
     internal static class FieldAsset
     {
         const int Version = 1;
-        const string Source = "05b35961c7df847741031f00fda73ddd068537f809e92a11b1cd59a94bcc8331";
+        internal const string Source = "05b35961c7df847741031f00fda73ddd068537f809e92a11b1cd59a94bcc8331";
         static readonly object gate = new object();
         static Task<Model3DGroup> shared;
         internal static string Stage { get; private set; }
@@ -39,7 +39,16 @@ namespace Studio
             public float[][] palette { get; set; }
             public Module[] modules { get; set; }
         }
+        sealed class Definition {
+            public double[][] railBoundsMm { get; set; }
+            public Structure[] structures { get; set; }
+        }
+        sealed class Structure {
+            public int node { get; set; }
+            public double[] centerMm { get; set; }
+        }
         sealed class Module {
+            public int[] nodes { get; set; }
             public string name { get; set; }
             public string sha256 { get; set; }
             public int size { get; set; }
@@ -193,6 +202,54 @@ namespace Studio
             return group;
         }
 
+        // pack_field.py welds only within each CAD piece, then concatenates
+        // contiguous vertex/index ranges by material. Split at disjoint ranges,
+        // never by vertex proximity (neighboring Nectar surfaces nearly touch).
+        internal sealed class Piece {
+            internal int Module, Id;
+            internal Point3D Center;
+            internal double Radius, RailOuterX, RailTop;
+            internal GeometryModel3D Mesh;
+        }
+        internal static Piece[] Pieces { get; private set; }
+
+        static void Split(Module module, int slot, Model3DGroup source, Definition definition, List<Piece> pieces)
+        {
+            var remaining = definition.structures.Where(x => module.nodes.Contains(x.node))
+                .ToDictionary(x => x.node, x => new Point3D(x.centerMm[0],x.centerMm[1],x.centerMm[2]));
+            double radius = module.name == "nectar" ? 46.2 : 35.7;
+            foreach (GeometryModel3D part in source.Children) {
+                var mesh = (MeshGeometry3D)part.Geometry;
+                var indices = mesh.TriangleIndices;
+                int count = indices.Count;
+                int[] suffix = new int[count+1];
+                suffix[count] = mesh.Positions.Count;
+                for (int i=count-1; i>=0; i--) suffix[i] = Math.Min(indices[i],suffix[i+1]);
+                int first=0, start=0, high=-1;
+                for (int i=0; i<count; i++) {
+                    high = Math.Max(high,indices[i]);
+                    if (i%3 != 2 || high >= suffix[i+1]) continue;
+                    var shape = new MeshGeometry3D();
+                    for (int j=first; j<=high; j++) shape.Positions.Add(mesh.Positions[j]);
+                    for (int j=start; j<=i; j++) shape.TriangleIndices.Add(indices[j]-first);
+                    var box = shape.Bounds;
+                    var center = new Point3D((box.X+box.SizeX/2)*1000,(box.Y+box.SizeY/2)*1000,(box.Z+box.SizeZ/2)*1000);
+                    var match = remaining.Single(x => (x.Value-center).Length < 2);
+                    Check(shape.Positions.All(p => (new Point3D(p.X*1000,p.Y*1000,p.Z*1000)-match.Value).Length <= radius),
+                        "Invalid game piece bounds");
+                    var visual = new GeometryModel3D(shape,part.Material);
+                    visual.Freeze();
+                    pieces.Add(new Piece { Module=slot, Id=match.Key, Center=match.Value, Radius=radius, Mesh=visual,
+                        RailOuterX=definition.railBoundsMm[match.Value.X<0 ? 0 : 1][0],
+                        RailTop=definition.railBoundsMm[1][2] });
+                    remaining.Remove(match.Key);
+                    first=high+1;
+                    start=i+1;
+                }
+            }
+            Check(remaining.Count==0 && module.parts==module.nodes.Length,"Incomplete game piece module");
+        }
+
         static Model3DGroup Read(Action<string> progress)
         {
             var timer = Stopwatch.StartNew();
@@ -205,7 +262,8 @@ namespace Studio
             var index = json.Deserialize<Index>(Encoding.UTF8.GetString(manifest));
             Check(index.version == Version && index.source == Source && !String.IsNullOrEmpty(index.generatedUtc),
                 Ui.Pick("场地版本或 STEP 标识不符", "Field version or STEP mismatch"));
-            Check(Hash(ReadFile(Path.Combine(config, "field_config.json"), 262144, true)) == index.config &&
+            var configBytes = ReadFile(Path.Combine(config, "field_config.json"), 262144, true);
+            Check(Hash(configBytes) == index.config &&
                   Hash(ReadFile(Path.Combine(config, "import_report.json"), 65536, true)) == index.report,
                   Ui.Pick("场地配置与缓存不匹配", "Field cache mismatch"));
             Check(index.modules.Length == 13 && index.modules.Sum(x => x.parts) == 993 &&
@@ -225,14 +283,21 @@ namespace Studio
                 return (Material)mat;
             }).ToArray();
             var scene = new Model3DGroup();
+            var definition = json.Deserialize<Definition>(Encoding.UTF8.GetString(configBytes));
+            var pieces = new List<Piece>();
             int hits = 0;
             foreach (var module in index.modules) {
                 stage(Ui.Pick("载入网格 ", "Loading mesh ") + (scene.Children.Count+1) + "/" + index.modules.Length + " · " + module.name);
                 bool hit;
                 byte[] bytes = Block(root,cache,module,out hit);
                 if (hit) hits++;
-                scene.Children.Add(Decode(bytes,module,palette));
+                var group = Decode(bytes,module,palette);
+                if (module.name=="pollen" || module.name=="nectar")
+                    Split(module,scene.Children.Count,group,definition,pieces);
+                scene.Children.Add(group);
             }
+            Check(pieces.Select(p=>p.Id).Distinct().Count()==56, "Invalid BIOBUZZ game piece IDs");
+            Pieces=pieces.OrderBy(p=>p.Id).ToArray();
             scene.Freeze();
             Log("Decoded modules=" + scene.Children.Count + " hits=" + hits + " restored=" +
                 (scene.Children.Count-hits) + " ms=" + timer.ElapsedMilliseconds + " managed=" + GC.GetTotalMemory(false));

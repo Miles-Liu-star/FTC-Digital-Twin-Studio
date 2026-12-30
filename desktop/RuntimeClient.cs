@@ -75,6 +75,8 @@ namespace Studio
         public string stage { get; set; }
         public string stackTrace { get; set; }
         public bool rejected { get; set; }
+        public bool legal { get; set; }
+        public double[] position { get; set; }
         public bool collisionApplied { get; set; }
         public int? hubCount { get; set; }
         public ProfileInfo profile { get; set; }
@@ -171,11 +173,11 @@ namespace Studio
             return "\"" + path + new string('\\', path.Length - path.TrimEnd('\\').Length) + "\"";
         }
 
-        public Task<Reply> Send(string command, object body, Dictionary<string, object> inputs = null, string target = null)
+        public Task<Reply> Send(string command, object body, Dictionary<string, object> inputs = null, string target = null, double[] startPose = null)
         {
             if (command == "init") interrupted = false;
             return Task.Run(delegate {
-                lock (requests) return Exchange(command,body,inputs,target);
+                lock (requests) return Exchange(command,body,inputs,target,startPose);
             });
         }
 
@@ -218,9 +220,11 @@ namespace Studio
             }
         }
 
-        Reply Exchange(string command,object body,Dictionary<string,object> inputs,string target)
+        Reply Exchange(string command,object body,Dictionary<string,object> inputs,string target,double[] startPose = null)
         {
                 var request = json.Serialize(body);
+                if (startPose != null)
+                    request = request.Substring(0, request.Length - 1) + ",\"startPose\":" + json.Serialize(startPose) + "}";
                 if (target != null)
                     request = request.Substring(0, request.Length - 1) + ",\"className\":" + json.Serialize(target) + "}";
                 if (inputs != null && inputs.Count > 0)
@@ -233,6 +237,7 @@ namespace Studio
                 var reply = json.Deserialize<Reply>(line);
                 if (reply == null || String.IsNullOrEmpty(reply.state))
                     throw new InvalidDataException(Ui.Pick("Java 进程未返回有效状态。", "Invalid Java response."));
+                if (command=="fieldEdit") return reply;
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
                 if (interrupted || command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
                 else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();

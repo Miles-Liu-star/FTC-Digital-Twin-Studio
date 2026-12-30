@@ -262,6 +262,20 @@ public final class VirtualHardware {
         }
     }
 
+    // Only called on a newly registered replacement, before user code sees its devices.
+    public boolean initializeDrive(FieldCollision candidate, double[] start) {
+        if (!drive.initialize(candidate, start)) return false;
+        if (start != null) {
+            var initial = drive.advance();
+            for (var entry : registry.entries()) {
+                if (entry.implementation() instanceof VirtualImu imu) imu.sample(initial, 0);
+                if (entry.implementation() instanceof SensorSpec.Probe probe)
+                    probe.sample(scene.observe(drive.pose(), probe.spec()));
+            }
+        }
+        return true;
+    }
+
     public Object pose() { return drive.pose(); }
     public boolean installCollision(FieldCollision candidate) { return drive.install(candidate); }
 
