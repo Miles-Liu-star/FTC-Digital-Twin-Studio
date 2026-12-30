@@ -18,6 +18,13 @@ final class PlanarDrive {
     private final int[] signs = new int[4];
     private final Config config;
     private Pose pose = new Pose(0, 0, 0);
+    private FieldCollision collision = FieldCollision.BIOBUZZ;
+
+    boolean install(FieldCollision candidate) {
+        if (candidate.overlaps(pose)) return false;
+        collision = candidate;
+        return true;
+    }
 
     PlanarDrive(Config config, Map<String, HardwareDevice> devices) {
         this.config = config;
@@ -49,7 +56,7 @@ final class PlanarDrive {
         double dx = forward * Math.cos(mid) - left * Math.sin(mid);
         double dy = forward * Math.sin(mid) + left * Math.cos(mid);
         Pose before = pose;
-        pose = FieldCollision.BIOBUZZ.move(before, dx, dy, turn);
+        pose = collision.move(before, dx, dy, turn);
         // Pods and IMU measure chassis motion. Drive encoders still report shaft travel.
         double heading = pose.headingRad;
         turn = heading - before.headingRad;

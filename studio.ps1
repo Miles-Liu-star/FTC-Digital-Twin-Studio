@@ -282,6 +282,7 @@ try {
             Invoke-StudioJava studio.hardware.PinpointTest
             Invoke-StudioJava studio.hardware.MotionTest $Config
             Invoke-StudioJava studio.hardware.CollisionTest
+            Invoke-StudioJava studio.hardware.CustomCollisionTest
             Invoke-StudioJava studio.ConfigureRobotTest $Config
             Invoke-StudioJava studio.SensorTest $Config
             Invoke-StudioJava studio.RuntimeTest $Project $Config
@@ -306,6 +307,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'WPF smoke test failed.' }
             Invoke-StudioJava studio.XmlTest "$build\desktop-check\p1.xml"
             Invoke-StudioJava studio.Main replay $Project $Config "$build\desktop-check\last.jsonl" | Out-Null
+            Invoke-StudioJava studio.Main replay $Project $Config "$build\desktop-check\collisions.jsonl" | Out-Null
+            Write-Host 'PASS custom initial geometry and live switches replayed with matching hardware and telemetry'
             Write-Host 'PASS WPF recording replayed with matching hardware and telemetry'
         }
     }

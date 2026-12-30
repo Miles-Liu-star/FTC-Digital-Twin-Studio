@@ -23,6 +23,7 @@ namespace Studio
         readonly string java, classpath;
         readonly ProfileStore profiles;
         internal readonly ConfigureRobot Configuration;
+        internal readonly RobotModels Models;
         readonly Button configure;
         readonly TextBlock configStatus, workspaceNotice;
         readonly WorkspaceHistory history;
@@ -114,6 +115,13 @@ namespace Studio
             diagnostics = new SystemDiagnostics(Window, profiles.Active);
             station = new DriverStation(Window, Initialize, Start, Stop, ResetRobot);
             Configuration = new ConfigureRobot(Window, profiles, ApplyConfiguration, Controls, confirmConfiguration);
+            Models = new RobotModels(Window, profiles, dashboard.Viewport, Configuration.EditorStyles, confirmConfiguration, () => client);
+            Window.SizeChanged += delegate {
+                bool compact = Window.ActualWidth < 1150;
+                browse.MaxWidth = compact ? 112 : 176;
+                double inset = compact ? 6 : 12;
+                reload.Padding = export.Padding = ((Button)Window.FindName("Diagnostics")).Padding = new Thickness(inset, 7, inset, 7);
+            };
             configure.Click += delegate {
                 if (Active) { configureQueued = true; Stop(); }
                 else Configuration.Enter();
@@ -134,6 +142,7 @@ namespace Studio
                 }
                 Ui.Apply(Window);
                 language.Content = Brand.English ? "简体" : "EN";
+                Models.RefreshLabels();
                 pads.RefreshLabels();
                 diagnostics.RefreshLabels();
                 station.RefreshLabels();
@@ -235,7 +244,7 @@ namespace Studio
 
         internal bool HandleTab(IInputElement target, bool repeat)
         {
-            if (((Grid)Window.FindName("ConfigureHost")).Visibility == Visibility.Visible ||
+            if (Models.Open || Configuration.Open ||
                 !pads.AllowsOverlay(target)) return false;
             if (!repeat) station.ToggleOverlay();
             return true;
@@ -410,6 +419,7 @@ namespace Studio
             ObserveProfile(reply);
             try {
                 profiles.Applied(path);
+                Models.Restore();
             } catch (Exception error) {
                 throw new IOException(Ui.Pick("硬件已应用，但无法保存下次启动的配置选择。", "Hardware applied but the selection could not be saved. ") + error.Message, error);
             } finally {
@@ -507,6 +517,8 @@ namespace Studio
                 Reply reply = sample ?? await current.Send(command, body,
                     command == "step" || command == "start" ? dashboard.TakeInputs() : null,
                     command == "init" ? Selected.className : null);
+                if (current == client && command == "list" && !reply.rejected && reply.state != "ERROR")
+                    await Models.Connect();
                 if (current != client) return;
                 pending = null;
                 state = reply.state;

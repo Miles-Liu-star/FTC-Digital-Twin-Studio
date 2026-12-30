@@ -1,4 +1,4 @@
-"""Bake the fixed-height chassis contacts from build_field.py's full, world-space GLB."""
+"""Bake legacy contacts and height-aware field prisms from the world-space GLB."""
 from collections import defaultdict
 import hashlib
 import json
@@ -71,6 +71,7 @@ def bake(visual='visual'):
         return np.frombuffer(raw, dtype, view['byteLength']//4, end+8+view['byteOffset']).reshape(-1, 3)
 
     groups = defaultdict(list)
+    solids = []
     for g in cfg['structures']:
         flower = 'Flower Assembly' in g['name']
         if not flower and 'Frame <' not in g['name']:
@@ -81,6 +82,20 @@ def bake(visual='visual'):
             mesh = doc['meshes'][nodes[child]['mesh']]
             primitive, = mesh['primitives']
             v = read(primitive['attributes']['POSITION'], '<f4')[:, [0, 2, 1]] * [1000, -1000, 1000]
+            faces = read(primitive['indices'], '<u4')
+            # Keep each registered CAD part separate, including the pipes around a
+            # flower. Clip sloping supports in 10 mm bands to retain the passage.
+            # The floor is Z=0. Never extrude a below-deck washer above the floor.
+            low, high = max(0., v[:, 2].min()), v[:, 2].max()
+            if high > low and visual == 'visual':
+                inclined = any(k in mesh['name'] for k in ('A-Frame Leg', 'ACM Panel', 'Panel Sticker'))
+                cuts = [low]
+                if inclined:
+                    cuts.extend(range(10*(int(low)//10 + 1), int(np.ceil(high)), 10))
+                cuts.append(high)
+                for bottom, top in zip(cuts, cuts[1:]):
+                    xy = hull(clip(v, faces, bottom, top))
+                    solids.append(dict(part=child, low=round(bottom, 5), high=round(top, 5), xy=xy))
             if v[:, 2].min() > 176 or v[:, 2].max() < 0:
                 continue
             if flower:
@@ -92,7 +107,7 @@ def bake(visual='visual'):
                 else:
                     name += '-leg' if 'A-Frame Leg' in mesh['name'] else '-foot'
                     name += '+' if v[:, 1].mean() > 0 else '-'
-            groups[name].append((v, read(primitive['indices'], '<u4')))
+            groups[name].append((v, faces))
 
     assert len(groups) == 14 and sum('flower' in key for key in groups) == 4
     layers = []
@@ -103,7 +118,8 @@ def bake(visual='visual'):
             if len(points):
                 polygons[name] = hull(points)
         layers.append(dict(z=[low, high], boxes=list(map(list, boxes)), polygons=polygons))
-    return dict(visualSha256=hashlib.sha256(raw).hexdigest(), deck=cfg['floorBoundsMm'], layers=layers)
+    return dict(visualSha256=hashlib.sha256(raw).hexdigest(), deck=cfg['floorBoundsMm'],
+                layers=layers, solids=solids)
 
 
 def write_contacts(check=False):
@@ -123,7 +139,9 @@ def write_contacts(check=False):
                 normals /= np.linalg.norm(normals, axis=1)[:, None]
                 assert np.max((b @ normals.T).max(0) - (a*normals).sum(1)) < .01, name
     else:
-        path.write_text(json.dumps(result, separators=(',', ':')).replace('],"', '],\n"')+'\n', encoding='ascii')
+        data = json.dumps(result, separators=(',', ':')).replace('],"', '],\n"')
+        path.write_text(data.replace('},{"part":', '},\n{"part":')+'\n', encoding='ascii')
+    print(len(result['solids']), 'height-aware field prisms')
     for layer in result['layers']:
         print(layer['z'], {name: len(xy)//2 for name, xy in layer['polygons'].items()})
 

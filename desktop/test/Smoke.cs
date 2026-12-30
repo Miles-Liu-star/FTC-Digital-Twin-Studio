@@ -691,6 +691,18 @@ namespace Studio
                     await ConfigureTest.Reopen(args.Take(5).ToArray());
                     return;
                 }
+                if (args.Length == 6 && args[5] == "--robot-reopen") {
+                    await RobotModelTest.Reopen(args.Take(5).ToArray());
+                    return;
+                }
+                // Keep WPF's icon decoder on the dispatcher before worker-side Ui.Pick.
+                if (Brand.Logo == null) throw new Exception("Missing application icon");
+                await Task.Run(()=>CollisionRuntimeTest.Run(args));
+                if (args.Length == 6 && args[5] == "--collision-runtime") return;
+                CollisionGenerationTest.Run();
+                await CollisionEditorTest.Run();
+                await RobotModelTest.Run(args.Take(5).ToArray());
+                if (args.Length == 6 && args[5] == "--robot-model") return;
                 await EmptyWorkspace(args);
                 // The replay baseline is the explicit -Config file, regardless
                 // of which robot the user last selected in their desktop.
@@ -844,7 +856,25 @@ namespace Studio
                     (string)Get<Button>("CloseProject").ToolTip != (english ? "Close project" : "关闭项目") ||
                     (string)Get<Button>("Action").Content != (english ? "Init" : "初始化"))
                     throw new Exception("Main toolbar language mismatch");
+                await WaitFor(() => Get<Button>("CurrentRobotModel").IsEnabled);
+                window.Width = 1020;
+                window.UpdateLayout();
+                if (Get<TextBlock>("CurrentModelName").Text != (english ? "Default Robot" : "默认机器人") ||
+                    Get<TextBlock>("ModelCaption").Text != (english ? "Current Robot Model" : "当前机器人模型") ||
+                    Get<Button>("CurrentRobotModel").ActualWidth < 160) throw new Exception("Current model header");
                 Snapshot(folder, language + "-home.png", 1020,720);
+                Click("CurrentRobotModel");
+                await WaitFor(() => Get<ItemsControl>("ModelsList").Items.Count == 1);
+                var card = (RobotModels.Card)Get<ItemsControl>("ModelsList").Items[0];
+                await WaitFor(() => card.Preview != null);
+                if (card.CurrentLabel != (english ? "CURRENT" : "当前使用") ||
+                    (string)Get<Button>("ModelEditor").Content != (english ? "Model Editor →" : "模型编辑器 →") ||
+                    Get<TextBlock>("ModelsTitle").Text != (english ? "Robot Models" : "机器人模型") ||
+                    !card.Entry.BuiltIn || studio.HandleTab(window, false)) throw new Exception("Robot Models language or Tab");
+                Snapshot(folder, language + "-models.png");
+                Click("ModelsBack");
+                window.Width = 1440;
+                window.UpdateLayout();
                 Click("Diagnostics");
                 if (Get<TextBlock>("Connection").Text != (english ? "Java connected" : "Java 通信正常"))
                     throw new Exception("Diagnostics language mismatch");
@@ -873,7 +903,7 @@ namespace Studio
                 ((Button)editor.FindName("CancelName")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (File.Exists(Path.Combine(folder, "default.json"))) throw new Exception("Default config recreated");
                 Console.WriteLine("PASS language process " + System.Diagnostics.Process.GetCurrentProcess().Id +
-                    " host=" + args[9] + " startup=" + args[7] + " final=" + language + " six views, input intact");
+                    " host=" + args[9] + " startup=" + args[7] + " final=" + language + " seven views, input intact");
                 result = 0;
             } catch (Exception e) { Console.Error.WriteLine(e); }
             finally { window.Close(); Application.Current.Shutdown(result); }
@@ -895,7 +925,8 @@ namespace Studio
                 window.Left = SystemParameters.VirtualScreenLeft - 2000;
                 window.ShowActivated = window.ShowInTaskbar = false;
                 app.Dispatcher.BeginInvoke(new Action(delegate { CheckLanguage(args); }));
-            } else if (args.Length == 6 && args[5] == "--configuration-restart") {
+            } else if (args.Length == 6 && (args[5] == "--configuration-restart" || args[5] == "--robot-model" ||
+                        args[5] == "--robot-reopen" || args[5] == "--collision-runtime")) {
                 app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
             } else {
                 studio = new StudioWindow(args.Take(5).ToArray(), restoreSelection:false);

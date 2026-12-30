@@ -32,6 +32,10 @@ namespace Studio
         }
         public bool ActiveChanged { get; private set; }
         public readonly string Original;
+        // Model selection belongs to this profile library, independent of pending
+        // hardware edits and of whether a hardware profile has been activated.
+        internal readonly RobotModelStore Models;
+        internal ModelEntry CurrentModel { get; set; }
         internal string LibraryDirectory { get { return directory; } }
         public string Active { get; private set; }
         public string Pending { get; private set; }
@@ -45,6 +49,8 @@ namespace Studio
             // Keep existing user libraries and active markers, even without a launch file.
             directory = Original == null ? Path.Combine(configDirectory, "robots", "default")
                 : Path.Combine(Path.GetDirectoryName(Original), "robots", Path.GetFileNameWithoutExtension(Original));
+            Models = new RobotModelStore(this);
+            CurrentModel = Models.Default;
             marker = Path.Combine(directory, "active.txt");
             if (!restoreSelection) return;
             try {
@@ -78,18 +84,23 @@ namespace Studio
             }
         }
 
-        public string Managed(string name)
+        internal static void ValidateName(string name)
         {
             if (String.IsNullOrWhiteSpace(name) || name != name.Trim() || name.Length > 70 || name.EndsWith(".") ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", RegexOptions.IgnoreCase))
                 throw new ArgumentException(Ui.Pick("请输入有效的 Windows 文件名，不需要 .json 后缀。", "Enter a valid Windows filename without .json."));
+        }
+
+        public string Managed(string name)
+        {
+            ValidateName(name);
             if (Same(name, Path.GetFileNameWithoutExtension(Original)))
                 throw new ArgumentException(Ui.Pick("该名称已用于启动配置，请换一个名称。", "Name reserved by launch profile."));
             return Path.Combine(directory, name + ".json");
         }
 
-        static void Write(string path, string data, bool replace)
+        internal static void Write(string path, string data, bool replace)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

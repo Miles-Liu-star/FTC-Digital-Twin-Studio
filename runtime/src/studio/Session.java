@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl.ForceStopException;
 import studio.hardware.VirtualHardware;
+import studio.hardware.FieldCollision;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,6 +31,7 @@ final class Session implements AutoCloseable {
     private OpMode mode;
     private boolean linearMode;
     private VirtualHardware hardware;
+    private FieldCollision collision = FieldCollision.BIOBUZZ;
     private DesktopServices services;
     private volatile RunThreads threads;
     private volatile State state = State.IDLE;
@@ -72,6 +74,14 @@ final class Session implements AutoCloseable {
         phase = ErrorCategory.RUNTIME_INITIALIZATION;
         String command = stage = required(request, "cmd");
         switch (command) {
+            case "collisions" -> {
+                // A failed swap is a rejected command, never an OpMode failure.
+                var candidate = readCollision(request);
+                if (hardware != null && !hardware.installCollision(candidate))
+                    throw new Rejected("Collider overlaps the field at the current pose");
+                collision = candidate;
+                return Map.of("state", state, "collisionApplied", true, "tick", tick);
+            }
             case "list" -> {
                 require(!active(), command);
                 if (project != null) project.refresh();
@@ -184,6 +194,23 @@ final class Session implements AutoCloseable {
         return frame;
     }
 
+    private static FieldCollision readCollision(JsonObject request) {
+        try {
+            var value = request.get("bodies");
+            if (value == null) throw new Rejected("Missing collision geometry");
+            if (value.isJsonNull()) return FieldCollision.BIOBUZZ;
+            var bodies = new com.google.gson.Gson().fromJson(value, double[][].class);
+            if (bodies.length == 0) throw new Rejected("No enabled colliders");
+            var result = FieldCollision.custom(bodies);
+            if (result.overlapsOrigin()) throw new Rejected("Collider overlaps the field at the reset pose");
+            return result;
+        } catch (Rejected rejected) {
+            throw rejected;
+        } catch (RuntimeException error) {
+            throw new Rejected("Invalid collision geometry: " + error.getMessage());
+        }
+    }
+
     private static String required(JsonObject request, String key) {
         if (!request.has(key) || !request.get(key).isJsonPrimitive() || !request.getAsJsonPrimitive(key).isString())
             throw new IllegalArgumentException("Missing string " + key);
@@ -208,6 +235,10 @@ final class Session implements AutoCloseable {
                 hardware = null;
             }
             throw failure;
+        }
+        if (!replacement.installCollision(collision)) {
+            replacement.stop();
+            throw new Rejected("Collider overlaps the field at the reset pose");
         }
         if (hardware != null) hardware.stop();
         hardware = replacement;
@@ -244,6 +275,8 @@ final class Session implements AutoCloseable {
         if (id.isBlank()) throw new Rejected("Select an OpMode before INIT");
         // Legacy JSONL recordings select and initialize atomically. A separate select locks the target.
         if (explicitSelection && !id.equals(selected.className())) throw new Rejected("INIT target differs from selection");
+        // A standalone recording carries its starting geometry with INIT.
+        if (request.has("bodies")) collision = readCollision(request);
         state = State.INITIALIZING;
         clearRun();
         project.refresh();

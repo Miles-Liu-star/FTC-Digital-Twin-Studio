@@ -19,7 +19,7 @@ namespace Studio
         readonly ComboBox modes, inputs;
         readonly TextBox search;
         readonly Border modePicker;
-        readonly Grid configuration;
+        readonly Grid configuration, models;
         readonly Action<string> reportError;
         string lastError;
         bool inactive, composing;
@@ -72,6 +72,8 @@ namespace Studio
             search = (TextBox)window.FindName("StationSearch");
             modePicker = (Border)window.FindName("ModePicker");
             configuration = (Grid)window.FindName("ConfigureHost");
+            models = (Grid)window.FindName("ModelsHost");
+            models.IsVisibleChanged += delegate { FocusChanged(); };
             configuration.IsVisibleChanged += delegate { FocusChanged(); };
             monitor = new InputMonitor(window, ChangeMode);
             TextCompositionManager.AddPreviewTextInputStartHandler(search, delegate { composing = true; Trace("composition-start"); });
@@ -84,7 +86,7 @@ namespace Studio
             window.Deactivated += delegate { inactive = true; FocusChanged(); };
             window.Activated += delegate {
                 inactive = false;
-                if (!window.IsKeyboardFocusWithin && !configuration.IsVisible && !modePicker.IsVisible)
+                if (!window.IsKeyboardFocusWithin && !configuration.IsVisible && !models.IsVisible && !modePicker.IsVisible)
                     Keyboard.Focus((IInputElement)window.Content);
                 FocusChanged();
             };
@@ -115,7 +117,7 @@ namespace Studio
         void FocusChanged()
         {
             Trace("focus");
-            router.Suspend(inactive || configuration.IsVisible || modes.IsDropDownOpen || inputs.IsDropDownOpen);
+            router.Suspend(inactive || configuration.IsVisible || models.IsVisible || modes.IsDropDownOpen || inputs.IsDropDownOpen);
             monitor.Render(router.View);
         }
 
@@ -139,13 +141,13 @@ namespace Studio
         internal bool AllowsOverlay(IInputElement target)
         {
             if (inactive || composing || Editable(target) || Editable(Keyboard.FocusedElement)) return false;
-            return !Available || (!configuration.IsVisible && !modes.IsDropDownOpen && !inputs.IsDropDownOpen &&
+            return !Available || (!configuration.IsVisible && !models.IsVisible && !modes.IsDropDownOpen && !inputs.IsDropDownOpen &&
                 !modePicker.IsKeyboardFocusWithin && !settings.Keys.ContainsKey(Key.Tab) && settings.Shortcut.Key != Key.Tab);
         }
 
         bool PassThrough(KeyEventArgs args)
         {
-            return inactive || configuration.Visibility == Visibility.Visible || modes.IsDropDownOpen || inputs.IsDropDownOpen ||
+            return inactive || models.Visibility == Visibility.Visible || configuration.Visibility == Visibility.Visible || modes.IsDropDownOpen || inputs.IsDropDownOpen ||
                 router.Mode == InputMode.TwoControllers || composing || modePicker.IsKeyboardFocusWithin ||
                 Editable(args.KeyboardDevice.FocusedElement) || Editable(args.OriginalSource as IInputElement) ||
                 args.Key == Key.ImeProcessed || args.Key == Key.DeadCharProcessed;

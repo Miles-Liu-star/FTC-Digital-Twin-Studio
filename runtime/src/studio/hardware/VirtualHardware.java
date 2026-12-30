@@ -263,6 +263,7 @@ public final class VirtualHardware {
     }
 
     public Object pose() { return drive.pose(); }
+    public boolean installCollision(FieldCollision candidate) { return drive.install(candidate); }
 
     /** Static geometry is sent once per registration, never as a source of SDK readings. */
     public Object sceneLayout() {

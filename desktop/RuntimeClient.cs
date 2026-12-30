@@ -75,6 +75,7 @@ namespace Studio
         public string stage { get; set; }
         public string stackTrace { get; set; }
         public bool rejected { get; set; }
+        public bool collisionApplied { get; set; }
         public int? hubCount { get; set; }
         public ProfileInfo profile { get; set; }
         public Mode[] opModes { get; set; }
@@ -122,7 +123,9 @@ namespace Studio
     // traffic runs off the dispatcher and the UI can terminate an unresponsive JVM.
     internal sealed class RuntimeClient : IDisposable
     {
-        readonly JavaScriptSerializer json = new JavaScriptSerializer();
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength=4*1024*1024 };
+        readonly object requests = new object();
+        double[][] bodies;
         readonly Process process;
         readonly StreamWriter input;
         readonly StreamReader output;
@@ -172,6 +175,51 @@ namespace Studio
         {
             if (command == "init") interrupted = false;
             return Task.Run(delegate {
+                lock (requests) return Exchange(command,body,inputs,target);
+            });
+        }
+
+        // Hold the pipe across validation and persistence so the clock cannot
+        // advance on a tentative model. InterruptCallback still has its own lock.
+        internal Task ChangeCollision(double[][] next,Action persist)
+        {
+            return Task.Run(delegate {
+                lock (requests) {
+                    var previous=bodies;
+                    if (next==null && previous==null) {
+                        if (persist!=null) persist();
+                        return;
+                    }
+                    Install(next);
+                    try {
+                        if (persist!=null) persist();
+                    } catch {
+                        try { Install(previous); }
+                        catch {
+                            if (Available) process.Kill();
+                            throw;
+                        }
+                        throw;
+                    }
+                    bodies=next;
+                }
+            });
+        }
+
+        void Install(double[][] geometry)
+        {
+            var reply=Exchange("collisions",new { cmd="collisions", bodies=geometry },null,null);
+            if (!reply.collisionApplied) {
+                string error=reply.error ?? "Runtime did not confirm collision geometry";
+                if (error.Contains("overlaps the field"))
+                    error=Ui.Pick("碰撞体在当前位置或复位原点与场地重叠。请移动机器人或调整模型。",
+                        "Model overlaps the field at the current or reset pose. Move the robot or adjust the model.");
+                throw new InvalidDataException(error);
+            }
+        }
+
+        Reply Exchange(string command,object body,Dictionary<string,object> inputs,string target)
+        {
                 var request = json.Serialize(body);
                 if (target != null)
                     request = request.Substring(0, request.Length - 1) + ",\"className\":" + json.Serialize(target) + "}";
@@ -188,10 +236,12 @@ namespace Studio
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
                 if (interrupted || command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
                 else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
-                if (command != "list" && command != "select" && command != "status" && Recording != null)
+                if (command=="init" && Recording!=null && bodies!=null)
+                    request=request.Substring(0,request.Length-1)+",\"bodies\":"+json.Serialize(bodies)+"}";
+                if (command != "list" && command != "select" && command != "status" && Recording != null &&
+                    (command!="collisions" || (reply.collisionApplied && (reply.state=="RUNNING" || reply.state=="INIT"))))
                     Recording.Append(request, line);
                 return reply;
-            });
         }
 
         public void InterruptCallback()

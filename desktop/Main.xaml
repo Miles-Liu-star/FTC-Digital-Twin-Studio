@@ -235,7 +235,6 @@
             <DockPanel>
                 <Image Name="StudioLogo" Width="31" Height="31" Margin="0,0,10,0"
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
-                <TextBlock Text="FTC Digital Twin Studio" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16" Margin="0,0,16,0"/>
                 <Button DockPanel.Dock="Right" Name="LanguageSwitch" Width="58" Padding="4,6" Margin="4,0,0,0"
                         Content="EN" ToolTip="English / 简体中文" AutomationProperties.Name="Language"/>
                 <Button DockPanel.Dock="Right" Name="CloseProject" Content="×" FontSize="16" Width="30" Padding="0"
@@ -266,7 +265,16 @@
                 <Button DockPanel.Dock="Right" Name="Diagnostics" Content="{DynamicResource LabelDiagnostics}" Margin="7,0,0,0"
                         Background="#E6EFFF" Foreground="#2352B4" ToolTip="{DynamicResource LabelViewRuntimeTelemetryAndDevice}"/>
                 <Button DockPanel.Dock="Right" Name="Reload" Content="{DynamicResource LabelReload}" Margin="7,0,0,0" ToolTip="{DynamicResource LabelReloadProjectAndHardware}"/>
-                <Grid/>
+                <Button DockPanel.Dock="Right" Name="CurrentRobotModel" Width="166" Margin="6,0,8,0" Padding="8,2" Background="#F4F7FB">
+                    <StackPanel Width="144">
+                        <TextBlock Name="ModelCaption" Foreground="#526682" FontSize="11"/>
+                        <DockPanel>
+                            <Path DockPanel.Dock="Right" Data="M0,0 L4,4 0,8" Stroke="#385ECE" StrokeThickness="1.5" VerticalAlignment="Center" Margin="6,0,1,0"/>
+                            <TextBlock Name="CurrentModelName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="FTC Digital Twin Studio" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
             </DockPanel>
         </Border>
         <TextBlock Name="WorkspaceNotice" DockPanel.Dock="Top" Background="#FFF5DC" Foreground="#79520B"
@@ -318,6 +326,7 @@
                     </DockPanel>
                     <Grid Name="OrbitSurface" Grid.Row="1" Background="Transparent" ClipToBounds="True" Focusable="True">
                         <Viewport3D Name="World" IsHitTestVisible="False"/>
+                        <TextBlock Name="RobotModelStatus" Foreground="#FFD591" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,10" IsHitTestVisible="False"/>
                         <TextBlock Name="FieldError" Foreground="#FFA493" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,10" IsHitTestVisible="False"/>
                     </Grid>
                     <StackPanel Name="PosePanel" Grid.Row="2">
@@ -743,6 +752,85 @@
         </Border>
       </Grid>
     </DockPanel>
+    <Grid Name="ModelsHost" Visibility="Collapsed" Background="#F0F3F8" Focusable="True">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <Border Background="White" Padding="24,16" BorderBrush="#DCE4EF" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <Button Name="ModelsBack" Margin="0,0,18,0"/>
+                <Button Name="ModelEditor" DockPanel.Dock="Right" Background="#3668E8" Foreground="White" FontWeight="SemiBold" Padding="18,9"/>
+                <TextBlock Name="ModelsTitle" Style="{StaticResource Title}" FontSize="21"/>
+            </DockPanel>
+        </Border>
+        <TextBlock Name="ModelsNotice" Grid.Row="1" Margin="32,16,32,0" TextWrapping="Wrap" Foreground="#526682"/>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="22,12,14,20" Name="ModelsScroll">
+            <ItemsControl Name="ModelsList">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Panel}" Width="304" Margin="9" Padding="12" VerticalAlignment="Top" BorderBrush="{Binding BorderColor}">
+                            <StackPanel>
+                                <Border Background="#142238" CornerRadius="6" Height="156">
+                                    <Grid>
+                                        <Image Source="{Binding Preview}" Stretch="Uniform" Margin="4"/>
+                                        <TextBlock Text="{Binding PreviewStatus}" Foreground="White" TextWrapping="Wrap" Margin="16" VerticalAlignment="Center" TextAlignment="Center" ToolTip="{Binding Error}"/>
+                                        <Border Background="#CC29436A" CornerRadius="4" Margin="9" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding Kind}" FontSize="11" Foreground="White"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <Grid Height="48">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Title}" Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="1" Tag="Select" VerticalAlignment="Center" Content="{Binding SelectLabel}"
+                                            Visibility="{Binding SelectVisibility}" IsEnabled="{Binding Available}" ClickMode="Release"
+                                            Foreground="White" Background="#3668E8" Padding="12,5" FontWeight="SemiBold">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <!-- Include the rounded corners in the button's own hit surface. -->
+                                                <Grid Background="Transparent">
+                                                    <Border x:Name="face" IsHitTestVisible="False" CornerRadius="6"
+                                                            Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="face" Property="Background" Value="#2456D4"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="face" Property="Background" Value="#183FA5"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="Opacity" Value=".43"/>
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <TextBlock Grid.Column="1" Text="{Binding CurrentLabel}" Visibility="{Binding CurrentVisibility}" IsHitTestVisible="False"
+                                               VerticalAlignment="Center" Foreground="#00765D" FontWeight="Bold"/>
+                                </Grid>
+                                <Grid>
+                                    <DockPanel Height="34" Visibility="{Binding ManageVisibility}">
+                                        <Button Tag="Delete" Content="{Binding DeleteLabel}" DockPanel.Dock="Right" Foreground="#AC2D41" Background="#FFF4F6"/>
+                                        <Button Tag="Edit" Content="{Binding EditLabel}" Margin="0,0,6,0"/>
+                                        <Button Tag="Rename" Content="{Binding RenameLabel}" HorizontalAlignment="Left"/>
+                                    </DockPanel>
+                                    <DockPanel Height="34" Background="White" Visibility="{Binding RenameVisibility}">
+                                        <Button DockPanel.Dock="Right" Tag="Cancel" Content="×" Padding="8,4"/>
+                                        <Button DockPanel.Dock="Right" Tag="SaveName" Content="{Binding SaveLabel}" Padding="8,4" Margin="5,0"/>
+                                        <TextBox MaxLength="70" Text="{Binding NewName,UpdateSourceTrigger=PropertyChanged}" Padding="5" VerticalContentAlignment="Center" InputMethod.IsInputMethodEnabled="True"/>
+                                    </DockPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
     <Grid Name="ConfigureHost" Visibility="Collapsed"/>
     </Grid>
 </Window>

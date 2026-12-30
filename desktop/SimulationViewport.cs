@@ -16,6 +16,9 @@ namespace Studio
         readonly TranslateTransform3D offset = new TranslateTransform3D();
         readonly AxisAngleRotation3D heading = new AxisAngleRotation3D(new Vector3D(0,0,1), 0);
         readonly ModelVisual3D field = new ModelVisual3D();
+        readonly ModelVisual3D robot = new ModelVisual3D();
+        readonly Model3D marker = Marker();
+        readonly TextBlock modelStatus;
         readonly TextBlock status, error, pose;
         readonly Grid surface;
         bool closed, pan, fit;
@@ -38,6 +41,7 @@ namespace Studio
             status = (TextBlock)window.FindName("FieldStatus");
             error = (TextBlock)window.FindName("FieldError");
             pose = (TextBlock)window.FindName("WorldPose");
+            modelStatus = (TextBlock)window.FindName("RobotModelStatus");
             view.Camera = camera;
             var lights = new Model3DGroup();
             lights.Children.Add(new AmbientLight(Color.FromRgb(157,164,178)));
@@ -47,7 +51,9 @@ namespace Studio
             var transform = new Transform3DGroup();
             transform.Children.Add(new RotateTransform3D(heading));
             transform.Children.Add(offset);
-            view.Children.Add(new ModelVisual3D { Content = Marker(), Transform = transform });
+            robot.Content = marker;
+            robot.Transform = transform;
+            view.Children.Add(robot);
             view.Children.Add(field);
             ((Button)window.FindName("CameraHome")).Click += delegate { Home(false); };
             ((Button)window.FindName("CameraTop")).Click += delegate { Home(true); };
@@ -70,6 +76,7 @@ namespace Studio
             surface.MouseWheel += delegate(object sender, MouseWheelEventArgs e) { Zoom(e.Delta); e.Handled = true; };
             window.Closed += delegate {
                 closed = true;
+                robot.Content = null;
                 field.Children.Clear();
                 Field = null;
                 view.Children.Clear();
@@ -79,6 +86,22 @@ namespace Studio
             // StudioWindow can be constructed before Application.Run installs a
             // DispatcherSynchronizationContext. Never rely on an implicit capture.
             window.Loaded += delegate { if (!started) BeginLoad(); };
+        }
+
+        // The Java chassis owns pose and collision. Only swap the visual content,
+        // never the transform, and never attach a stale or partially decoded model.
+        internal Model3D DefaultRobot { get { return marker; } }
+
+        internal void ShowRobot(Model3D visual)
+        {
+            if (closed) return;
+            robot.Content = visual;
+            modelStatus.Text = "";
+        }
+
+        internal void RobotStatus(string message)
+        {
+            if (!closed) modelStatus.Text = message;
         }
 
         void BeginLoad()

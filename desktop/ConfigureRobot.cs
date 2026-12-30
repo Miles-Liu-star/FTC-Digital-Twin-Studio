@@ -36,6 +36,7 @@ namespace Studio
         Button Btn(string name) { return Get<Button>(name); }
         TextBlock Label(string name) { return Get<TextBlock>(name); }
         static Visibility Show(bool show) { return show ? Visibility.Visible : Visibility.Collapsed; }
+        internal ResourceDictionary EditorStyles { get { return page.Resources; } }
         public bool Open { get { return host.Visibility == Visibility.Visible; } }
         bool Original { get { return ProfileStore.Same(path, store.Original); } }
         string Name { get { return Path.GetFileNameWithoutExtension(path); } }

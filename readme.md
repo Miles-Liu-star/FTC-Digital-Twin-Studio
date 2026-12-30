@@ -90,7 +90,7 @@ The following features represent the planned development goals.
 
 ### 2. 3D Robot Simulation
 
-- Import robot CAD models.
+- Open **Current Robot Model → Model Editor** to [import and edit GLB, glTF, STL, OBJ and primitives](docs/V3_BIOBUZZ.md#stage-1-机器人模型). Review automatic fits in **Combined View**, edit individual colliders, save, then select the model. The [collision workflow](docs/V3_BIOBUZZ.md#stage-2-自动生成碰撞体) updates Java physics at the current pose. The built-in robot remains available.
 - Configure mechanical components and joints.
 - Simulate robot movement and collisions.
 - Model motor behavior and mechanical inertia.
@@ -223,7 +223,7 @@ The project will be developed incrementally.
 |---|---|---|
 | Phase 1 | FTC Runtime Foundation | Iterative and linear lifecycle tests |
 | Phase 2 | Motor and Hardware Simulation | Basic bench implemented, calibration pending |
-| Phase 3 | 3D Robot Model | Planned |
+| Phase 3 | 3D Robot Model | Stage 1 CAD editing and Stage 2 height-aware compound collision available |
 | Phase 4 | Mecanum Drivetrain Physics | Planned |
 | Phase 5 | Sensor and Localization Simulation | Selected sensors, IMU and Pinpoint implemented |
 | Phase 6 | FTC Competition Field | Planned |

@@ -90,7 +90,7 @@ namespace Studio
             if (!condition) throw new InvalidDataException(message);
         }
 
-        static string Hash(byte[] bytes)
+        internal static string Hash(byte[] bytes)
         {
             using (var sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
@@ -151,6 +151,8 @@ namespace Studio
             return bytes;
         }
 
+        internal const int BatchVertices = 16384, BatchIndices = 60000;
+
         static Model3DGroup Decode(byte[] data, Module m, Material[] palette)
         {
             var group = new Model3DGroup();
@@ -161,8 +163,8 @@ namespace Studio
                 int vertices = 0, triangles = 0;
                 for (int k = 0; k < m.batches; k++) {
                     int mat = r.ReadInt32(), count = r.ReadInt32(), length = r.ReadInt32();
-                    Check(mat >= 0 && mat < palette.Length && count > 0 && count <= 16384 &&
-                        length > 0 && length <= 60000 && length%3 == 0, Ui.Pick("网格超出批次限制", "Mesh exceeds batch limit"));
+                    Check(mat >= 0 && mat < palette.Length && count > 0 && count <= BatchVertices &&
+                        length > 0 && length <= BatchIndices && length%3 == 0, Ui.Pick("网格超出批次限制", "Mesh exceeds batch limit"));
                     var points = new Point3DCollection(count);
                     var indices = new Int32Collection(length);
                     for (int i = 0; i < count; i++) {

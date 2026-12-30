@@ -72,6 +72,27 @@ namespace Studio
 
         RobotProfile(Json document) { original = document; }
 
+        // Legacy hardware files may contain a model file key. Resolving it must
+        // not require any particular device layout or activate a pending edit.
+        internal static string LegacyModelKey(string json)
+        {
+            var data = new JavaScriptSerializer().DeserializeObject(json) as Json;
+            return data == null ? null : new RobotProfile(data).VisualModel;
+        }
+
+        internal string VisualModel {
+            get {
+                if (!original.ContainsKey("visualModel")) return null;
+                var name = original["visualModel"] as string;
+                ProfileStore.ValidateName(name);
+                return name;
+            }
+            set {
+                if (value == null) original.Remove("visualModel");
+                else { ProfileStore.ValidateName(value); original["visualModel"] = value; }
+            }
+        }
+
         static Json SyntheticBench()
         {
             // Generic software-test dynamics, not a calibration of any real motor.

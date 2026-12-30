@@ -34,6 +34,7 @@ namespace Studio
         public bool Available { get { return transport.Available; } }
         public ReplayBuffer Recording { get { return transport.Recording; } }
         public void InterruptCallback() { transport.InterruptCallback(); }
+        internal Task ChangeCollision(double[][] bodies,Action persist) { return transport.ChangeCollision(bodies,persist); }
         internal long LastCompletedTick { get { return Interlocked.Read(ref completedTick); } }
         internal Reply Latest { get { return Volatile.Read(ref latest); } }
 
