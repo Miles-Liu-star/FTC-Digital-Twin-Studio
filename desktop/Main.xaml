@@ -787,6 +787,7 @@
         <Border Background="White" Padding="24,16" BorderBrush="#DCE4EF" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Button Name="ModelsBack" Margin="0,0,18,0"/>
+                <Button Name="HardwareWiring" DockPanel.Dock="Right" Background="#006D79" Foreground="White" Margin="8,0,0,0" FontWeight="SemiBold" Padding="16,9"/>
                 <Button Name="ModelEditor" DockPanel.Dock="Right" Background="#3668E8" Foreground="White" FontWeight="SemiBold" Padding="18,9"/>
                 <TextBlock Name="ModelsTitle" Style="{StaticResource Title}" FontSize="21"/>
             </DockPanel>
@@ -843,10 +844,11 @@
                                                VerticalAlignment="Center" Foreground="#00765D" FontWeight="Bold"/>
                                 </Grid>
                                 <Grid>
-                                    <DockPanel Height="34" Visibility="{Binding ManageVisibility}">
-                                        <Button Tag="Delete" Content="{Binding DeleteLabel}" DockPanel.Dock="Right" Foreground="#AC2D41" Background="#FFF4F6"/>
-                                        <Button Tag="Edit" Content="{Binding EditLabel}" Margin="0,0,6,0"/>
-                                        <Button Tag="Rename" Content="{Binding RenameLabel}" HorizontalAlignment="Left"/>
+                                    <DockPanel Height="34" LastChildFill="False">
+                                        <Button Tag="Delete" Visibility="{Binding ManageVisibility}" Content="{Binding DeleteLabel}" DockPanel.Dock="Right" Foreground="#AC2D41" Background="#FFF4F6"/>
+                                        <Button Tag="RestoreTemplate" Visibility="{Binding RestoreVisibility}" Content="{Binding RestoreLabel}" DockPanel.Dock="Right" Foreground="#AC2D41" Background="#FFF4F6"/>
+                                        <Button Tag="Edit" Visibility="{Binding EditVisibility}" IsEnabled="{Binding Available}" Content="{Binding EditLabel}" Margin="0,0,6,0"/>
+                                        <Button Tag="Rename" Visibility="{Binding ManageVisibility}" Content="{Binding RenameLabel}" HorizontalAlignment="Left"/>
                                     </DockPanel>
                                     <DockPanel Height="34" Background="White" Visibility="{Binding RenameVisibility}">
                                         <Button DockPanel.Dock="Right" Tag="Cancel" Content="×" Padding="8,4"/>

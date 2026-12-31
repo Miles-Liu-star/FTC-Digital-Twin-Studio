@@ -14,7 +14,7 @@ namespace Studio
         };
         static readonly string[] Banks = { "Motor", "Servo", "Servo", "Digital", "AnalogInput", "I2C" };
         static string[] CategoryHints { get { return new[] {
-            Ui.Pick("每个 Hub 有四个独立电机端口。点击端口设置名称和方向。", "Four motor ports per Hub. Select a port to edit name and direction."),
+            Ui.Pick("每个 Hub 有四个独立电机端口。点击端口设置名称。", "Four motor ports per Hub. Select a port to edit the name."),
             Ui.Pick("Servo 和 CR Servo 共用六个 PWM 端口。列表同时显示占用这些端口的连续旋转舵机。", "Standard and CR servos share six PWM ports."),
             Ui.Pick("CR Servo 和 Servo 共用六个 PWM 端口。列表同时显示占用这些端口的标准舵机。", "CR and standard servos share six PWM ports."),
             Ui.Pick("D0–D7 独立分配。Touch 为输入，LED 为输出。运行中可在虚拟硬件面板改变输入。", "D0–D7 are independent. Change touch input in the hardware panel. LEDs are outputs."),
@@ -95,12 +95,7 @@ namespace Studio
             var pod = Get<StackPanel>("PodCalibration");
             pod.Children.Clear();
             Get<StackPanel>("PinpointFields").Visibility = Show(device != null && device.Kind == "Pinpoint");
-            if (device == null || bank == "Servo") return;
-            if (bank == "Motor") {
-                Numeric(panel, Ui.Pick("每转编码器计数 · ticks/rev（可留空）", "Encoder ticks/rev (optional)"), "ticksPerRevolution", true);
-                Label("InspectorHint").Text = Ui.Pick("请使用该电机的实际参数。Java 可在运行时更改电机方向。", "Use actual motor specifications. Java may override direction.");
-                return;
-            }
+            if (device == null || bank == "Servo" || bank == "Motor") return;
             var p = device.Details;
             if (BuiltIn) {
                 var metadata = hub.Metadata;

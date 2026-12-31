@@ -70,7 +70,7 @@ public final class HardwareTest {
         robot.advance(0.1);
         check(a.getVelocity() < b.getVelocity(), "brake should decelerate faster than coast");
         var ypr = ((IMU) devices.get("imu")).getRobotYawPitchRollAngles();
-        check(ypr.getYaw(AngleUnit.RADIANS) != 0, "single shaft displacement must change yaw");
+        check(ypr.getYaw(AngleUnit.RADIANS) == 0, "unbound shaft displacement changed yaw");
         near(3_200_000_000L, ypr.getAcquisitionTime());
 
         int ticks = b.getCurrentPosition();

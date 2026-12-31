@@ -130,6 +130,29 @@ namespace Studio
             }
             Write(path, content, previous != null);
             Pending = path;
+            if (previous!=null) RetireDevices(previous);
+        }
+
+        // A saved copy can legitimately share device IDs. Retire an ID only
+        // after the last profile using it has explicitly removed the device.
+        void RetireDevices(string previous)
+        {
+            try {
+                if (!Directory.Exists(Path.Combine(directory,"models"))) return;
+                var old=RobotProfile.Parse(previous);
+                if (old.Legacy) return;
+                var removed=old.Devices.Where(d=>d.Kind=="Motor" || d.Bank=="Servo").ToList();
+                foreach (var file in Files()) {
+                    var current=RobotProfile.Parse(File.ReadAllText(file.Path));
+                    removed.RemoveAll(d=>current.Devices.Any(x=>x.Id==d.Id && x.Kind==d.Kind));
+                    if (removed.Count==0) return;
+                }
+                Models.Retire(removed,this);
+            } catch (Exception error) {
+                // A damaged unrelated profile cannot authorize destructive cleanup.
+                // Resolve still excludes the missing device at every installation.
+                FieldAsset.Log("Deferred wiring cleanup: "+error.Message);
+            }
         }
 
         public void Applied(string path)

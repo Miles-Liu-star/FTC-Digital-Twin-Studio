@@ -53,7 +53,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 1. **Robot Configurations** 列出启动文件和配置库中的文件。**Edit** 打开草稿，**Duplicate** 复制文件，只有 **Activate** 或 **Save & Activate** 才会切换机器人。启动配置和当前配置受删除保护，其他配置删除前需要确认。
 2. **New Configuration** 创建空草稿。点击 **Add Control Hub + IMU** 后可以继续添加 Expansion Hub。点击 Hub 进入设备分类，在 **Hub Settings** 改名、查看标识和编辑场景。移除所有外接设备和下级 Hub 后可以删除最后一个 Control Hub。
-3. 在 **Device Categories** 选择 DC Motors、Servos、Continuous Rotation Servos、Digital Devices、Analog Devices 或 I2C Devices，再点具体端口。Servo 与 CR Servo 分开计数，共用 S0–S5。调整设备类型、名称、Hub、端口和专属参数。电机初始方向可被 Java 的 `setDirection` 覆盖。点击底部错误可定位冲突。
+3. 在 **Device Categories** 选择 DC Motors、Servos、Continuous Rotation Servos、Digital Devices、Analog Devices 或 I2C Devices，再点具体端口。Servo 与 CR Servo 分开计数，共用 S0–S5。在详情中设置设备类型、名称及传感器专属参数。所属 Hub 和端口由上级节点决定。电机方向和每转计数在「当前机器人模型 → 硬件接线」中编辑。点击底部错误可定位冲突。
 4. **Done** 返回上一层并保留草稿。**Back** 或 Esc 逐级返回，离开未保存的配置前会询问是否放弃修改。**Reload** 从磁盘重新加载。**Save** 只写入文件。驾驶站提示未应用时，需显式激活要使用的配置才能 INIT。对已激活文件的修改即使重启也需要重新激活。
 5. **Activate** 让现有 Java 进程按文件重建 HardwareMap，成功后回到 IDLE。返回驾驶站，检查配置名、Hub 数和硬件注册数，再选择程序并 INIT。名称区分大小写。改名并激活后，旧名称不再可用。Studio 不会修改 TeamCode。设备找不到或类型不符时，在 Runtime Errors 查看详细信息。
 
@@ -61,11 +61,11 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 **Import Configuration** 将 FTC XML 或 Studio JSON 载入为独立草稿。可从 Hub 列表点击 **Import**，让 XML 沿用当前草稿的匹配参数。**Export** 可导出 FTC XML 接线或包含仿真参数的 Studio JSON。导出旧版接线前请先核对迁移建议。
 
-配置沿用运行时 JSON。版本 2 用 `hubInfo` 记录 Hub 类型和虚拟标识，`connections` 按设备名保存标识、Hub 和端口。改名时既有底盘轮位引用会同步更新。删除底盘电机将移除依赖它的运动模型，保存前请检查 Warning。新建机器人使用未标定的虚拟台架。CR Servo 提供功率和方向反馈，未模拟实体转速和位置。旧配置中的 IMU、Pinpoint 参数可保留。
+配置沿用运行时 JSON。版本 2 用 `hubInfo` 记录 Hub 类型和虚拟标识，`connections` 按设备名保存标识、Hub 和端口。同 ID 同类型的电机改名后，接线随设备更新。更换 ID 后请重新接线。旧 drive 轮位和速度不生效，保存时移除，保留坡度。新建机器人使用未标定的虚拟台架。CR Servo 提供功率和方向反馈，未模拟实体转速和位置。旧配置中的 IMU、Pinpoint 参数可保留。
 
 #### V2 P1 传感器
 
-在 Hub 的设备分类页选择传感器类型。配置库中的新文件用 `sensorVersion: 1` 标记扩展字段。另存已有配置时请核对设备名称、四轮 drive 和 Pod 标定。全新空配置没有底盘几何或轮位。
+在 Hub 的设备分类页选择传感器类型。配置库中的新文件用 `sensorVersion: 1` 标记扩展字段。另存已有配置时请核对设备名称、模型绑定和 Pod 标定。全新空配置没有底盘几何或轮位。
 
 | 分类 | 录入与运行 |
 |---|---|
@@ -90,7 +90,7 @@ GUI 每个项目目录仅启动一个实例。启动器在后台检查环境并�
 
 颜色的 RGBA 强度随距离衰减，监控色号按主通道归类为 1 红、2 绿、3 蓝、0 无主色。REV SDK 未提供 colorNumber()。Fully Simulated 指已覆盖的逻辑信号操作，Basic Simulation 表示依赖简化模型，未知设备标为 Not Supported。Studio 按 P1 约束保留 Control Hub P0。[真实 Hub 的外部 Port 0 与 IMU 共享总线](https://ftc-docs.firstinspires.org/en/latest/tech_tips/tech-tips/tech-tip-hub-tips/tech-tip-hub-tips.html)。
 
-**FTC XML** 导入后先检查草稿再保存并应用。支持含内置 Control Hub 的 Robot / LynxUsbDevice / LynxModule 配置。保留模块地址、Portal 序列号、设备标签、名称、port 和 bus。SDK 的 I2C port 表示条目序号，实际通道来自 bus，旧文件没有 bus 时回退到 port。未支持的设备或属性、非法接线和解析失败会中止导入，原草稿及已应用文件不变。导出仅写 SDK 字段。安装方向、输入初值、场景、Pod 标定和 drive 保留在 Studio JSON 中。导入时沿用已通过验证的当前配置中同名同类型设备的仿真参数，四个轮名都匹配才复用底盘模型。
+**FTC XML** 导入后先检查草稿再保存并应用。支持含内置 Control Hub 的 Robot / LynxUsbDevice / LynxModule 配置。保留模块地址、Portal 序列号、设备标签、名称、port 和 bus。SDK 的 I2C port 表示条目序号，实际通道来自 bus，旧文件没有 bus 时回退到 port。未支持的设备或属性、非法接线和解析失败会中止导入，原草稿及已应用文件不变。导出仅写 SDK 字段。安装方向、输入初值、场景和 Pod 标定保留在 Studio JSON 中。导入时沿用当前配置中同名同类型设备的仿真参数。轮位和绑定只在机器人模型中配置。
 
 **复测** 在项目根目录运行 `Studio.cmd -Mode Test`。通过后可用 `Studio.cmd -Project runtime\fixtures\configure -Config .build\desktop-check\p1.json` 运行 Sensor probe。将 pot 滑块调至 2 V 以上，或令 limit 为按下状态，检查 LED。测试生成的 FTC 接线文件位于 `.build/desktop-check/p1.xml`。
 
@@ -159,4 +159,4 @@ See the [SDK support matrix](SDK_COMPATIBILITY.md) and [known limits](UNSUPPORTE
 
 **Configuration.** Select a hardware profile with **-Config**. No hardware configuration is created automatically. Each device has a generated type/name ID unless an explicit ID is supplied in connections. The optional hubs array declares logical Hub names. A connections entry uses the device name as its key and can specify id, hub and port. A port requires a declared hub. Duplicate names, IDs and same-kind ports on the same Hub are rejected. The [registry test](../runtime/test/studio/hardware/RegistryTest.java) includes a complete two-Hub fixture. Reinitialize to load edits. The input profile stays separate.
 
-**Motion and measurements.** The optional drive section specifies four wheel names, shaft signs, forward and lateral velocity scales in inches per second and optional gradeX/gradeY gradients. Position is integrated from simulated shaft travel. The pose field reports local world coordinates in mm and radians. The independent Pinpoint device reports mm and degrees in its own resettable frame. The SDK driver caches data until update. The diagnostics object carries a publication sequence, simulation timestamp, controller and thread state, device reports and unsupported-operation count. A nonzero sequence with unchanged text may mean the user program published the same values again.
+**Motion and measurements.** Only gradeX and gradeY are read from the legacy drive section. The model must explicitly enable a drive and assign distinct motor bindings and wheel part IDs to each slot. Mecanum uses four slots in front-left, back-left, front-right, back-right order. Differential uses left and right wheels sharing the same longitudinal position. The runtime integrates signed motor shaft travel using the configured wheel radii and part centers. Frames expose `drivetrain`, `bindingTargets`, `unbound`, and, when wiring is installed, `outputs` keyed by part ID and `wiringWarnings`. Motor output is shaft travel in degrees, Servo output is normalized position, and CRServo output is signed power. Recordings containing the retired articulated model must be re-recorded. The pose field reports local world coordinates in mm and radians. The independent Pinpoint device reports mm and degrees in its own resettable frame. The SDK driver caches data until update. The diagnostics object carries a publication sequence, simulation timestamp, controller and thread state, device reports and unsupported-operation count. A nonzero sequence with unchanged text may mean the user program published the same values again.

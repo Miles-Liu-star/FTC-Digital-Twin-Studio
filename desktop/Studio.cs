@@ -417,6 +417,7 @@ namespace Studio
             linear = paused = false;
             hubCount = reply.hubCount;
             ObserveProfile(reply);
+            Models.Update(reply);
             try {
                 profiles.Applied(path);
                 Models.Restore();
@@ -485,6 +486,7 @@ namespace Studio
 
         void ObserveProfile(Reply reply)
         {
+            Models.Registered(reply.diagnostics==null ? null : reply.diagnostics.devices);
             profiles.RegistrationError = reply.errorCategory == "HARDWARE_REGISTRATION" &&
                 (reply.diagnostics == null || reply.diagnostics.devices == null || reply.diagnostics.devices.Length == 0);
             profiles.Empty = profiles.Active == null || !profiles.RegistrationError && hubCount == 0 && reply.diagnostics != null &&
@@ -543,6 +545,7 @@ namespace Studio
                 if (current != client) return;
                 pending = null;
                 state = reply.state;
+                Models.Update(reply);
                 if (reply.hubCount.HasValue) hubCount = reply.hubCount;
                 if (command == "init" && reply.profile != null)
                     hubCount = reply.profile.hubs == null ? 0 : reply.profile.hubs.Length;

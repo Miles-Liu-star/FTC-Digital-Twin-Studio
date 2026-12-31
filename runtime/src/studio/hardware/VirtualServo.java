@@ -40,6 +40,9 @@ final class VirtualServo extends VirtualDevice implements Servo {
         return clip(direction == Direction.REVERSE ? 1 - value : value, 0, 1);
     }
 
+    // Physical PWM command after SDK scaleRange and direction. Unwritten is NaN.
+    synchronized double output() { return output; }
+
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
         requireOpen();
         direction = Direction.FORWARD;

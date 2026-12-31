@@ -968,7 +968,7 @@ namespace Studio
                         string extension = Path.GetExtension(file).ToLowerInvariant();
                         string name = Path.GetFileName(file);
                         if ((extension == ".ico" || extension == ".png" || extension == ".jpg" ||
-                            extension == ".jpeg" || extension == ".svg" || extension == ".bmp" || extension == ".xaml") &&
+                            extension == ".jpeg" || extension == ".svg" || extension == ".bmp" || extension == ".xaml" || extension == ".gz") &&
                             !name.StartsWith("~", StringComparison.Ordinal) && !name.StartsWith(".", StringComparison.Ordinal))
                             inputs.Add(file);
                     }
@@ -1009,6 +1009,7 @@ namespace Studio
                         "/nologo", "/utf8output", "/platform:x64", "/optimize+", "/codepage:65001", "/langversion:5",
                         "/warnaserror+", "/target:winexe", "/out:" + temp,
                         "/win32icon:assets\\Studio.ico", "/resource:Main.xaml,Main.xaml",
+                        "/resource:assets\\REV-31-1595.gz,1595.gz", "/resource:assets\\REV-31-1153.gz,1153.gz",
                         "/resource:ConfigureRobot.xaml,ConfigureRobot.xaml",
                         "/resource:assets\\Studio.ico,Studio.ico",
                         "/lib:" + Path.Combine(framework, "WPF"),

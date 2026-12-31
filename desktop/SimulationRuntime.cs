@@ -38,7 +38,15 @@ namespace Studio
         {
             return transport.Send("fieldEdit",new { cmd="fieldEdit",startPose,pieces,moving,target });
         }
-        internal Task ChangeCollision(double[][] bodies,Action persist) { return transport.ChangeCollision(bodies,persist); }
+        internal Task<Reply> TestBinding(RobotModel draft,string id)
+        {
+            return transport.Send("testBinding",new { cmd="testBinding",bodies=(object)null,
+                wiringSpec=WiringProtocol.Encode(draft),bindingId=id });
+        }
+        internal Task<Reply> ChangeCollision(double[][] bodies,Action persist,object wiringSpec=null)
+        {
+            return transport.ChangeCollision(bodies,persist,wiringSpec);
+        }
         internal long LastCompletedTick { get { return Interlocked.Read(ref completedTick); } }
         internal Reply Latest { get { return Volatile.Read(ref latest); } }
 

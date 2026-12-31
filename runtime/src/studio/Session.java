@@ -7,6 +7,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl.ForceStopException;
 import studio.hardware.VirtualHardware;
 import studio.hardware.FieldCollision;
+import studio.hardware.PartWiring;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -32,6 +33,7 @@ final class Session implements AutoCloseable {
     private boolean linearMode;
     private VirtualHardware hardware;
     private FieldCollision collision = FieldCollision.BIOBUZZ;
+    private VirtualHardware.Model model = new VirtualHardware.Model(null, null);
     private DesktopServices services;
     private volatile RunThreads threads;
     private volatile State state = State.IDLE;
@@ -74,6 +76,22 @@ final class Session implements AutoCloseable {
         phase = ErrorCategory.RUNTIME_INITIALIZATION;
         String command = stage = required(request, "cmd");
         switch (command) {
+            case "testBinding" -> {
+                var candidate = readModel(request);
+                if (hardware == null || config == null || candidate.spec() == null) throw new Rejected("No hardware or wiring");
+                try {
+                    var bench = new VirtualHardware(config);
+                    try {
+                        if (!bench.profile().equals(hardware.profile())) throw new Rejected("Reload changed hardware profile");
+                        bench.installPartWiring(candidate.spec());
+                        var result = new LinkedHashMap<String,Object>();
+                        result.put("state", state);
+                        result.put("tick", tick);
+                        bench.testBinding(required(request,"bindingId"), candidate.spec(), result);
+                        return result;
+                    } finally { bench.stop(); }
+                } catch (IOException | RuntimeException error) { throw new Rejected(error.getMessage()); }
+            }
             case "fieldEdit" -> {
                 require(!active(), command);
                 try {
@@ -89,11 +107,23 @@ final class Session implements AutoCloseable {
             }
             case "collisions" -> {
                 // A failed swap is a rejected command, never an OpMode failure.
-                var candidate = readCollision(request);
-                if (hardware != null && !hardware.installCollision(candidate))
-                    throw new Rejected("Collider overlaps the field at the current pose");
-                collision = candidate;
-                return Map.of("state", state, "collisionApplied", true, "tick", tick);
+                var candidate = readModel(request);
+                boolean probe = request.has("probe") && request.get("probe").getAsBoolean();
+                try {
+                    var geometry = candidate.install(hardware, null, probe);
+                    if (!probe) {
+                        model = candidate;
+                        collision = geometry;
+                    }
+                } catch (IllegalArgumentException error) {
+                    throw new Rejected(error.getMessage());
+                }
+                var installed = new LinkedHashMap<String,Object>();
+                installed.put("state", state);
+                installed.put("collisionApplied", true);
+                installed.put("tick", tick);
+                if (!probe && hardware != null) hardware.reportPartWiring(installed);
+                return installed;
             }
             case "list" -> {
                 require(!active(), command);
@@ -125,7 +155,10 @@ final class Session implements AutoCloseable {
                 }
                 reply.put("state", state);
                 reply.put("diagnostics", diagnostics());
-                if (hardware != null) reply.put("hubCount", hardware.hubCount());
+                if (hardware != null) {
+                    reply.put("hubCount", hardware.hubCount());
+                    reply.put("actuators", hardware.actuators());
+                }
                 return reply;
             }
             case "select" -> {
@@ -196,6 +229,7 @@ final class Session implements AutoCloseable {
         var frame = snapshot();
         if (command.equals("apply") || command.equals("reset")) frame.put("hubCount", hardware.hubCount());
         if (command.equals("init") || command.equals("apply") || command.equals("reset")) {
+            frame.put("actuators", hardware.actuators());
             var scene = hardware.sceneLayout();
             if (scene != null) frame.put("scene", scene);
         }
@@ -207,16 +241,16 @@ final class Session implements AutoCloseable {
         return frame;
     }
 
-    private static FieldCollision readCollision(JsonObject request) {
+    private static VirtualHardware.Model readModel(JsonObject request) {
         try {
+            var gson = new com.google.gson.Gson();
+            if (request.has("mechanism") && !request.get("mechanism").isJsonNull())
+                throw new IllegalArgumentException("Legacy articulated recording: re-record with the migrated robot model");
+            var spec = gson.fromJson(request.get("wiringSpec"), PartWiring.Spec.class);
+            PartWiring.validate(spec);
             var value = request.get("bodies");
             if (value == null) throw new Rejected("Missing collision geometry");
-            if (value.isJsonNull()) return FieldCollision.BIOBUZZ;
-            var bodies = new com.google.gson.Gson().fromJson(value, double[][].class);
-            if (bodies.length == 0) throw new Rejected("No enabled colliders");
-            var result = FieldCollision.custom(bodies);
-            if (result.overlapsOrigin()) throw new Rejected("Collider overlaps the field at the reset pose");
-            return result;
+            return new VirtualHardware.Model(spec, gson.fromJson(value, double[][].class));
         } catch (Rejected rejected) {
             throw rejected;
         } catch (RuntimeException error) {
@@ -241,7 +275,8 @@ final class Session implements AutoCloseable {
         double[] pose;
         try { pose = new com.google.gson.Gson().fromJson(request.get("startPose"), double[].class); }
         catch (RuntimeException error) { throw new Rejected("Invalid start pose"); }
-        if (!collision.validStart(pose)) throw new Rejected("Start pose overlaps the field");
+        if (pose == null || pose.length != 3 || !java.util.Arrays.stream(pose).allMatch(Double::isFinite))
+            throw new Rejected("Invalid start pose");
         return pose;
     }
 
@@ -260,9 +295,11 @@ final class Session implements AutoCloseable {
             }
             throw failure;
         }
-        if (!replacement.initializeDrive(collision, start)) {
+        try {
+            collision = model.install(replacement, start, false);
+        } catch (IllegalArgumentException error) {
             replacement.stop();
-            throw new Rejected("Collider overlaps the field at the reset pose");
+            throw new Rejected(error.getMessage());
         }
         if (hardware != null) hardware.stop();
         hardware = replacement;
@@ -300,7 +337,7 @@ final class Session implements AutoCloseable {
         // Legacy JSONL recordings select and initialize atomically. A separate select locks the target.
         if (explicitSelection && !id.equals(selected.className())) throw new Rejected("INIT target differs from selection");
         // A standalone recording carries its starting geometry with INIT.
-        if (request.has("bodies")) collision = readCollision(request);
+        if (request.has("bodies")) model = readModel(request);
         var start = startPose(request);
         state = State.INITIALIZING;
         clearRun();
@@ -402,6 +439,7 @@ final class Session implements AutoCloseable {
 
     // P1 recordings measured only the SDK executor. Validate every original diagnostic, including that field.
     void replaySchema(JsonObject expected, JsonObject actual) {
+        if (!expected.has("actuators")) actual.remove("actuators");
         if (!expected.has("diagnostics") || !expected.get("diagnostics").isJsonObject()) return;
         var keys = expected.getAsJsonObject("diagnostics").keySet();
         if (!keys.equals(java.util.Set.of("controller", "thread", "config", "devices", "unsupportedCount",
@@ -441,6 +479,7 @@ final class Session implements AutoCloseable {
         data.put("telemetry", publication == null ? List.of() : publication.lines());
         if (hardware != null) {
             data.put("hardware", hardware.snapshot());
+            hardware.reportPartWiring(data);
             data.put("pose", hardware.pose());
         }
         return data;

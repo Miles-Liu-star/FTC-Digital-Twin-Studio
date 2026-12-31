@@ -8,7 +8,8 @@ import java.util.*;
 final class Registry extends HardwareMap {
     record Hub(String id, String type, String imuModel, String logo, String usb) {}
     record Connection(String id, String hub, Integer port, Integer bus, Integer address) {}
-    record Entry(String id, String name, String type, String hub, Integer port, Integer bus, Integer address, SimDevice implementation) {}
+    record Entry(String id, String name, String type, String hub, Integer port, Integer bus, Integer address,
+                 SimDevice implementation, boolean persistentId) {}
     record Report(String id, String name, String type, String hub, Integer port,
                   Integer bus, Integer address, String support, String implementation, String status, String reason) {}
 
@@ -157,7 +158,7 @@ final class Registry extends HardwareMap {
             lightSensor.putLocal(name, c);
         } else if (device instanceof ColorSensor c) colorSensor.put(name,c);
         else if (!(device instanceof ConfigOnly)) put(name, device);
-        entries.put(name, new Entry(id, name, type, hub, port, bus, address, device));
+        entries.put(name, new Entry(id, name, type, hub, port, bus, address, device, wiring != null && wiring.id != null));
     }
 
     boolean unregister(String name) {

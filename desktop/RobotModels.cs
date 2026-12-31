@@ -30,6 +30,35 @@ namespace Studio
         readonly Func<string,bool> confirm;
         readonly Func<SimulationRuntime> runtime;
         double[][] installed;
+        Reply installedFrame;
+        RobotModel activeModel;
+        bool legacyLinks;
+        WheelVisual moving;
+        Registration[] registered=new Registration[0];
+
+        internal void Registered(Registration[] devices)
+        {
+            registered=devices ?? new Registration[0];
+        }
+
+        RobotProfile WiringProfile(string data)
+        {
+            var profile=RobotProfile.Parse(data);
+            if (profile.Legacy || profile.Hubs.Count==0)
+                throw new InvalidOperationException(Ui.Pick("请先在机器人配置中确认 Hub 和端口，保存并激活。","Confirm Hub ports in Configure Robot, save and activate."));
+            if (profile.Devices.Where(d=>d.Kind=="Motor" || d.Bank=="Servo").Any(d=>!registered.Any(r=>
+                r.id==d.Id && r.name==d.Name && r.port==d.Port && r.hub==d.Hub.Name &&
+                r.type==(d.Kind=="Motor" ? "DcMotorEx" : d.Kind))))
+                throw new InvalidOperationException(Ui.Pick("端口与运行时不一致，请重新激活配置。","Port mismatch. Reactivate the configuration."));
+            return profile;
+        }
+
+        internal void Update(Reply reply)
+        {
+            if (moving!=null) moving.Update(reply.outputs);
+            if (reply.wiringWarnings!=null && reply.wiringWarnings.Length>0)
+                reply.telemetry=(reply.telemetry ?? new string[0]).Concat(reply.wiringWarnings).ToArray();
+        }
         ModelEntry[] entries=new ModelEntry[0];
         CancellationTokenSource previews;
         bool closed;
@@ -47,7 +76,7 @@ namespace Studio
             this.viewport=viewport;
             this.styles=styles;
             this.runtime=runtime;
-            this.confirm=confirm ?? (text=>MessageBox.Show(window,text,Ui.Pick("删除模型","Delete model"),
+            this.confirm=confirm ?? (text=>MessageBox.Show(window,text,Ui.Pick("机器人模型","Robot Models"),
                 MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes);
             store=profiles.Models;
             page=Get<Grid>("ModelsHost");
@@ -64,6 +93,31 @@ namespace Studio
                 Refresh();
             };
             Get<Button>("ModelsBack").Click+=delegate { Back(); };
+            Get<Button>("HardwareWiring").Click+=delegate {
+                try {
+                    if (profiles.Active==null || profiles.ActiveChanged || profiles.RegistrationError)
+                        throw new InvalidOperationException(Ui.Pick("请先激活有效的机器人配置。","Activate a valid robot configuration first."));
+                    string data=System.IO.File.ReadAllText(profiles.Active);
+                    var profile=WiringProfile(data);
+                    var entry=Current;
+                    var model=store.Load(entry,CancellationToken.None);
+                    int missing=Wiring.Resolve(model,profile);
+                    var wiring=new WiringStudio(window,styles,profile,model,runtime());
+                    wiring.Commit=async delegate {
+                        RobotModel.Require(!profiles.ActiveChanged && data==System.IO.File.ReadAllText(profiles.Active),
+                            Ui.Pick("配置已更改，请重新激活。","Configuration changed. Reactivate it."));
+                        if (missing>0 && !confirm(Ui.Pick("保存将移除与当前配置不匹配的旧连接。继续？数量 ","Saving removes unmatched links. Continue? Count ")+missing))
+                            throw new OperationCanceledException(Ui.Pick("已取消保存。","Save cancelled."));
+                        ModelEntry result=null;
+                        var scene=RobotScene.Visual(model);
+                        await Install(CollisionScene.Runtime(model),()=>result=store.Save(entry.Name,model,entry),model);
+                        Publish(result,scene);
+                    };
+                    if (missing>0) wiring.Unmatched(missing);
+                    wiring.ShowDialog();
+                    Refresh();
+                } catch (Exception error) { Error(error); }
+            };
             Get<Button>("ModelEditor").Click+=delegate { Edit(null); };
             page.KeyDown+=delegate(object sender,KeyEventArgs e) {
                 if (e.Key==Key.Escape && page.IsEnabled) { Back(); e.Handled=true; }
@@ -80,6 +134,7 @@ namespace Studio
             Get<TextBlock>("CurrentModelName").Text=Current.Label;
             navigation.ToolTip=Ui.Pick("机器人模型","Robot Models")+" · "+Current.Label;
             Get<TextBlock>("ModelsTitle").Text=Ui.Pick("机器人模型","Robot Models");
+            Get<Button>("HardwareWiring").Content=Ui.Pick("硬件接线","Hardware Wiring");
             Get<Button>("ModelEditor").Content=Ui.Pick("模型编辑器 →","Model Editor →");
             Get<Button>("ModelsBack").Content=Ui.Pick("← 返回","← Back");
         }
@@ -87,8 +142,12 @@ namespace Studio
         void Publish(ModelEntry entry,Model3D visual)
         {
             if (closed) return;
-            viewport.ShowRobot(visual);
+            moving=activeModel==null || activeModel.Drivetrain==null || activeModel.Drivetrain.ChassisId==null ? null : new WheelVisual(activeModel,(Model3DGroup)visual);
+            if (installedFrame!=null) Update(installedFrame);
+            viewport.ShowRobot(moving==null ? visual : moving.Root);
             profiles.CurrentModel=entry;
+            if (legacyLinks)
+                viewport.RobotStatus(Ui.Pick("旧绑定已停用，请在硬件接线中重新选择设备。","Legacy bindings disabled. Re-select devices in Hardware Wiring."));
             RefreshLabels();
         }
 
@@ -96,30 +155,42 @@ namespace Studio
         {
             internal Model3D Visual;
             internal double[][] Geometry;
+            internal RobotModel Model;
         }
 
         Decoded Decode(ModelEntry entry,CancellationToken token,bool thumbnail=false)
         {
-            if (entry.BuiltIn) return new Decoded { Visual=viewport.DefaultRobot };
+            if (entry.BuiltIn && !entry.Customized) return new Decoded { Visual=viewport.DefaultRobot };
             var model=store.Load(entry,token);
-            return new Decoded { Visual=RobotScene.Visual(model),
+            return new Decoded { Visual=RobotScene.Visual(model),Model=model,
                 Geometry=thumbnail ? null : CollisionScene.Runtime(model) };
         }
 
-        async Task Install(double[][] geometry,Action persist)
+        async Task Install(double[][] geometry,Action persist,RobotModel model=null)
         {
             var session=runtime();
             if (session==null || !session.Available)
                 throw new InvalidOperationException(Ui.Pick("请重新加载 Java Runtime","Reload the Java runtime"));
-            await session.ChangeCollision(geometry,persist);
+            bool needsReview=model!=null && model.Bindings.Any(b=>b.HardwareName==null);
+            if (model!=null && model.Bindings.Count!=0 && !profiles.ActiveChanged && profiles.Active!=null) {
+                var profile=RobotProfile.Parse(System.IO.File.ReadAllText(profiles.Active));
+                if (!profile.Legacy) {
+                    model=model.Copy();
+                    Wiring.Resolve(model,profile);
+                }
+            }
+            var wiringSpec=WiringProtocol.Encode(model);
+            installedFrame=await session.ChangeCollision(geometry,persist,wiringSpec);
             installed=geometry;
+            legacyLinks=needsReview;
+            activeModel=wiringSpec==null ? null : model;
         }
 
         internal async Task Connect()
         {
             // A new JVM has a default chassis, even if WPF retained a custom
             // model while changing TeamCode projects.
-            if (installed!=null) await Install(installed,null);
+            if (installed!=null || activeModel!=null) await Install(installed,null,activeModel);
             await RestoreAsync();
         }
 
@@ -134,7 +205,7 @@ namespace Studio
                 var entry=await Task.Run(()=>store.Resolve(active));
                 var decoded=await Task.Run(()=>Decode(entry,CancellationToken.None));
                 if (version!=restoreVersion || closed) return;
-                await Install(decoded.Geometry,null);
+                await Install(decoded.Geometry,null,decoded.Model);
                 if (version==restoreVersion) Publish(entry,decoded.Visual);
             } catch (Exception error) {
                 if (version!=restoreVersion || closed) return;
@@ -163,7 +234,7 @@ namespace Studio
         {
             notice.Foreground=Brushes.SlateGray;
             notice.Text=entries.Length==0
-                ? Ui.Pick("还没有自定义模型。打开模型编辑器即可导入或新建。","No custom models yet. Open Model Editor to import or create one.")
+                ? Ui.Pick("可直接编辑默认机器人，或在模型编辑器中导入、新建其他模型。","Edit the default robot here, or open Model Editor to import or create another model.")
                 : Ui.Pick("选择后同步外观与碰撞体，保留当前位姿。未配置碰撞体时沿用默认小车。","Switch visual and collision geometry at the current pose. Unconfigured models use the built-in chassis.");
         }
 
@@ -178,13 +249,16 @@ namespace Studio
             CancelPreviews();
             page.IsEnabled=false;
             entries=new ModelEntry[0];
+            var initial=store.Default;
             try {
                 entries=await Task.Run(()=>store.Entries());
+                try { initial=await Task.Run(()=>store.DefaultEntry()); }
+                catch (Exception error) { initial.Error=error.Message; }
                 Hint();
             } catch (Exception ex) { Error(ex); }
             finally { page.IsEnabled=true; }
             if (closed || !Open) return;
-            var cards=new[]{store.Default}.Concat(entries).Select(e=>new Card(this,e)).ToArray();
+            var cards=new[]{initial}.Concat(entries).Select(e=>new Card(this,e)).ToArray();
             list.ItemsSource=cards;
             // Keep only the small rendered images. Large CAD assemblies are decoded
             // sequentially and released before advancing to the next card.
@@ -226,7 +300,7 @@ namespace Studio
             try {
                 var editor=new RobotModelEditor(window,styles,store,Current.Id,entry,entries,(model,save)=>{
                     var geometry=CollisionScene.Runtime(model);
-                    return window.Dispatcher.InvokeAsync(()=>Install(geometry,save)).Task.Unwrap();
+                    return window.Dispatcher.InvokeAsync(()=>Install(geometry,save,model)).Task.Unwrap();
                 });
                 editor.ShowDialog();
                 if (editor.Result!=null && editor.Result.Id==Current.Id)
@@ -243,9 +317,12 @@ namespace Studio
             if (card==null || !page.IsEnabled) return;
             var entry=card.Entry;
             string action=button.Tag as string;
-            if (entry.Id==null || entry.BuiltIn && action!="Select") return;
+            if (entry.Id==null || entry.BuiltIn && action!="Select" && action!="Edit" && action!="RestoreTemplate") return;
             bool current=Current.Id==entry.Id;
-            if (action=="Edit") { Edit(entry); return; }
+            if (action=="Edit" && entry.Editable) { Edit(entry); return; }
+            if (action=="RestoreTemplate" && (!entry.Customized || !confirm(Ui.Pick(
+                "恢复原始默认机器人？已保存的零件、绑定和底盘修改将被移除。其他模型和场地起点保留。",
+                "Restore the factory robot? This removes its saved part, binding and drive edits. Other models and start poses stay unchanged.")))) return;
             if (action=="Rename" || action=="Cancel") {
                 card.Rename(action=="Rename");
                 return;
@@ -258,15 +335,23 @@ namespace Studio
                 if (action=="Select") {
                     var decoded=await Task.Run(()=>Decode(entry,CancellationToken.None));
                     if (closed) return;
-                    await Install(decoded.Geometry,()=>store.Select(entry));
+                    await Install(decoded.Geometry,()=>store.Select(entry),decoded.Model);
                     Publish(entry,decoded.Visual);
                     foreach (Card item in list.Items) item.Notify();
                     return;
                 }
-                if (action=="Delete") {
-                    if (current) await Install(null,()=>store.Delete(entry,true));
-                    else await Task.Run(()=>store.Delete(entry,false));
-                    if (current) Publish(store.Default,viewport.DefaultRobot);
+                if (action=="RestoreTemplate") {
+                    if (current) {
+                        await Install(null,()=>store.RestoreTemplate(entry));
+                        Publish(store.Default,viewport.DefaultRobot);
+                    } else await Task.Run(()=>store.RestoreTemplate(entry));
+                } else if (action=="Delete") {
+                    if (current) {
+                        var fallback=await Task.Run(()=>store.DefaultEntry());
+                        var decoded=await Task.Run(()=>Decode(fallback,CancellationToken.None));
+                        await Install(decoded.Geometry,()=>store.Delete(entry,true,fallback),decoded.Model);
+                        Publish(fallback,decoded.Visual);
+                    } else await Task.Run(()=>store.Delete(entry,false));
                 } else if (action=="SaveName") {
                     var renamed=await Task.Run(()=>store.Save(card.NewName,store.Load(entry,CancellationToken.None),entry,entry.Imported));
                     if (current) { profiles.CurrentModel=renamed; RefreshLabels(); }
@@ -290,7 +375,7 @@ namespace Studio
             }
             bool Current { get { return Entry.Id==owner.Current.Id; } }
             public string Name { get { return Entry.Label; } }
-            public string Kind { get { return Entry.BuiltIn ? Ui.Pick("默认","Default") :
+            public string Kind { get { return Entry.Customized ? Ui.Pick("默认 · 已修改","Default · Modified") : Entry.BuiltIn ? Ui.Pick("默认","Default") :
                 Entry.Imported ? Ui.Pick("已导入","Imported") : Ui.Pick("已保存","Saved"); } }
             public Visibility CurrentVisibility { get { return Current ? Visibility.Visible : Visibility.Collapsed; } }
             public string BorderColor { get { return Current ? "#00765D" : "#DCE4EF"; } }
@@ -302,6 +387,9 @@ namespace Studio
             public string SaveLabel { get { return Ui.Pick("保存","Save"); } }
             public bool Available { get { return Error==null; } }
             public Visibility SelectVisibility { get { return Current ? Visibility.Collapsed : Visibility.Visible; } }
+            public string RestoreLabel { get { return Ui.Pick("恢复默认","Restore default"); } }
+            public Visibility RestoreVisibility { get { return Entry.Customized ? Visibility.Visible : Visibility.Collapsed; } }
+            public Visibility EditVisibility { get { return Entry.Editable && RenameVisibility==Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed; } }
             public Visibility ManageVisibility { get { return Entry.BuiltIn || Entry.Id==null || RenameVisibility==Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; } }
             public Visibility RenameVisibility { get; private set; }
             public string NewName { get; set; }

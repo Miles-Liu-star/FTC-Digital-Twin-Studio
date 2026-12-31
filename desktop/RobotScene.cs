@@ -20,7 +20,8 @@ namespace Studio
             return visual;
         }
 
-        internal static Model3DGroup Build(RobotModel model,string selection)
+        internal static Model3DGroup Build(RobotModel model,string selection,Dictionary<Model3D,string> hits=null,
+            Dictionary<string,Point3D> centers=null)
         {
             var children=model.Nodes.ToLookup(n=>n.Parent);
             var materials=new Dictionary<string,Material>();
@@ -51,6 +52,12 @@ namespace Studio
                         group.Children.Add(new GeometryModel3D(n.Kind=="Box" ? box : n.Kind=="Sphere" ? sphere : cylinder,material) {
                             Transform=new ScaleTransform3D(w,d,h), BackMaterial=material });
                     }
+                }
+                if (hits!=null) foreach (var item in group.Children) hits.Add(item,n.Id);
+                if (centers!=null && n.Parent!=null && !group.Bounds.IsEmpty) {
+                    var bounds=group.Bounds;
+                    var center=new Point3D(bounds.X+bounds.SizeX/2,bounds.Y+bounds.SizeY/2,bounds.Z+bounds.SizeZ/2);
+                    centers[n.Id]=model.World(n.Parent).Transform(center);
                 }
                 foreach (var child in children[n.Id]) group.Children.Add(visit(child,highlight));
                 return group;
@@ -119,6 +126,50 @@ namespace Studio
         }
     }
 
+    // Only the selected wheels spin. Chassis motion and collision use robot-local geometry.
+    internal sealed class WheelVisual
+    {
+        internal readonly Model3DGroup Root;
+        readonly Dictionary<string,AxisAngleRotation3D> spins=new Dictionary<string,AxisAngleRotation3D>();
+
+        internal WheelVisual(RobotModel model,Model3DGroup source)
+        {
+            var config=model.Drivetrain;
+            var children=model.Nodes.ToLookup(n=>n.Parent);
+            var wheels=new HashSet<string>(config.Wheels.Where(w=>w.BindingId!=null).Select(w=>w.NodeId));
+            var branch=new HashSet<string>();
+            for (string id=config.ChassisId;id!=null;id=model.Find(id).Parent) branch.Add(id);
+            Func<RobotNode,Model3DGroup,Model3DGroup> visit=null;
+            visit=(node,original)=>{
+                if (!node.Visible || !branch.Contains(node.Id) && !wheels.Contains(node.Id)) return original;
+                var group=new Model3DGroup { Transform=original.Transform };
+                if (wheels.Contains(node.Id)) {
+                    var spin=new AxisAngleRotation3D(new Vector3D(0,1,0),0);
+                    spins.Add(node.Id,spin);
+                    var transforms=new Transform3DGroup();
+                    transforms.Children.Add(original.Transform);
+                    transforms.Children.Add(new RotateTransform3D(spin,original.Transform.Transform(new Point3D())));
+                    group.Transform=transforms;
+                }
+                using (var parts=children[node.Id].GetEnumerator()) {
+                    foreach (var child in original.Children)
+                        group.Children.Add(child is Model3DGroup && parts.MoveNext() ?
+                            visit(parts.Current,(Model3DGroup)child) : child);
+                }
+                return group;
+            };
+            Root=visit(model.Root,source);
+        }
+
+        internal void Update(Dictionary<string,double> outputs)
+        {
+            foreach (var spin in spins) {
+                double value;
+                spin.Value.Angle=outputs!=null && outputs.TryGetValue(spin.Key,out value) ? value%360 : 0;
+            }
+        }
+    }
+
     internal sealed class RobotPreview : Grid
     {
         readonly PerspectiveCamera camera=new PerspectiveCamera { FieldOfView=46 };
@@ -131,21 +182,27 @@ namespace Studio
         Point3D target;
         Vector3D right,up;
         double azimuth=-.95, elevation=.48, distance=1;
-        readonly bool thumbnail;
+        readonly bool thumbnail,hubView;
         bool pan, fitting=true;
 
-        internal RobotPreview(bool thumbnail=false)
+        internal event Action CameraChanged;
+        internal readonly Viewport3D View=new Viewport3D { IsHitTestVisible=false };
+        internal PerspectiveCamera Lens { get { return camera; } }
+        internal RobotPreview(bool thumbnail=false,bool wiring=false,bool hub=false)
         {
             this.thumbnail=thumbnail;
+            hubView=hub;
             Background=new SolidColorBrush(Color.FromRgb(20,34,56));
             ClipToBounds=true;
-            var viewport=new Viewport3D { Camera=camera, IsHitTestVisible=false };
+            var viewport=View;
+            viewport.Camera=camera;
+            if (hub) { azimuth=-Math.PI/2; elevation=1.38; }
             Children.Add(viewport);
             var lights=new Model3DGroup();
             lights.Children.Add(new AmbientLight(Color.FromRgb(105,112,127)));
             lights.Children.Add(new DirectionalLight(Color.FromRgb(220,224,230),new Vector3D(.28,.55,-1)));
             viewport.Children.Add(new ModelVisual3D { Content=lights });
-            if (!thumbnail) viewport.Children.Add(axes);
+            if (!thumbnail && !wiring) viewport.Children.Add(axes);
             viewport.Children.Add(model);
             if (thumbnail) return;
             lights.Freeze();
@@ -155,12 +212,12 @@ namespace Studio
                 overlay.Children.Add(layer);
                 Children.Add(overlay);
             }
-            Children.Add(dimensions);
+            if (!wiring) Children.Add(dimensions);
             var fit=new Button { Content=Ui.Pick("适应模型","Fit model"),HorizontalAlignment=HorizontalAlignment.Right,
                 VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(10) };
             fit.Click+=delegate { Fit(); };
             Children.Add(fit);
-            Children.Add(new TextBlock { Foreground=Brushes.White,Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Bottom,
+            if (!wiring) Children.Add(new TextBlock { Foreground=Brushes.White,Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Bottom,
                 IsHitTestVisible=false,TextWrapping=TextWrapping.Wrap,
                 Text=Ui.Pick("X 红 · 前    Y 绿 · 左    Z 蓝 · 上\n左键旋转   右键平移   滚轮缩放   金色高亮选中部分",
                     "X red · forward    Y green · left    Z blue · up\nLeft orbit   Right pan   Wheel zoom   Gold selection") });
@@ -175,13 +232,8 @@ namespace Studio
                 if (!IsMouseCaptured) return;
                 var p=e.GetPosition(this);
                 var delta=p-last;
-                last=p; fitting=false;
-                if (pan) target+=(up*delta.Y-right*delta.X)*(distance*.849/Math.Max(1,ActualWidth));
-                else {
-                    azimuth-=delta.X*.007;
-                    elevation=Math.Max(-Math.PI/2,Math.Min(Math.PI/2,elevation+delta.Y*.007));
-                }
-                Camera();
+                last=p;
+                Drag(delta,pan);
             };
             MouseWheel+=delegate(object sender,MouseWheelEventArgs e) {
                 fitting=false;
@@ -191,10 +243,31 @@ namespace Studio
             Fit();
         }
 
-        internal void Display(Model3D scene,bool fit)
+        internal void Drag(Vector delta,bool panView)
+        {
+            fitting=false;
+            if (panView) target+=(up*delta.Y-right*delta.X)*(distance*.849/Math.Max(1,ActualWidth));
+            else {
+                azimuth-=delta.X*.007;
+                elevation=Math.Max(-Math.PI/2,Math.Min(Math.PI/2,elevation+delta.Y*.007));
+            }
+            Camera();
+        }
+
+        internal Point Project(Point3D anchor)
+        {
+            var v=anchor-camera.Position;
+            double depth=Vector3D.DotProduct(v,camera.LookDirection);
+            if (depth<=camera.NearPlaneDistance) return new Point(-1000,-1000);
+            double f=ActualWidth/(2*depth*Math.Tan(camera.FieldOfView*Math.PI/360));
+            return new Point(ActualWidth/2+f*Vector3D.DotProduct(v,right),ActualHeight/2-f*Vector3D.DotProduct(v,up));
+        }
+
+        internal void Display(Model3D scene,bool fit,Model3D solids=null)
         {
             model.Content=scene;
-            colliders.Content=selection.Content=null;
+            colliders.Content=solids;
+            selection.Content=null;
             Dimensions(scene.Bounds,fit);
         }
 
@@ -228,7 +301,7 @@ namespace Studio
             if (bounds.IsEmpty) bounds=new Rect3D(-.2,-.2,0,.4,.4,.25);
             target=new Point3D(bounds.X+bounds.SizeX/2,bounds.Y+bounds.SizeY/2,bounds.Z+bounds.SizeZ/2);
             double diameter=Math.Max(.001,new Vector3D(bounds.SizeX,bounds.SizeY,bounds.SizeZ).Length);
-            distance=(thumbnail ? 1.34 : 1.55)*diameter*Math.Max(1,ActualWidth/Math.Max(1,ActualHeight));
+            distance=(hubView ? 1.24 : thumbnail ? 1.34 : 1.55)*diameter*Math.Max(1,ActualWidth/Math.Max(1,ActualHeight));
             double length=.6*diameter;
             axes.Transform=new ScaleTransform3D(length,length,length);
             Camera();
@@ -244,6 +317,7 @@ namespace Studio
             camera.Position=target+eye*distance;
             camera.LookDirection=-eye;
             camera.UpDirection=up;
+            if (CameraChanged!=null) CameraChanged();
         }
     }
 }

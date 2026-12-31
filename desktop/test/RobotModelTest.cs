@@ -426,6 +426,9 @@ namespace Studio
                 Click(btn("EditSave"));
                 Click(btn("EditExit"));
                 Assert(studio.Editor.SavedStart[0]==80,"custom start lost");
+                var mounted=store.Load(studio.Models.Current,none);
+                WiringDriveTest.AddWheels(mounted);
+                store.Save(studio.Models.Current.Name,mounted,studio.Models.Current);
                 Click(btn("CurrentRobotModel"));
                 await Until(()=>page.IsEnabled && list.Items.Count==3,"pose library");
                 Click(command(built,"Select"));

@@ -16,19 +16,44 @@ import java.util.Objects;
 @SuppressWarnings("deprecation")
 final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     private final VirtualHardware.Bench bench;
-    private final Double ticksPerRevolution;
+    private final Double profileTicks;
+    private Double ticksPerRevolution;
+    private boolean directionSet, wired;
     private final Direction initialDirection;
     private Direction direction;
     private RunMode mode = RunMode.RUN_WITHOUT_ENCODER;
     private ZeroPowerBehavior zero = ZeroPowerBehavior.FLOAT;
     private boolean enabled = true;
-    private double shaftPower, velocity, ticks, travel;
-    private int target, tolerance;
+    private double shaftPower, velocity, ticks;
+    private int target, tolerance, encoderDirection = 1;
+    // Encoder zero and physical shaft travel are independent.
+    private double displacement;
 
+    synchronized void attach(int encoderDirection) {
+        this.encoderDirection = encoderDirection;
+        displacement = 0;
+    }
+
+    synchronized void wiring(Double resolution) {
+        wired = true;
+        ticksPerRevolution = resolution;
+        // Wiring has absorbed the old configuration direction. SDK overrides
+        // remain relative to the physical installation, including on remount.
+        if (!directionSet) direction = Direction.FORWARD;
+    }
+
+    synchronized void release() {
+        encoderDirection = 1;
+        ticksPerRevolution = profileTicks;
+        wired = false;
+        if (!directionSet) direction = initialDirection;
+    }
+    synchronized double displacement() { return displacement; }
+    Double configuredTicks() { return ticksPerRevolution; }
     VirtualMotor(String name, VirtualHardware.Bench bench, Double ticksPerRevolution, String configuredDirection) {
         super(name);
         this.bench = bench;
-        this.ticksPerRevolution = ticksPerRevolution;
+        this.ticksPerRevolution = profileTicks = ticksPerRevolution;
         try {
             initialDirection = configuredDirection == null ? Direction.FORWARD : Direction.valueOf(configuredDirection);
         } catch (IllegalArgumentException error) {
@@ -38,7 +63,6 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void advance(double seconds) {
-        travel = 0;
         double before = ticks;
         if (seconds == 0 || mode == RunMode.STOP_AND_RESET_ENCODER) return;
         double desired = enabled ? shaftPower * bench.maxTicksPerSecond() : 0;
@@ -55,14 +79,12 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
             ticks = target;
             velocity = 0;
         }
-        travel = (ticks - before) / bench.maxTicksPerSecond();
+        displacement += ticks - before;
     }
-
-    synchronized double normalizedTravel() { return travel; }
 
     private int sign() { return direction == Direction.REVERSE ? -1 : 1; }
 
-    @Override public synchronized void setDirection(Direction direction) { requireOpen(); this.direction = Objects.requireNonNull(direction); }
+    @Override public synchronized void setDirection(Direction direction) { requireOpen(); this.direction = Objects.requireNonNull(direction); directionSet = true; }
     @Override public synchronized Direction getDirection() { return direction; }
 
     @Override public synchronized void setPower(double power) {
@@ -87,8 +109,8 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         setPower(power);
     }
 
-    @Override public synchronized double getVelocity() { return sign() * velocity; }
-    @Override public synchronized int getCurrentPosition() { return sign() * (int) Math.round(ticks); }
+    @Override public synchronized double getVelocity() { return encoderDirection * sign() * velocity; }
+    @Override public synchronized int getCurrentPosition() { return encoderDirection * sign() * (int) Math.round(ticks); }
 
     private double ticksPerTurn() {
         if (ticksPerRevolution == null) throw unsupported("angular speed without configured ticksPerRevolution");
@@ -113,8 +135,8 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized RunMode getMode() { return mode; }
-    @Override public synchronized void setTargetPosition(int position) { requireOpen(); target = sign() * position; }
-    @Override public synchronized int getTargetPosition() { return sign() * target; }
+    @Override public synchronized void setTargetPosition(int position) { requireOpen(); target = encoderDirection * sign() * position; }
+    @Override public synchronized int getTargetPosition() { return encoderDirection * sign() * target; }
     @Override public synchronized void setTargetPositionTolerance(int tolerance) {
         requireOpen();
         if (tolerance < 0) throw new IllegalArgumentException("Negative target tolerance");
@@ -140,7 +162,8 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
         requireOpen();
         mode = RunMode.RUN_WITHOUT_ENCODER;
-        direction = initialDirection;
+        directionSet = false;
+        direction = wired ? Direction.FORWARD : initialDirection;
         zero = ZeroPowerBehavior.FLOAT;
         target = tolerance = 0;
         enabled = true;
@@ -150,7 +173,6 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     @Override public synchronized void close() {
         super.close();
         enabled = false;
-        travel = 0;
         shaftPower = velocity = 0;
     }
 

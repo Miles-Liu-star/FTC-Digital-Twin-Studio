@@ -62,7 +62,6 @@ namespace Studio
             Click("Done");
 
             var ports = Get<ItemsControl>("Ports");
-            var port = Get<ComboBox>("DevicePort");
             var name = Get<TextBox>("DeviceName");
             var apply = Get<Button>("Apply");
             var scene = Get<TextBox>("SceneTargets");
@@ -78,9 +77,7 @@ namespace Studio
             Add(0,"touch",2);
             name.Text = "limit";
             Add(1,"light",3);
-            port.SelectedIndex = 0;
-            Check(!apply.IsEnabled,"digital collision");
-            port.SelectedIndex = 1;
+            Check(apply.IsEnabled,"tree port assignment");
             Add(2,"switch");
             Add(3,"out");
             Field<ComboBox>("SignalMode").SelectedIndex = 1;
@@ -94,7 +91,7 @@ namespace Studio
             Category(5);
             Check(ports.Items.Count == 4,"I2C ports");
             Port(0);
-            Check(name.Text == "imu" && !port.IsEnabled && !Get<ComboBox>("DeviceKind").IsEnabled &&
+            Check(name.Text == "imu" && !Get<ComboBox>("DeviceKind").IsEnabled &&
                 Get<Button>("RemoveDevice").Visibility == Visibility.Collapsed,"built-in IMU protection");
             name.Text = "heading";
             Field<ComboBox>("ImuModel").SelectedIndex = 1;
@@ -103,9 +100,7 @@ namespace Studio
             Check(!apply.IsEnabled, "parallel IMU axes");
             Field<ComboBox>("usb").SelectedIndex = 2;
             Add(1,"tracking");
-            port.SelectedIndex = 0;
-            Check(!apply.IsEnabled,"Pinpoint on reserved port");
-            port.SelectedIndex = 1;
+            Check(apply.IsEnabled,"tree port assignment");
             Field<TextBox>("ticksPerMm","PodCalibration").Text = "20";
             Field<TextBox>("xOffsetMm","PodCalibration").Text = "-80.25";
             Field<ComboBox>("yReversed","PodCalibration").SelectedIndex = 1;

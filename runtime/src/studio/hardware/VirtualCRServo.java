@@ -25,6 +25,8 @@ final class VirtualCRServo extends VirtualDevice implements CRServo {
     }
     @Override public synchronized double getPower() { return direction == Direction.REVERSE ? -output : output; }
 
+    synchronized double output() { return output; }
+
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
         requireOpen();
         direction = Direction.FORWARD;

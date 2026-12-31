@@ -133,7 +133,13 @@ public final class RuntimeTest {
         System.out.println("PASS iterative Autonomous: init_loop, SDK clock, input edge, 250 ticks, self-stop, errors");
     }
 
+    private void mount() throws Exception {
+        send("collisions", "\"bodies\":null,\"wiringSpec\":"+Main.JSON.toJson(studio.hardware.WheelFixture.model()),frame==null ? "IDLE" : frame.get("state").getAsString());
+    }
+
     private void stationReset() throws Exception {
+        send("reset", "", "IDLE");
+        mount();
         send("reset", "", "IDLE");
         var baseline = frame;
         check(frame.get("tick").getAsLong() == 0 && frame.get("time").getAsDouble() == 0
@@ -171,6 +177,7 @@ public final class RuntimeTest {
     }
 
     private void probe() throws Exception {
+        mount();
         init("fixture.MotionFeedback");
         telemetry("Studio · Telemetry probe");
         telemetry("State : INIT");

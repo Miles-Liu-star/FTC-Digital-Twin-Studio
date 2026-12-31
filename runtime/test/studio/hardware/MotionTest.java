@@ -23,6 +23,7 @@ public final class MotionTest {
 
     private MotionTest(Path config) throws Exception {
         robot = new VirtualHardware(config);
+        robot.installPartWiring(WheelFixture.model());
         var map = robot.hardwareMap();
         fl = map.get(DcMotorEx.class, "lf");
         bl = map.get(DcMotorEx.class, "lb");
@@ -52,6 +53,70 @@ public final class MotionTest {
         br.setPower(backRight);
     }
 
+    private void differential(boolean rotate) {
+        var spec=WheelFixture.model();
+        var wheels=spec.drivetrain().wheels();
+        var pair=new WheelDrive.Wheel[]{wheels[0],wheels[2]};
+        var drive=new WheelDrive.Spec("base",pair,true,"Differential");
+        robot.installPartWiring(new PartWiring.Spec(new PartWiring.Binding[]{spec.bindings()[0],spec.bindings()[2]},drive));
+        powers(rotate ? -1 : 1,-1,1,-1);
+        robot.advance(.1);
+        double mm=Math.toRadians(-((VirtualMotor)fr).displacement()*360/WheelFixture.TICKS)*WheelFixture.RADIUS;
+        check(mm>0,"missing differential travel");
+        double turn=rotate ? 2*mm/320 : 0;
+        near(turn,pose().headingRad(),1e-9);
+        near(rotate ? 160*turn*Math.sin(turn/2) : mm,pose().xMm(),1e-8);
+        near(-160*turn*Math.cos(turn/2),pose().yMm(),1e-8);
+        var parked=pose();
+        pair[0]=null;
+        robot.installPartWiring(new PartWiring.Spec(spec.bindings(),drive));
+        robot.advance(.02);
+        check(parked.equals(pose()),"partial differential drive moved");
+        robot.stop();
+    }
+
+    private void interlocks() {
+        var spec = WheelFixture.model();
+        powers(1,1,1,1);
+        robot.installPartWiring(new PartWiring.Spec(spec.bindings(),null));
+        robot.advance(.1);
+        check(fl.getCurrentPosition()>0 && pose().xMm()==0, "four bindings inferred a drive");
+        robot.installPartWiring(new PartWiring.Spec(spec.bindings(),
+                new WheelDrive.Spec("base",spec.drivetrain().wheels(),false)));
+        robot.advance(.1);
+        check(pose().xMm()==0, "disabled drivetrain moved");
+        var bad=WheelFixture.model();
+        bad.bindings()[0]=new PartWiring.Binding("wheel-0","DcMotorEx/lf","DcMotor",-1,
+                true,"binding-0","LF",1,false,415d);
+        robot.installPartWiring(bad);
+        robot.advance(.1);
+        check(pose().xMm()==0, "wrong-case registration accepted");
+        var swapped=WheelFixture.model();
+        swapped.drivetrain().wheels()[1]=spec.drivetrain().wheels()[0];
+        robot.installPartWiring(swapped);
+        robot.advance(.1);
+        check(pose().xMm()==0, "duplicated wheel accepted");
+        robot.installPartWiring(spec);
+        robot.advance(.1);
+        check(pose().xMm()>0,"shaft travel lost");
+        var held=pose();
+        fl.setMode(com.qualcomm.robotcore.hardware.DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        robot.advance(.02);
+        check(pose().xMm()>held.xMm(),"encoder zero jumped backwards");
+        fl.setMode(com.qualcomm.robotcore.hardware.DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        fl.setPower(1);
+        held=pose();
+        robot.installPartWiring(WheelFixture.model());
+        robot.advance(.02);
+        check(pose().xMm()>held.xMm(),"new wheel mount not active");
+        check(robot.unregister("rb"),"remove motor");
+        var parked=pose();
+        robot.advance(.02);
+        check(parked.equals(pose()),"removed motor left active drive");
+        robot.stop();
+        System.out.println("PASS explicit drive gates, exact name, duplicate wheel, independent encoder zero, live remount and removal");
+    }
+
     private void translation(boolean strafe) {
         robot.advance(0.02);
         odo.setPosition(new Pose2D(MM, 120, -50, DEGREES, 90));
@@ -63,8 +128,7 @@ public final class MotionTest {
         robot.advance(0.1);
         // At one response time the shaft travels much less than the target speed times dt.
         var config = robot.profile().getAsJsonObject();
-        double speed = config.getAsJsonObject("drive")
-                .get(strafe ? "strafeInchesPerSecond" : "forwardInchesPerSecond").getAsDouble() * 25.4;
+        double mmPerTick = 2*Math.PI*WheelFixture.RADIUS/WheelFixture.TICKS;
         double maxTicks = config.getAsJsonObject("testBench").get("maxTicksPerSecond").getAsDouble();
         int ticks = bl.getCurrentPosition();
         check(ticks > 0 && ticks < 0.1 * maxTicks, "wheel travel equals command or zero");
@@ -72,7 +136,7 @@ public final class MotionTest {
         near(ticks, fr.getCurrentPosition(), 0);
         near(sign * ticks, br.getCurrentPosition(), 0);
         double distance = strafe ? pose().yMm() : pose().xMm();
-        near(ticks * speed / maxTicks, distance, speed / maxTicks * 0.501);
+        near(ticks * mmPerTick, distance, mmPerTick * 0.501);
         near(0, strafe ? pose().xMm() : pose().yMm(), 1e-8);
         near(0, pose().headingRad(), 1e-8);
         // SDK bulk data is cached until update. Motion rotates into the sensor's own frame.
@@ -128,7 +192,7 @@ public final class MotionTest {
         robot.advance(0.1);
         var angles = imu.getRobotYawPitchRollAngles();
         double yaw = angles.getYaw(RADIANS), pitch = angles.getPitch(RADIANS), roll = angles.getRoll(RADIANS);
-        check(yaw > 0 && yaw < 0.1, "expected partial counterclockwise turn");
+        check(yaw > 0 && yaw < 0.1 * 2800 * 2*Math.PI*WheelFixture.RADIUS/WheelFixture.TICKS/320, "expected partial counterclockwise turn");
         near(yaw, pose().headingRad(), 1e-7);
         near(0, pose().xMm(), 1e-7);
         near(0, pose().yMm(), 1e-7);
@@ -173,6 +237,10 @@ public final class MotionTest {
 
     public static void main(String[] args) throws Exception {
         Path config = Path.of(args[0]);
+        new MotionTest(config).differential(false);
+        new MotionTest(config).differential(true);
+        System.out.println("PASS explicit differential drive, offset axle, straight, turn and missing left wheel");
+        new MotionTest(config).interlocks();
         new MotionTest(config).translation(false);
         new MotionTest(config).translation(true);
         new MotionTest(config).turn(false);

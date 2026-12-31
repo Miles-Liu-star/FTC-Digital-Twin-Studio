@@ -26,7 +26,7 @@ public final class MotionFeedback extends OpMode {
                 RevHubOrientationOnRobot.LogoFacingDirection.UP, RevHubOrientationOnRobot.UsbFacingDirection.FORWARD))))
             throw new IllegalStateException("IMU initialization failed");
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "odo");
-        pinpoint.setOffsets(-50, 100, DistanceUnit.MM);
+        pinpoint.setOffsets(-50, -100, DistanceUnit.MM);
         pinpoint.setEncoderDirections(direction(true), direction(true));
         publish("INIT");
     }

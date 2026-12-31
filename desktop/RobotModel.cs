@@ -74,6 +74,8 @@ namespace Studio
         public string ModelId, DisplayName;
         public bool Imported;
         public List<RobotNode> Nodes;
+        public DrivetrainConfig Drivetrain;
+        public List<ActuatorBinding> Bindings=new List<ActuatorBinding>();
         // Missing on Stage 1 manifests. An empty list selects the built-in chassis.
         public CollisionModel Collisions = new CollisionModel();
         internal string Revision;
@@ -97,7 +99,8 @@ namespace Studio
         {
             var copy = new RobotModel { Version=Version, Units=Units, Selected=Selected, Revision=Revision,
                 ModelId=ModelId, DisplayName=DisplayName, Imported=Imported, Nodes=Nodes.Select(n=>n.Copy()).ToList(),
-                Collisions=Collisions.Copy() };
+                Drivetrain=Drivetrain==null ? null : Drivetrain.Copy(),
+                Bindings=Bindings.Select(b=>b.Copy()).ToList(), Collisions=Collisions.Copy() };
             foreach (var pair in Assets) copy.Assets.Add(pair.Key,pair.Value);
             return copy;
         }
@@ -114,6 +117,17 @@ namespace Studio
             return set;
         }
 
+        internal Matrix3D World(string id)
+        {
+            var result=Matrix3D.Identity;
+            while (id!=null) {
+                var node=Find(id);
+                result.Append(node.Local());
+                id=node.Parent;
+            }
+            return result;
+        }
+
         internal void Remove(string id)
         {
             var parent = Find(id).Parent;
@@ -128,6 +142,16 @@ namespace Studio
         {
             var ids = new HashSet<string>(Nodes.Select(n=>n.Id));
             Collisions.Bodies.RemoveAll(c=>!ids.Contains(c.NodeId));
+            Bindings.RemoveAll(b=>!ids.Contains(b.NodeId));
+            if (Drivetrain!=null) {
+                if (!ids.Contains(Drivetrain.ChassisId)) Drivetrain.ChassisId=null;
+                foreach (var w in Drivetrain.Wheels) {
+                    if (w.NodeId==null || Nodes.Any(n=>n.Id==w.NodeId && n.Parent==Drivetrain.ChassisId)) continue;
+                    w.NodeId=w.BindingId=null;
+                    Drivetrain.Enabled=false;
+                }
+                Wiring.SyncWheels(this);
+            }
             var used = new HashSet<string>(Nodes.Select(n=>n.Asset));
             foreach (string key in Assets.Keys.Where(k=>!used.Contains(k)).ToList()) Assets.Remove(key);
         }
@@ -170,6 +194,18 @@ namespace Studio
             CadMesh.Budget(cost);
             Require(Collisions!=null,Ui.Pick("碰撞清单损坏","Damaged collision manifest"));
             Collisions.Validate(map);
+            var ids=new HashSet<string>(map.Keys.Concat(Collisions.Bodies.Select(c=>c.Id)));
+            Require(Bindings!=null && Bindings.Count<Nodes.Count,Ui.Pick("绑定清单无效","Invalid binding list"));
+            var unbound=new HashSet<string>(Nodes.Where(n=>n.Parent!=null).Select(n=>n.Id));
+            var devices=new HashSet<string>();
+            var names=new HashSet<string>();
+            foreach (var binding in Bindings) {
+                Require(binding!=null && ids.Add(binding.Id) && unbound.Remove(binding.NodeId) &&
+                    (!binding.Enabled || devices.Add(binding.DeviceId) && names.Add(binding.HardwareName)),
+                    Ui.Pick("每个零件和驱动设备只能连接一次","Choose a distinct part and actuator"));
+                binding.Validate();
+            }
+            if (Drivetrain!=null) Drivetrain.Validate();
         }
     }
 }

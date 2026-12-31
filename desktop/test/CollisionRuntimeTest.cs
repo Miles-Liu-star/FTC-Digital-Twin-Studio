@@ -93,10 +93,12 @@ namespace Studio
         internal static async Task Run(string[] args)
         {
             var model=Assembly();
+            WiringDriveTest.AddWheels(model);
+            var wiringSpec=WiringProtocol.Encode(model);
             var geometry=CollisionScene.Runtime(model);
             var folder=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"desktop-check")).FullName;
             using (var client=new SimulationRuntime(args[0],args[1],args[2],args[3],null,null)) {
-                await client.ChangeCollision(geometry,null);
+                await client.ChangeCollision(geometry,null,wiringSpec);
                 await Send(client,"init");
                 await Send(client,"start");
                 Reply blocked=null;
@@ -106,7 +108,7 @@ namespace Studio
                 model.Collisions.Bodies[0].Position[1]=-6;
                 bool wrote=false;
                 try {
-                    await client.ChangeCollision(CollisionScene.Runtime(model),()=>wrote=true);
+                    await client.ChangeCollision(CollisionScene.Runtime(model),()=>wrote=true,wiringSpec);
                     throw new Exception("overlap accepted");
                 } catch (InvalidDataException) { Check(!wrote,"overlap persisted"); }
                 try {
@@ -121,14 +123,18 @@ namespace Studio
                 await client.ChangeCollision(null,null);
                 var released=await Send(client,"status");
                 Check(released.tick==after.tick && released.pose.xMm==after.pose.xMm,"default teleported");
+                // Sample while MotionFeedback still commands forward power.
+                for (int i=0;i<4;i++) released=await Send(client,"step");
+                Check(released.hardware["lf"].power>0 && released.pose.xMm==after.pose.xMm && released.bindingTargets.Count==0,"default still moving");
+                await client.ChangeCollision(null,null,wiringSpec);
                 for (int i=0;i<20;i++) released=await Send(client,"step");
-                Check(released.pose.xMm>after.pose.xMm+25 && released.telemetry.Length>0,"default geometry still blocked");
+                Check(released.pose.xMm>after.pose.xMm+25 && released.telemetry.Length>0,"default geometry still blocked "+after.pose.xMm+" -> "+released.pose.xMm);
                 await Send(client,"stop");
                 client.Recording.Save(Path.Combine(folder,"collisions.jsonl"));
                 Console.WriteLine("PASS five shapes, preview vertices, hidden fit, overlap and I/O rollback, motion feedback, live default. X {0:F3} -> {1:F3} mm",
                     after.pose.xMm,released.pose.xMm);
                 await Send(client,"reset");
-                await client.ChangeCollision(geometry,null);
+                await client.ChangeCollision(geometry,null,wiringSpec);
                 await Send(client,"reset");
                 var apply=await client.Send("apply",new {cmd="apply",config=args[3]});
                 Check(apply.state=="IDLE","apply");

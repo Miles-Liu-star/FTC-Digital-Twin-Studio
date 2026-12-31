@@ -23,7 +23,7 @@ namespace Studio
         readonly Func<string, bool> confirm;
         readonly Action changed;
         readonly ListBox issues;
-        readonly ComboBox type, owner, port, direction;
+        readonly ComboBox type;
         readonly TextBox deviceName, hubName, fileName;
         RobotProfile draft;
         RobotHub hub;
@@ -57,13 +57,9 @@ namespace Studio
             editor = Get<DockPanel>("Editor");
             issues = Get<ListBox>("Issues");
             type = Get<ComboBox>("DeviceKind");
-            owner = Get<ComboBox>("DeviceHub");
-            port = Get<ComboBox>("DevicePort");
-            direction = Get<ComboBox>("MotorDirection");
             deviceName = Get<TextBox>("DeviceName");
             hubName = Get<TextBox>("HubName");
             fileName = Get<TextBox>("FileName");
-            direction.ItemsSource = new[] { "FORWARD", "REVERSE" };
             BindFiles();
             BindDevices();
             BindSensors();
@@ -267,22 +263,6 @@ namespace Studio
                 Edit(true);
                 deviceName.Focus();
             };
-            owner.SelectionChanged += delegate {
-                if (syncing || device == null || BuiltIn || owner.SelectedItem == null) return;
-                hub = device.Hub = (RobotHub)owner.SelectedItem;
-                Edit(true);
-            };
-            port.SelectionChanged += delegate {
-                if (syncing || device == null || BuiltIn || port.SelectedIndex < 0) return;
-                slot = port.SelectedIndex;
-                device.SetPort(slot);
-                Edit(true);
-            };
-            direction.SelectionChanged += delegate {
-                if (syncing || device == null || direction.SelectedIndex < 0) return;
-                device.Direction = (string)direction.SelectedItem;
-                Edit(false);
-            };
             Btn("RemoveDevice").Click += delegate { Remove(); };
         }
 
@@ -432,18 +412,8 @@ namespace Studio
             Label("BusAddress").Visibility = Show(bank == "I2C" && device != null);
             if (bank == "I2C" && device != null)
                 Label("BusAddress").Text = "I2C Bus " + Value(device.Wiring, "bus") + Ui.Pick("   ·   固定 7 位地址 ", "   ·   Fixed 7-bit address ") + device.AddressText;
-            owner.ItemsSource = draft.Hubs.ToArray();
-            owner.SelectedItem = device == null ? hub : device.Hub;
-            port.ItemsSource = Enumerable.Range(0, SensorCatalog.Count(bank)).ToArray();
-            port.SelectedItem = slot;
-            owner.IsEnabled = port.IsEnabled = device != null && !BuiltIn;
-            Get<StackPanel>("DirectionField").Visibility = Show(motor && device != null);
-            direction.SelectedItem = device == null ? null : device.Direction;
             Btn("RemoveDevice").Visibility = Show(device != null && !BuiltIn);
-            Label("Support").Text = device == null ? Ui.Pick("空闲端口 · 请先选择设备类型", "Free port · Select device type") :
-                device.Kind == "Servo" ? Ui.Pick("标准舵机 · 与连续旋转舵机共用 PWM 端口。", "Standard servo · Shares PWM ports with CR servos.") :
-                device.Kind == "CRServo" ? Ui.Pick("支持功率与方向指令，未模拟实体转速。", "Power and direction supported. Speed is not simulated.") :
-                !actuator ? SensorCatalog.Support(device.Kind) : Ui.Pick("已支持仿真", "Simulated");
+            Label("Support").Text = device == null || actuator ? "" : SensorCatalog.Support(device.Kind);
             SensorInspector();
         }
 
@@ -474,7 +444,6 @@ namespace Studio
                 Title = device == null ? Ui.Pick("＋  添加设备", "＋  Add device") : String.IsNullOrWhiteSpace(device.Name) ? Ui.Pick("待命名", "Unnamed") : device.Name;
                 Status = error ? Ui.Pick("错误", "Error") : device == null ? Ui.Pick("空闲", "Free") : device.Hub == null ? Ui.Pick("未接线", "Unwired") : Ui.Pick("已配置", "Configured");
                 Accent = error ? "#BB0B28" : device == null ? "#62696C" : "#006956";
-                if (device != null && bank == "Motor") Detail = device.Direction;
                 if (bank == "I2C" || bank == "Digital" || bank == "AnalogInput") {
                     if (device != null && device.Kind == "IMU") Kind = "IMU · " + SensorCatalog.Model(device.Hub);
                     if (bank == "I2C") {

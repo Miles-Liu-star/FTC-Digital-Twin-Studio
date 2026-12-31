@@ -189,7 +189,7 @@ namespace Studio
             Click("StationInit");
             await Wait(() => Get<Button>("StationStart").IsEnabled, "INIT " + probe);
             if (name == "Flywheel")
-                Check(Get<TextBox>("StationTelemetry").Text.Contains("Direction : REVERSE"), "Lost direction");
+                Check(Get<TextBox>("StationTelemetry").Text.Contains("Direction : FORWARD"), "Lost direction");
             Click("StationStart");
             await Wait(() => Get<TextBox>("StationTelemetry").Text.Contains(name + " : ") &&
                 Get<ItemsControl>("Motors").Items.Cast<DeviceRow>().Any(m =>
@@ -264,22 +264,15 @@ namespace Studio
             Category(0);
             Check(Get<ItemsControl>("Ports").Items.Count == 4, "Missing motor ports");
             Add(0, "shooter0");
-            Get<ComboBox>("MotorDirection").SelectedIndex = 1;
-            var ticks = Field<TextBox>("ticksPerRevolution");
-            Check(ticks.Text == "", "Invented motor encoder resolution");
-            ticks.Text = "-1";
-            Check(!Get<Button>("Save").IsEnabled, "Accepted invalid motor encoder resolution");
-            ticks.Clear();
-            Check(Get<Button>("Save").IsEnabled, "Optional motor resolution became mandatory");
+            Check(!Descendants<FrameworkElement>(Get<Grid>("DeviceFields")).Any(e=>
+                new[]{"DeviceHub","DevicePort","MotorDirection","ticksPerRevolution"}.Contains(e.Name)),"unexpected device setting");
             Add(1, "shooter1");
             Category(1);
             Check(Get<ItemsControl>("Ports").Items.Count == 6, "Missing PWM ports");
             Add(0, "grip");
             Category(2);
             Add(1, "roller");
-            Get<ComboBox>("DevicePort").SelectedIndex = 0;
-            Check(!Get<Button>("Apply").IsEnabled, "CR Servo collision was accepted");
-            Get<ComboBox>("DevicePort").SelectedIndex = 1;
+            Check(Get<Button>("Apply").IsEnabled, "PWM port selection");
             UpTo("Hub List");
             Click("AddHub");
             Get<TextBox>("HubName").Text = "Auxiliary";
@@ -304,16 +297,7 @@ namespace Studio
             Category(0);
             Snapshot(folder, "motors.png");
             Port(1);
-            Get<ComboBox>("DevicePort").SelectedIndex = 0;
-            Check(!Get<Button>("Apply").IsEnabled && Get<ListBox>("Issues").Items.Cast<ProfileIssue>()
-                .Any(i => i.Severity == "Error" && i.Device != null), "Motor conflict was accepted");
-            Snapshot(folder, "configure-conflict.png");
-            var issues = Get<ListBox>("Issues");
-            issues.SelectedItem = issues.Items.Cast<ProfileIssue>().First(i => i.Device.Name == "shooter0");
-            Check(Get<TextBox>("DeviceName").Text == "shooter0", "Validation link did not select shooter0");
-            issues.SelectedItem = issues.Items.Cast<ProfileIssue>().First(i => i.Device.Name == "shooter1");
-            Check(Get<TextBox>("DeviceName").Text == "shooter1", "Validation link did not select shooter1");
-            Get<ComboBox>("DevicePort").SelectedIndex = 1;
+            Check(Get<TextBox>("DeviceName").Text=="shooter1","motor port 1");
             await Apply("shooter0");
             await RunProbe("ShooterProbe", "shooter0", 0.25);
             await Edit();
@@ -352,7 +336,7 @@ namespace Studio
             await ReopenSensors(copy,folder);
             Check(File.ReadAllBytes(copy[3]).SequenceEqual(File.ReadAllBytes(args[3])) &&
                   File.ReadAllBytes(copy[4]).SequenceEqual(File.ReadAllBytes(args[4])), "Modified original profiles");
-            Console.WriteLine("PASS WPF Configure Robot: two Hubs, conflict navigation, rename, live stop, apply, desktop restart and SDK motor feedback");
+            Console.WriteLine("PASS WPF Configure Robot: two Hubs, tree ports, rename, live stop, apply, desktop restart and SDK motor feedback");
         }
 
         public static async Task Reopen(string[] args)

@@ -91,6 +91,7 @@ final class SensorTest {
         Files.writeString(file,config.toString());
         var robot = new VirtualHardware(file);
         var map = robot.hardwareMap();
+        robot.installPartWiring(studio.hardware.WheelFixture.model());
         var touch = map.get(TouchSensor.class,"limit");
         var analog = map.get(AnalogInput.class,"near");
         var color = map.get(RevColorSensorV3.class,"color");

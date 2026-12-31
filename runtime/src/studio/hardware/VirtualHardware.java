@@ -34,7 +34,7 @@ public final class VirtualHardware {
     private record Config(Map<String, Registry.Hub> hubInfo,
                           Bench testBench, List<Motor> motors, List<String> servos, List<String> crServos, List<String> imus,
                           List<String> hubs, Map<String, Registry.Connection> connections, List<Pinpoint> pinpoints,
-                          PlanarDrive.Config drive, List<SensorSpec> sensors, List<Scene.Target> scene) {}
+                          PlanarDrive.Terrain drive, List<SensorSpec> sensors, List<Scene.Target> scene) {}
 
     record Bench(double maxTicksPerSecond, double responseSeconds, double brakeSeconds, double coastSeconds) {
         void validate() {
@@ -46,6 +46,7 @@ public final class VirtualHardware {
     }
 
     private Registry registry;
+    private PartWiring wiring;
     private PlanarDrive drive;
     private Scene scene;
     private boolean stopped;
@@ -192,14 +193,15 @@ public final class VirtualHardware {
         for (String name : wires.keySet()) {
             if (!devices.containsKey(name)) throw new IllegalArgumentException("Unknown connection " + name);
         }
-        var nextDrive = new PlanarDrive(config.drive, devices);
-        var initial = nextDrive.advance();
+        var nextDrive = new PlanarDrive(config.drive);
+        var initial = nextDrive.stationary();
         for (var entry : next.entries()) {
             if (entry.implementation() instanceof VirtualImu imu) imu.sample(initial, 0);
             if (entry.implementation() instanceof SensorSpec.Probe probe)
                 probe.sample(nextScene.observe(nextDrive.pose(), probe.spec()));
         }
         if (registry != null) stop();
+        wiring = null;
         scene = nextScene;
         drive = nextDrive;
         stopped = false;
@@ -236,9 +238,22 @@ public final class VirtualHardware {
         var hubs = profile.getAsJsonObject().get("hubs");
         return hubs == null || hubs.isJsonNull() ? 0 : hubs.getAsJsonArray().size();
     }
-    public boolean unregister(String name) { return registry.unregister(name); }
+    public boolean unregister(String name) {
+        var device = wiring == null ? null : registry.devices().get(name);
+        if (!registry.unregister(name)) return false;
+        if (device != null) wiring.removed(device);
+        return true;
+    }
     public Map<String, HardwareDevice> devices() { return registry.devices(); }
     public List<?> reports() { return registry.reports(); }
+    private record Actuator(String id, String name, String type, Double ticksPerRevolution) {}
+    public List<?> actuators() {
+        return registry.entries().stream().filter(e ->
+                (e.implementation() instanceof VirtualMotor || e.implementation() instanceof VirtualServo ||
+                 e.implementation() instanceof VirtualCRServo))
+                .map(e -> new Actuator(e.id(),e.name(),e.type(),
+                        e.implementation() instanceof VirtualMotor motor ? motor.configuredTicks() : null)).toList();
+    }
     public int unsupportedCount() {
         return registry.entries().stream().mapToInt(e -> e.implementation().unsupportedCount()).sum();
     }
@@ -246,13 +261,72 @@ public final class VirtualHardware {
     /** Exact configuration loaded at init, even if the file is edited during a run. */
     public JsonElement profile() { return profile.deepCopy(); }
 
+    public void installPartWiring(PartWiring.Spec spec) {
+        var next = spec == null ? null : new PartWiring(spec, registry);
+        attach(next);
+    }
+
+    private void attach(PartWiring next) {
+        if (wiring != null) wiring.detach();
+        wiring = next;
+        if (next != null && !stopped) next.attach();
+    }
+
+    // Collider points already include the full part hierarchy, in robot millimetres.
+    public record Model(PartWiring.Spec spec, double[][] bodies) {
+        public FieldCollision install(VirtualHardware hw, double[] start, boolean probe) {
+            PartWiring next = spec == null || hw == null ? null : new PartWiring(spec, hw.registry);
+            FieldCollision field;
+            if (bodies == null) field = FieldCollision.BIOBUZZ;
+            else if (bodies.length == 0) throw new IllegalArgumentException("No enabled colliders");
+            else field = FieldCollision.custom(bodies);
+            if (field.overlapsOrigin()) throw new IllegalArgumentException("Collider overlaps the field at the reset pose");
+            if (hw == null) return field;
+            if (probe) {
+                if (field.overlaps(hw.drive.pose())) throw new IllegalArgumentException("Collider overlaps the field at the current pose");
+            } else {
+                if (!hw.initializeDrive(field, start))
+                    throw new IllegalArgumentException("Collider overlaps the field at the current or selected pose");
+                hw.attach(next);
+            }
+            return field;
+        }
+    }
+
+    public void reportPartWiring(Map<String, Object> frame) {
+        if (wiring != null) wiring.report(frame);
+        frame.put("drivetrain", wiring == null ? "UNCONFIGURED" : wiring.drivetrain.status());
+        var targets = wiring == null ? Map.<String,String>of() : wiring.targets();
+        frame.put("bindingTargets", targets);
+        frame.put("unbound", registry.entries().stream().filter(e -> e.implementation() instanceof VirtualMotor ||
+                e.implementation() instanceof VirtualServo || e.implementation() instanceof VirtualCRServo)
+                .map(Registry.Entry::name).filter(name -> !targets.containsKey(name)).toList());
+    }
+
+    /** Called only on an isolated registration. Exercise the same SDK and step path as an OpMode. */
+    public void testBinding(String id, PartWiring.Spec spec, Map<String,Object> result) {
+        for (var binding : spec.bindings()) {
+            if (!id.equals(binding.id()) || !binding.enabled() ||
+                    !binding.nodeId().equals(wiring.targets().get(binding.hardwareName()))) continue;
+            var device = hardwareMap().get(binding.hardwareName());
+            if (device instanceof VirtualServo servo) servo.setPosition(.75);
+            else if (device instanceof VirtualCRServo cr) cr.setPower(.5);
+            else ((VirtualMotor)device).setPower(.5);
+            for (int i=0; i<10; i++) advance(.02);
+            reportPartWiring(result);
+            result.put("hardware", snapshot());
+            return;
+        }
+        throw new IllegalArgumentException("Missing, disabled or conflicting binding");
+    }
+
     public void advance(double seconds) {
         if (!Double.isFinite(seconds) || seconds < 0) {
             throw new IllegalArgumentException("Step duration must be finite and nonnegative");
         }
         if (stopped || seconds == 0) return;
         for (var entry : registry.entries()) entry.implementation().advance(seconds);
-        var motion = drive.advance();
+        var motion = wiring == null ? drive.stationary() : wiring.drivetrain.advance(drive);
         for (var entry : registry.entries()) {
             if (entry.implementation() instanceof VirtualImu imu) imu.sample(motion, seconds);
             if (entry.implementation() instanceof SensorSpec.Probe probe)
@@ -266,7 +340,7 @@ public final class VirtualHardware {
     public boolean initializeDrive(FieldCollision candidate, double[] start) {
         if (!drive.initialize(candidate, start)) return false;
         if (start != null) {
-            var initial = drive.advance();
+            var initial = drive.stationary();
             for (var entry : registry.entries()) {
                 if (entry.implementation() instanceof VirtualImu imu) imu.sample(initial, 0);
                 if (entry.implementation() instanceof SensorSpec.Probe probe)
@@ -277,7 +351,6 @@ public final class VirtualHardware {
     }
 
     public Object pose() { return drive.pose(); }
-    public boolean installCollision(FieldCollision candidate) { return drive.install(candidate); }
 
     /** Static geometry is sent once per registration, never as a source of SDK readings. */
     public Object sceneLayout() {
@@ -293,6 +366,7 @@ public final class VirtualHardware {
     public void stop() {
         if (stopped) return;
         stopped = true;
+        if (wiring != null) wiring.detach();
         for (var entry : registry.entries()) entry.implementation().close();
     }
 

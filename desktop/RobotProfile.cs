@@ -67,8 +67,6 @@ namespace Studio
         // after the operator explicitly opens the proposed wiring.
         internal int DeclaredHubCount { get { return Legacy ? Items(original, "hubs", true).Count : Hubs.Count; } }
         readonly Json original;
-        readonly Dictionary<string, RobotDevice> wheels = new Dictionary<string, RobotDevice>();
-        static readonly string[] WheelKeys = { "frontLeft", "backLeft", "frontRight", "backRight" };
 
         RobotProfile(Json document) { original = document; }
 
@@ -188,13 +186,6 @@ namespace Studio
             if (!result.IsEmpty && !data.ContainsKey("sensorVersion") && !data.ContainsKey("sensors")) result.MigrateSensors();
             if (Field(data, "testBench") == null && !result.Devices.Any(d => d.Kind == "Motor"))
                 data["testBench"] = SyntheticBench();
-            if (Field(data, "drive") != null) {
-                var drive = ObjectField(data, "drive");
-                foreach (var key in WheelKeys) {
-                    string motor = Field(ObjectField(drive, key), "name") as string;
-                    result.wheels[key] = result.Devices.FirstOrDefault(d => d.Kind == "Motor" && d.Name == motor);
-                }
-            }
             return result;
         }
 
@@ -266,7 +257,6 @@ namespace Studio
                 Hub = device != null ? device.Hub : hub };
         }
 
-        bool DriveRemoved { get { return wheels.Values.Any(d => d != null && !Devices.Contains(d)); } }
 
         public List<ProfileIssue> Validate()
         {
@@ -314,15 +304,12 @@ namespace Studio
             var bench = Field(original, "testBench") as Json;
             if (bench == null || new[] { "maxTicksPerSecond", "responseSeconds", "brakeSeconds", "coastSeconds" }
                 .Any(key => !Number(bench, key, true))) issues.Add(Error(Ui.Pick("testBench 缺少有效的虚拟电机运动参数。", "Invalid testBench motor parameters.")));
-            if (wheels.Count != 0) {
-                var drive = ObjectField(original, "drive");
-                if (wheels.Values.Any(d => d == null || d.Kind != "Motor") || wheels.Values.Distinct().Count() != 4)
-                    issues.Add(Error(Ui.Pick("drive 需要四个不同的已配置电机。", "Drive requires four distinct motors.")));
-                else if (DriveRemoved)
-                    issues.Add(new ProfileIssue { Severity = "Warning", Message = Ui.Pick("已移除底盘电机，保存时将移除 drive 运动模型。", "Drive removed on save because a motor was removed.") });
-                else if (!Number(drive, "forwardInchesPerSecond", true) || !Number(drive, "strafeInchesPerSecond", true)
-                    || new[] { "gradeX", "gradeY" }.Any(key => drive.ContainsKey(key) && !Number(drive, key, false)))
-                    issues.Add(Error(Ui.Pick("drive 的运动速度或坡度无效。", "Invalid drive speed or slope.")));
+            if (Field(original,"drive")!=null) {
+                var grade=ObjectField(original,"drive");
+                if (new[] { "gradeX","gradeY" }.Any(k=>grade.ContainsKey(k) && !Number(grade,k,false)))
+                    issues.Add(Error(Ui.Pick("坡度无效。","Invalid terrain slope.")));
+                if (grade.ContainsKey("frontLeft")) issues.Add(new ProfileIssue { Severity="Warning",
+                    Message=Ui.Pick("旧底盘映射已忽略，保存时移除。请在模型中配置车轮。","Legacy drive ignored and removed on save. Configure wheels on the model.") });
             }
             if (Legacy && !IsEmpty) issues.Add(new ProfileIssue { Severity = "Warning",
                 Message = Ui.Pick("旧配置中缺少的接线已按虚拟端口建议分配，保存前请核对。此分配不代表实车接线。", "Verify suggested ports against your robot before saving.") });
@@ -359,7 +346,8 @@ namespace Studio
                 var details = new Json(d.Details);
                 details["name"] = d.Name;
                 if (d.Kind == "Motor") {
-                    details["direction"] = d.Direction;
+                    // Retain legacy metadata for unassigned devices. New settings belong to a model.
+                    if (details.ContainsKey("direction") || d.Direction=="REVERSE") details["direction"] = d.Direction;
                     motors.Add(details);
                 } else if (d.Kind == "Pinpoint") pinpoints.Add(details);
                 else if (SensorCatalog.IsProbe(d.Kind)) { details["kind"] = d.Kind; sensors.Add(details); }
@@ -372,15 +360,12 @@ namespace Studio
             result["pinpoints"] = pinpoints;
             result["sensorVersion"] = 1;
             result["sensors"] = sensors;
-            if (DriveRemoved) result.Remove("drive");
-            else if (wheels.Count != 0) {
-                var drive = new Json(ObjectField(original, "drive"));
-                foreach (var wheel in wheels) {
-                    var entry = new Json(ObjectField(drive, wheel.Key));
-                    entry["name"] = wheel.Value.Name;
-                    drive[wheel.Key] = entry;
-                }
-                result["drive"] = drive;
+            if (Field(original,"drive")!=null) {
+                var grade=ObjectField(original,"drive");
+                result.Remove("drive");
+                var terrain=new Json();
+                foreach (var key in new[]{"gradeX","gradeY"}) if (grade.ContainsKey(key)) terrain[key]=grade[key];
+                if (terrain.Count>0) result["drive"]=terrain;
             }
             return new JavaScriptSerializer().Serialize(result);
         }

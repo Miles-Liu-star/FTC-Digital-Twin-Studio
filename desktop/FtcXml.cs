@@ -124,16 +124,10 @@ namespace Studio
                     if (d.Kind == "IMU") foreach (string k in new[] { "logo","usb" })
                         if (matched.Hub.Metadata.ContainsKey(k)) d.Hub.Metadata[k] = matched.Hub.Metadata[k];
                 }
-                if (old.wheels.Count == 4 && old.wheels.Values.All(w => result.Devices.Any(d => d.Name == w.Name && d.Kind == "Motor"))) {
-                    result.original["drive"] = old.original["drive"];
-                    foreach (var wheel in old.wheels)
-                        result.wheels[wheel.Key] = result.Devices.Single(d => d.Name == wheel.Value.Name && d.Kind == "Motor");
-                }
                 result.original["testBench"] = old.original["testBench"];
                 if (old.original.ContainsKey("scene")) result.original["scene"] = old.original["scene"];
                 result.ImportNotes.Add(Ui.Pick("已沿用当前配置中同名同类型设备的仿真参数。", "Reused matching device settings."));
             }
-            if (result.wheels.Count == 0) result.ImportNotes.Add(Ui.Pick("无匹配的四轮 drive，底盘静止。", "No matching drive. Chassis stationary."));
             var errors = result.Validate().Where(i => i.Severity == "Error").ToArray();
             if (errors.Length > 0) throw new FormatException(String.Join(" · ", errors.Select(i => i.Message)));
             return result;

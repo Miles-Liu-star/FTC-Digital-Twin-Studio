@@ -1,0 +1,33 @@
+{
+  "model": "Stage3_Test_Robot virtual bench. Parameters for software tests only.",
+  "studioVersion": 2,
+  "sensorVersion": 1,
+  "hubs": ["Control Hub"],
+  "hubInfo": {
+    "Control Hub": {
+      "id": "virtual-stage3-control",
+      "type": "ControlHub",
+      "imuModel": "BNO055",
+      "logo": "UP",
+      "usb": "FORWARD"
+    }
+  },
+  "connections": {
+    "imu": {"id": "device-stage3-imu", "hub": "Control Hub", "port": 0, "bus": 0, "address": 40},
+    "testMotor": {"id": "device-stage3-motor", "hub": "Control Hub", "port": 0},
+    "testServo": {"id": "device-stage3-servo", "hub": "Control Hub", "port": 0},
+    "testCRServo": {"id": "device-stage3-crservo", "hub": "Control Hub", "port": 1}
+  },
+  "testBench": {
+    "maxTicksPerSecond": 180,
+    "responseSeconds": 0.1,
+    "brakeSeconds": 0.025,
+    "coastSeconds": 0.4
+  },
+  "motors": [{"name": "testMotor", "direction": "FORWARD", "ticksPerRevolution": 360}],
+  "servos": ["testServo"],
+  "crServos": ["testCRServo"],
+  "imus": ["imu"],
+  "pinpoints": [],
+  "sensors": []
+}

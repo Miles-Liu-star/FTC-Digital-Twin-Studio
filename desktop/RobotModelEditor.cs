@@ -107,14 +107,15 @@ namespace Studio
             CollisionTools(bar);
             var left=new DockPanel { Width=245, Margin=new Thickness(12,0,10,0) };
             DockAt(tools,left,Dock.Left);
-            DockAt(left,Caption(T("模型树  ·  添加到选中节点","Model tree  ·  Add under selection")),Dock.Top);
+            var treeTitle=Caption(T("模型树  ·  添加到选中节点","Model tree  ·  Add under selection"));
+            DockAt(left,treeTitle,Dock.Top);
             var actions=new UniformGrid { Columns=2, Margin=new Thickness(0,0,0,6) };
             DockAt(left,actions,Dock.Top);
             ActionButton(actions,T("导入 CAD","Import CAD"),delegate { Import(false); }).Background=Ink("#006D85");
             replace=ActionButton(actions,T("替换 CAD","Replace CAD"),delegate { Import(true); });
             foreach (var kind in new[]{"Group","Box","Cylinder","Sphere"}) {
                 string label=KindName(kind);
-                ActionButton(actions,"+ "+label,delegate { Create(kind,label); });
+                ActionButton(actions,"+ "+label,delegate { Create(kind,label); }).Name="Add"+kind;
             }
             delete=ActionButton(left,T("删除选中节点","Delete selection"),delegate {
                 if (selectedBody!=null) {
@@ -131,14 +132,20 @@ namespace Studio
                 var tag=((TreeViewItem)tree.SelectedItem).Tag;
                 selectedBody=tag as Collider;
                 draft.Selected=selectedBody==null ? (string)tag : selectedBody.NodeId;
+                drivePanel=false;
                 if (selectedBody!=null) RevealCollisions();
                 Inspect(); Render(false);
             };
             var right=new ScrollViewer { Width=272, Content=properties, VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled, Padding=new Thickness(8,0,10,10) };
             DockAt(tools,right,Dock.Right);
+            ActionButton(bar,T("底盘结构","Drivetrain geometry"),delegate {
+                drivePanel=!drivePanel;
+                Inspect();
+                right.ScrollToTop();
+            }).Name="DriveGeometry";
             tools.Children.Add(preview);
-            library.ItemsSource=entries.Where(e=>e.Error==null).ToArray();
+            library.ItemsSource=new[]{store.Default}.Concat(entries.Where(e=>e.Error==null && !e.BuiltIn)).ToArray();
             Set(draft,null);
             Loaded+=delegate { if (entry!=null) LoadModel(entry); };
             Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) {
@@ -182,6 +189,7 @@ namespace Studio
 
         void Set(RobotModel model,ModelEntry entry)
         {
+            drivePanel=false;
             draft=model;
             selectedBody=null;
             mode.SelectedIndex=Array.IndexOf(modes,model.Collisions.Mode);
@@ -423,9 +431,10 @@ namespace Studio
             replace.IsEnabled=node.Parent!=null && selectedBody==null;
             delete.IsEnabled=node.Parent!=null || selectedBody!=null;
             delete.Content=selectedBody==null ? T("删除选中节点","Delete selection") : T("删除所选碰撞体","Delete collider");
+            if (drivePanel) { InspectDrivetrain(); return; }
             if (selectedBody!=null) { InspectBody(selectedBody); return; }
             properties.Children.Add(Caption(T("属性  /  ","Properties  /  ")+KindName(node.Kind)));
-            Input(properties,node.Name,v=>node.Name=v);
+            Input(properties,node.Name,v=>node.Name=v,"PartName");
             properties.Children.Add(new TextBlock { Text="ID  "+node.Id, FontSize=11, Foreground=Brushes.SlateGray, TextWrapping=TextWrapping.Wrap });
             if (node.Parent!=null) {
                 properties.Children.Add(Caption(T("父节点（保持局部变换）","Parent (keep local transform)")));
@@ -476,13 +485,15 @@ namespace Studio
 
         void Numeric(Panel panel,double[] values,int index)
         {
+            string field=values==Current.Position ? "PartPosition" : values==Current.Rotation ? "PartRotation" :
+                values==Current.Size ? "PartSize" : "PartScale";
             Input(panel,values[index].ToString("R",CultureInfo.InvariantCulture),v=>
-                values[index]=Double.Parse(v,NumberStyles.Float,CultureInfo.InvariantCulture));
+                values[index]=Double.Parse(v,NumberStyles.Float,CultureInfo.InvariantCulture),field+"XYZ"[index]);
         }
 
-        void Input(Panel panel,string text,Action<string> apply)
+        void Input(Panel panel,string text,Action<string> apply,string field="")
         {
-            var input=new TextBox { Text=text, Height=30, MinWidth=0, HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden };
+            var input=new TextBox { Name=field, Text=text, Height=30, MinWidth=0, HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden };
             string last=text;
             var node=Current;
             var body=selectedBody;

@@ -66,6 +66,14 @@ namespace Studio
         public string[] hubs { get; set; }
     }
 
+    internal sealed class ActuatorInfo
+    {
+        public string id { get; set; }
+        public string name { get; set; }
+        public string type { get; set; }
+        public double? ticksPerRevolution { get; set; }
+    }
+
     internal sealed class Reply
     {
         public string state { get; set; }
@@ -85,6 +93,12 @@ namespace Studio
         public double time { get; set; }
         public string[] telemetry { get; set; }
         public Dictionary<string, Device> hardware { get; set; }
+        public Dictionary<string,double> outputs { get; set; }
+        public ActuatorInfo[] actuators { get; set; }
+        public Dictionary<string,string> bindingTargets { get; set; }
+        public string drivetrain { get; set; }
+        public string[] unbound { get; set; }
+        public string[] wiringWarnings { get; set; }
         public SensorView.Layout scene { get; set; }
         public SensorView.Pose pose { get; set; }
         public RuntimeDiagnostics diagnostics { get; set; }
@@ -128,6 +142,7 @@ namespace Studio
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength=4*1024*1024 };
         readonly object requests = new object();
         double[][] bodies;
+        object wiringSpec;
         readonly Process process;
         readonly StreamWriter input;
         readonly StreamReader output;
@@ -183,34 +198,45 @@ namespace Studio
 
         // Hold the pipe across validation and persistence so the clock cannot
         // advance on a tentative model. InterruptCallback still has its own lock.
-        internal Task ChangeCollision(double[][] next,Action persist)
+        internal Task<Reply> ChangeCollision(double[][] next,Action persist,object nextWiring=null)
         {
             return Task.Run(delegate {
                 lock (requests) {
                     var previous=bodies;
-                    if (next==null && previous==null) {
+                    if (next==null && previous==null && wiringSpec==null && nextWiring==null) {
                         if (persist!=null) persist();
-                        return;
+                        return null;
                     }
-                    Install(next);
-                    try {
-                        if (persist!=null) persist();
-                    } catch {
-                        try { Install(previous); }
-                        catch {
-                            if (Available) process.Kill();
+                    Reply result;
+                    // A failed write must not remount a running arm at zero.
+                    // Validate without side effects while the step pipe is held.
+                    if (persist!=null && (wiringSpec!=null || nextWiring!=null)) {
+                        Install(next,nextWiring,true);
+                        persist();
+                        result=Install(next,nextWiring);
+                    } else {
+                        result=Install(next,nextWiring);
+                        try {
+                            if (persist!=null) persist();
+                        } catch {
+                            try { Install(previous,wiringSpec); }
+                            catch {
+                                if (Available) process.Kill();
+                                throw;
+                            }
                             throw;
                         }
-                        throw;
                     }
                     bodies=next;
+                    wiringSpec=nextWiring;
+                    return result;
                 }
             });
         }
 
-        void Install(double[][] geometry)
+        Reply Install(double[][] geometry,object links,bool probe=false)
         {
-            var reply=Exchange("collisions",new { cmd="collisions", bodies=geometry },null,null);
+            var reply=Exchange(probe ? "probe" : "collisions",new { cmd="collisions", bodies=geometry, wiringSpec=links,probe },null,null);
             if (!reply.collisionApplied) {
                 string error=reply.error ?? "Runtime did not confirm collision geometry";
                 if (error.Contains("overlaps the field"))
@@ -218,6 +244,7 @@ namespace Studio
                         "Model overlaps the field at the current or reset pose. Move the robot or adjust the model.");
                 throw new InvalidDataException(error);
             }
+            return reply;
         }
 
         Reply Exchange(string command,object body,Dictionary<string,object> inputs,string target,double[] startPose = null)
@@ -237,12 +264,13 @@ namespace Studio
                 var reply = json.Deserialize<Reply>(line);
                 if (reply == null || String.IsNullOrEmpty(reply.state))
                     throw new InvalidDataException(Ui.Pick("Java 进程未返回有效状态。", "Invalid Java response."));
-                if (command=="fieldEdit") return reply;
+                if (command=="testBinding" || command=="fieldEdit" || command=="probe") return reply;
                 // Wall-clock LinearOpMode thread scheduling is not deterministic.
                 if (interrupted || command == "reset" || command == "apply" || reply.state == "ERROR") Recording = null;
                 else if (command == "init") Recording = reply.linear ? null : new ReplayBuffer();
-                if (command=="init" && Recording!=null && bodies!=null)
-                    request=request.Substring(0,request.Length-1)+",\"bodies\":"+json.Serialize(bodies)+"}";
+                if (command=="init" && Recording!=null && (bodies!=null || wiringSpec!=null))
+                    request=request.Substring(0,request.Length-1)+",\"bodies\":"+json.Serialize(bodies)+
+                        ",\"wiringSpec\":"+json.Serialize(wiringSpec)+"}";
                 if (command != "list" && command != "select" && command != "status" && Recording != null &&
                     (command!="collisions" || (reply.collisionApplied && (reply.state=="RUNNING" || reply.state=="INIT"))))
                     Recording.Append(request, line);

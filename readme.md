@@ -66,7 +66,7 @@ You can run Java TeamCode on Windows, control it from a virtual Driver Station a
 
 Select a project OpMode, activate a matching robot configuration and inspect its telemetry.
 
-Each simulation step advances the hardware and SDK clock by 20 ms. With a four-wheel `drive` configuration, shaft travel updates planar position and heading. That motion feeds the virtual IMU and Pinpoint odometry. Configured sensors can also report touch, color and distance from a simple 2D scene.
+Each simulation step advances the hardware and SDK clock by 20 ms. The built-in robot starts unbound. Use **Robot Models → Default Robot → Edit** to add parts, then define [Mecanum or differential drive](docs/V3_BIOBUZZ.md#显式配置麦克纳姆底盘) under **Drivetrain geometry**. Activate the Hub configuration and select the saved model. In **Robot Models → Hardware Wiring**, click a motor or servo port, click the target model part, and save the wiring. Select a motor link to edit its installation direction and optional encoder ticks per revolution. Save under the existing name to keep your changes across restarts. **Restore default** resets this model to the original seven boxes after confirmation. Planar position and heading follow the configured wheels’ measured shaft travel. Legacy hardware-profile wheel mappings are ignored. That motion feeds the virtual IMU and Pinpoint odometry. Configured sensors can also report touch, color and distance from a simple 2D scene.
 
 The motor model approximates acceleration, braking and coasting. [BIOBUZZ chassis contacts](docs/V3_BIOBUZZ.md) constrain translation and yaw at the perimeter, four flowers and both hive supports. The IMU and Pinpoint follow the constrained motion. Drive encoders can continue turning against a barrier. Wheel traction, contact loads and load transfer are uncalibrated. Braking distances and autonomous path accuracy still need validation on a physical robot.
 
@@ -91,7 +91,7 @@ The following features represent the planned development goals.
 ### 2. 3D Robot Simulation
 
 - Open **Current Robot Model → Model Editor** to [import and edit GLB, glTF, STL, OBJ and primitives](docs/V3_BIOBUZZ.md#stage-1-机器人模型). Review automatic fits in **Combined View**, edit individual colliders, save, then select the model. The [collision workflow](docs/V3_BIOBUZZ.md#stage-2-自动生成碰撞体) updates Java physics at the current pose. The built-in robot remains available.
-- Configure mechanical components and joints.
+- Organize model parts and configure their local transforms.
 - Simulate robot movement and collisions.
 - Model motor behavior and mechanical inertia.
 - Simulate mecanum drivetrains.

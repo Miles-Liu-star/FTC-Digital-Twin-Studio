@@ -36,7 +36,7 @@ namespace Studio
             var first = fields.Select(Field).ToArray();
             if (first.Any(String.IsNullOrEmpty)) throw new Exception("Missing probe field: " + Log);
             string publication = Get<TextBlock>("TelemetryState").Text;
-            await WaitFor(() => fields.Select(Field).Zip(first, (a,b) => a != null && a != b).All(changed => changed)
+            await WaitFor(() => fields.Select(Field).Select((a,i)=>a!=null && (i==3 || i==4 ? a==first[i] : a!=first[i])).All(ok=>ok)
                 && Int32.Parse(Field("Loop")) > Int32.Parse(first[0]) + 10);
             var rows = Get<ItemsControl>("Registry").Items.Cast<Registration>().ToArray();
             if (Get<Border>("DiagnosticPanel").Visibility != Visibility.Collapsed ||
@@ -214,8 +214,8 @@ namespace Studio
                 if (i == 0 || i == 1 || i == 3)
                     Snapshot(folder, i==0 ? "output-v3.png" : i==1 ? "driver-v3.png" : "overlay-v3.png");
             }
-            if (previous <= initial || pose == Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
-                imu == Field("Heading") || x == Field("X (mm)")) throw new Exception("Stale pose, motors or sensors");
+            if (previous <= initial || pose != Get<TextBlock>("WorldPose").Text || encoder == Field("Encoder") ||
+                imu != Field("Heading") || x != Field("X (mm)")) throw new Exception("Unbound chassis moved or stale motor");
             // The render timer drains Latest. Capture one whole frame before using its pose.
             Reply currentFrame=null;
             await WaitFor(()=>(currentFrame=run.Latest)!=null);
@@ -697,6 +697,20 @@ namespace Studio
                 }
                 // Keep WPF's icon decoder on the dispatcher before worker-side Ui.Pick.
                 if (Brand.Logo == null) throw new Exception("Missing application icon");
+                if (args.Length==6 && args[5]=="--structure") {
+                    await WiringEditorTest.Run();
+                    return;
+                }
+                if (args.Length==5 || args[5]=="--default-model" || args[5]=="--default-reopen") {
+                    await WiringDefaultTest.Run(args.Take(5).ToArray(),args.Length==6 && args[5]=="--default-reopen");
+                    if (args.Length==6) return;
+                }
+                if (args.Length==5 || args[5]=="--wiring") {
+                    await WiringDriveTest.Run(args);
+                    await WiringEditorTest.Run();
+                    await WiringRuntimeTest.Run(args);
+                    if (args.Length==6) return;
+                }
                 if (args.Length==6 && args[5]=="--field-reopen") {
                     await FieldScenario(args.Take(5).ToArray(),true);
                     return;
@@ -929,7 +943,8 @@ namespace Studio
                 window.Left = SystemParameters.VirtualScreenLeft - 2000;
                 window.ShowActivated = window.ShowInTaskbar = false;
                 app.Dispatcher.BeginInvoke(new Action(delegate { CheckLanguage(args); }));
-            } else if (args.Length == 6 && (args[5] == "--configuration-restart" || args[5] == "--robot-model" ||
+            } else if (args.Length == 6 && (args[5] == "--structure" || args[5] == "--default-model" || args[5] == "--default-reopen" || args[5] == "--wiring" ||
+                        args[5] == "--configuration-restart" || args[5] == "--robot-model" ||
                         args[5] == "--robot-reopen" || args[5] == "--field-editor" || args[5] == "--field-reopen" || args[5] == "--collision-runtime")) {
                 app.Dispatcher.BeginInvoke(new Action(delegate { Run(args); }));
             } else {

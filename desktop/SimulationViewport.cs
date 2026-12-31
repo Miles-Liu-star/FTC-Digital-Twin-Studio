@@ -265,15 +265,16 @@ namespace Studio
             if (Editor!=null && Editor.Open) Editor.Draw();
         }
 
-        // Visual only. Keep these local boxes in sync with drive_colliders.py (mm).
         static Model3DGroup Marker()
         {
             var model = new Model3DGroup();
-            Box(model,0,0,.096,.37,.31,.12,Color.FromRgb(0,201,214));
-            foreach (int x in new[]{-1,1}) foreach (int y in new[]{-1,1})
-                Box(model,.12*x,.18*y,.072,.134,.066,.144,Color.FromRgb(27,39,56));
-            Box(model,.146,0,.166,.05,.26,.02,Colors.White);
-            Box(model,0,0,.166,.21,.045,.02,Colors.White);
+            foreach (var part in DefaultRobotTemplate.Geometry().Nodes) {
+                if (part.Kind!="Box") continue;
+                var p=part.Position;
+                var size=part.Size;
+                Box(model,p[0]/1000,p[1]/1000,p[2]/1000,size[0]/1000,size[1]/1000,size[2]/1000,
+                    (Color)ColorConverter.ConvertFromString(part.Color));
+            }
             model.Freeze();
             return model;
         }

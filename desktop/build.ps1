@@ -75,17 +75,19 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File)
     $files = @($sources.Name)
+    $files += '/resource:assets\REV-31-1595.gz,1595.gz','/resource:assets\REV-31-1153.gz,1153.gz'
     $files += '/resource:ConfigureRobot.xaml,ConfigureRobot.xaml'
     if ($InputTest -or $Test) {
         if ($InputTest) {
             $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter '*.cs' -File |
-                Where-Object { $_.Name -notlike 'Collision*Test.cs' -and $_.Name -notin 'Smoke.cs','ConfigureTest.cs','SensorEditorTest.cs','RobotModelTest.cs' } | ForEach-Object FullName)
+                Where-Object { $_.Name -notlike 'Collision*Test.cs' -and $_.Name -notlike 'Wiring*Test.cs' -and $_.Name -notin 'Smoke.cs','ConfigureTest.cs','SensorEditorTest.cs','RobotModelTest.cs' } | ForEach-Object FullName)
             $target = @('/target:exe', '/main:Studio.InputTest', "/out:$output\InputTest.exe")
         } else {
             $files += 'test\Smoke.cs'
             $files += 'test\ConfigureTest.cs'
             $files += 'test\SensorEditorTest.cs'
             $files += 'test\RobotModelTest.cs'
+            $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter 'Wiring*Test.cs' -File | ForEach-Object FullName)
             $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter 'Collision*Test.cs' -File | ForEach-Object FullName)
             $target = @('/target:exe', '/main:Studio.Smoke', "/out:$output\StudioSmoke.exe")
         }
@@ -95,7 +97,7 @@ try {
 
     $common = @(Get-Item -LiteralPath "$PSScriptRoot\build.ps1","$root\studio.ps1","$PSScriptRoot\Brand.cs","$PSScriptRoot\ShellIdentity.cs","$PSScriptRoot\WorkspaceHistory.cs")
     $common += @(Get-ChildItem -LiteralPath "$PSScriptRoot\assets" -Recurse -File |
-        Where-Object { $_.Extension -in '.ico','.png','.jpg','.jpeg','.svg','.bmp','.xaml' -and $_.Name -notmatch '^[~.]' })
+        Where-Object { $_.Extension -in '.ico','.png','.jpg','.jpeg','.svg','.bmp','.xaml','.gz' -and $_.Name -notmatch '^[~.]' })
     $launcher = Join-Path $root 'FTC Digital Twin Studio.exe'
     if ([IO.File]::Exists($launcher)) {
         foreach ($old in (Get-ChildItem -LiteralPath $output -File -Filter 'previous-*.exe')) {
