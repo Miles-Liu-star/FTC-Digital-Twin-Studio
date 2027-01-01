@@ -77,6 +77,7 @@ namespace Studio
         {
             if (last == null) return;
             var frame = last.Current;
+            overlay.ClipGeometry=new RectangleGeometry(new Rect(0,0,world.ActualWidth,world.ActualHeight));
             using (var d = overlay.Open())
             {
                 d.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,world.ActualWidth,world.ActualHeight));
@@ -85,7 +86,9 @@ namespace Studio
                     var pen = new Pen(Brushes.Turquoise,1.3);
                     foreach (var s in frame.Shapes)
                     {
+                        if (mode>0 && s.Id=="floor") continue;
                         var matrix = transforms[s.Id].Matrix;
+                        if (s.Kind=="Wheel") DrawWheel(d,pen,matrix,s.Size);
                         if (s.Kind == "Box") Wire(d,pen,matrix,s.Size);
                         if (s.Kind == "Sphere")
                         {
@@ -94,9 +97,11 @@ namespace Studio
                         }
                     }
                 }
+                if (mode>0) DrawRig(d,frame);
                 if (layers[1].IsChecked == true)
                     foreach (var b in frame.Debug.Bounds)
                     {
+                        if (mode>0 && b.Max.X-b.Min.X>30) continue;
                         var m = Matrix3D.Identity;
                         m.Translate((Vector3D)b.Min+(b.Max-b.Min)*.5);
                         Wire(d,new Pen(Brushes.LightSkyBlue,1) { DashStyle=DashStyles.Dash },m,b.Max-b.Min);
@@ -106,7 +111,7 @@ namespace Studio
                     var p = Project(c.Point);
                     if (layers[3].IsChecked == true)
                     {
-                        var end = Project(c.Point+c.Normal*.42);
+                        var end = Project(c.Point+c.Normal*(mode==0 ? .42 : .045));
                         var arrow = end-p;
                         if (arrow.Length > 1)
                         {

@@ -37,6 +37,7 @@ namespace Studio
             play = (Button)window.FindName("Play");
             InitLayers(viewport);
             client = new PhysicsClient(host);
+            InitMecanum(host);
             play.Click += delegate { client.Post(last != null && last.Current.Paused ? "run" : "pause"); };
             ((Button)window.FindName("Reset")).Click += delegate {
                 if (client.Error != null)
@@ -44,7 +45,7 @@ namespace Studio
                     client.Dispose();
                     last = null;
                     status.Text = "正在重新连接";
-                    client = new PhysicsClient(host);
+                    client = new PhysicsClient(host,configuration);
                 }
                 client.Post("reset");
             };
@@ -69,6 +70,7 @@ namespace Studio
 
         void Build(ShapeFrame[] shapes)
         {
+            if (mode>0) { BuildRig(shapes); return; }
             var colors = new Dictionary<string,string> { {"floor","#405773"},{"rail","#849AB4"},{"ramp","#24B899"},
                 {"ball","#FFAF32"},{"drop","#FFD359"},{"red","#F46457"},{"blue","#659DFF"},
                 {"tower0","#3273CF"},{"tower1","#5295ED"},{"tower2","#82B7FF"} };
@@ -110,15 +112,18 @@ namespace Studio
             var frame = sample.Current;
             double age = (Stopwatch.GetTimestamp()-sample.Received)/(double)Stopwatch.Frequency;
             PhysicsAdapter.Apply(sample,transforms,sample.Duration > 0 ? age/sample.Duration : 1);
-            if (last == sample) { if (layers[0].IsChecked == true && !frame.Paused) Draw(); return; }
+            if (last == sample) { if ((mode>0 || layers[0].IsChecked == true) && !frame.Paused) Draw(); return; }
             last = sample;
             status.ToolTip = null;
             status.Text = frame.Paused ? "●   已暂停" : "●   运行中";
             play.Content = frame.Paused ? "继续" : "暂停";
             clock.Text = string.Format("T  {0:F3} s     STEP  {1:D5}",frame.Steps*frame.Dt,frame.Steps);
-            var ball = frame.Bodies.Single(b => b.Id == "ball");
-            readout.Text = string.Format("BALL    z {0:F3} m     v {1:F2} m/s     w {2:F2} rad/s",
-                ball.Center.Z,ball.LinearVelocity.Length,ball.AngularVelocity.Length);
+            if (mode>0) UpdateRig(frame);
+            else {
+                var ball = frame.Bodies.Single(b => b.Id == "ball");
+                readout.Text = string.Format("BALL    z {0:F3} m     v {1:F2} m/s     w {2:F2} rad/s",
+                    ball.Center.Z,ball.LinearVelocity.Length,ball.AngularVelocity.Length);
+            }
             var d = frame.Debug;
             metrics.Text = string.Format("刚体    {0}       静态体    {1}\n碰撞体    {2}     接触点    {3}\n更新频率     {4}\n单步耗时     {5:F3} ms\n进程 CPU    {6}\n{7}",
                 d.BodyCount,d.StaticCount,d.ColliderCount,d.Contacts.Length,

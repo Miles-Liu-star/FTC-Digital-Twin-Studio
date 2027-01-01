@@ -249,7 +249,8 @@ namespace Studio
                 }
                 var saved=store.Load(store.Resolve(args[3]),CancellationToken.None);
                 UI.Check(saved.Bindings.Count==4 && saved.Drivetrain.Enabled &&
-                    saved.Nodes.Count==12 && saved.Collisions.Bodies.Count==11 && saved.Collisions.Bodies.Count(c=>c.Type=="Box")==7,"stored assembly");
+                    saved.Nodes.Count==12 && saved.Collisions.Bodies.Count==11 && saved.Collisions.Bodies.Count(c=>c.Type=="Box")==3 &&
+                    saved.Nodes.Count(n=>n.Kind=="Mecanum")==4 && saved.Collisions.Bodies.Count(c=>c.Type=="Cylinder")==8,"stored assembly");
                 if (restart) {
                     var previous=store.DefaultEntry();
                     var other=store.Save("Separate project",DefaultRobotTemplate.Create(CancellationToken.None),null);
@@ -290,7 +291,7 @@ namespace Studio
                         second.Bindings.Select(b=>b.Id).SequenceEqual(saved.Bindings.Select(b=>b.Id)),"repeat save and stable IDs");
                     Click((Button)w.FindName("ModelsBack"));
                     await Drive(studio,external,true,dir);
-                    Console.WriteLine("PASS built-in edit -> 4 new cylinders + bindings + Mecanum, 7 original boxes retained. "+dir);
+                    Console.WriteLine("PASS built-in edit -> 4 new cylinders + bindings + Mecanum, 3 boxes and 4 CAD wheels retained. "+dir);
                 }
             } finally { w.Close(); }
             if (restart) return;

@@ -261,6 +261,7 @@ namespace Studio
                 used+=mesh.Cost;
                 CadMesh.Budget(used);
             }
+            if (entry.BuiltIn) MecanumInstall.Upgrade(model);
             model.Validate();
             CollisionScene.ValidateGeometry(model,token);
             return model;

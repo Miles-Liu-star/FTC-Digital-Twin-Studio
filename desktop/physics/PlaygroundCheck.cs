@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -82,6 +83,57 @@ namespace Studio
                     }
                 }
                 catch (Exception e) { timer.Stop(); Console.Error.WriteLine(e.Message); Application.Current.Shutdown(1); }
+            };
+            timer.Start();
+            return Run();
+        }
+
+        internal int CaptureRig(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(40) };
+            var elapsed=Stopwatch.StartNew();
+            int state=0;
+            long paused=0;
+            selector.SelectedIndex=1;
+            timer.Tick+=delegate {
+                try {
+                    if (client.Error!=null || elapsed.Elapsed.TotalSeconds>60)
+                        throw new Exception(client.Error ?? ("Rig timeout "+mode+" "+state+" "+status.ToolTip));
+                    if (last==null) return;
+                    var f=last.Current;
+                    if (state==0 && f.Steps>=132) { Click("Play"); state++; }
+                    else if (state==1 && f.Paused) {
+                        VerifyFrame(f);
+                        if (f.Tires.Length!=wheels.Length || f.Tires.Any(t=>t.Load<=0))
+                            throw new Exception("Missing wheel loads in mode "+mode);
+                        Draw();
+                        Save(Path.Combine(directory,new[]{"","single","robot","contact","top"}[mode]+".png"));
+                        paused=f.Steps;
+                        Click("Step"); state++;
+                    } else if (state==2 && f.Steps>paused) {
+                        if (f.Steps!=paused+1 || !f.Paused) throw new Exception("Rig step");
+                        Click("Play"); state++;
+                    } else if (state==3 && f.Steps>paused+5) {
+                        Click("Reset"); state++;
+                    } else if (state==4 && f.Epoch>0) {
+                        VerifyFrame(f);
+                        if (!f.Paused || f.Steps!=0 || f.Tires.Length!=0) throw new Exception("Rig reset");
+                        if (mode<4) { selector.SelectedIndex=mode+1; state=0; }
+                        else {
+                            Control<TextBox>("Lift").Text="60";
+                            Control<TextBox>("Spin").Text="12";
+                            Click("Apply"); Click("Reset"); state++;
+                        }
+                    } else if (state==5 && f.Paused && f.Epoch>0) {
+                        var wheel=f.Bodies.Single(b=>b.Id==wheels[0].Id);
+                        if (Math.Abs(wheel.Position.Z-.108)>.00001 || Math.Abs(wheel.AngularVelocity.Y-12)>.001)
+                            throw new Exception("Rig initial conditions");
+                        timer.Stop();
+                        Console.WriteLine("PASS WPF A–E, live poses, loads, pause/step/resume/reset, changed lift and spin");
+                        window.Close();
+                    }
+                } catch (Exception e) { timer.Stop(); Console.Error.WriteLine(e); Application.Current.Shutdown(1); }
             };
             timer.Start();
             return Run();

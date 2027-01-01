@@ -10,6 +10,11 @@ using System.Windows.Media.Imaging;
 
 namespace Studio
 {
+    internal sealed partial class RobotModels
+    {
+        internal double[][] InstalledGeometry { get { return installed; } }
+    }
+
     // Exercise the real XAML, dispatcher and Java process without showing a window.
     internal static partial class Smoke
     {
@@ -86,37 +91,34 @@ namespace Studio
             using (var file = File.Create(Path.Combine(folder, fileName))) png.Save(file);
         }
 
-        public sealed class ContactLayer
-        {
-            public double[][] boxes { get; set; }
-            public double[] z { get; set; }
-        }
-
-        public sealed class Contacts
-        {
-            public ContactLayer[] layers { get; set; }
-        }
-
         static void CheckChassis(ModelVisual3D robot, SensorView.Pose pose)
         {
-            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"classes\studio\hardware\drive.json");
-            var contacts = new System.Web.Script.Serialization.JavaScriptSerializer()
-                .Deserialize<Contacts>(File.ReadAllText(path));
-            var visuals = ((Model3DGroup)robot.Content).Children.Select(child => child.Bounds).ToList();
-            foreach (var layer in contacts.layers) foreach (var box in layer.boxes) {
-                int match = visuals.FindIndex(v =>
-                    Math.Abs((v.X+v.SizeX/2)*1000-box[0]) < 1e-6 && Math.Abs((v.Y+v.SizeY/2)*1000-box[1]) < 1e-6 &&
-                    Math.Abs(v.SizeX*1000-box[2]) < 1e-6 && Math.Abs(v.SizeY*1000-box[3]) < 1e-6 &&
-                    Math.Abs(v.Z*1000-layer.z[0]) < 1e-6 && Math.Abs((v.Z+v.SizeZ)*1000-layer.z[1]) < 1e-6);
-                if (match < 0) throw new Exception("Collision box differs from WPF chassis");
-                visuals.RemoveAt(match);
+            // Check the actual acknowledged payload, not the legacy seven-box Java fallback.
+            var shapes=studio.Models.InstalledGeometry;
+            var visuals=((Model3DGroup)robot.Content).Children;
+            if (shapes==null || shapes.Length!=7 || visuals.Count!=7 || shapes.Count(a=>a.Length==144)!=4)
+                throw new Exception("Default CAD proxies missing");
+            for (int i=0;i<shapes.Length;i++) {
+                var v=visuals[i].Bounds;
+                var b=Rect3D.Empty;
+                var points=shapes[i];
+                for (int j=0;j<points.Length;j+=3) b.Union(new Point3D(points[j],points[j+1],points[j+2]));
+                bool wheel=points.Length==144;
+                double tolerance=wheel ? .5 : 1e-6; // submillimeter CAD tessellation vs nominal envelope
+                if (wheel && (Math.Abs(b.SizeX-96)>1e-6 || Math.Abs(b.SizeZ-96)>1e-6 ||
+                    Math.Abs(b.SizeY-37.2)>.02 || Math.Abs(b.Z)>1e-6 || Math.Abs(Math.Abs(b.X+48)-120)>1e-6 ||
+                    Math.Abs(Math.Abs(b.Y+b.SizeY/2)-180)>1e-6)) throw new Exception("Wheel dimensions or mount");
+                if (Math.Abs(v.X*1000-b.X)>tolerance || Math.Abs(v.Y*1000-b.Y)>tolerance ||
+                    Math.Abs(v.Z*1000-b.Z)>tolerance || Math.Abs(v.SizeX*1000-b.SizeX)>tolerance ||
+                    Math.Abs(v.SizeY*1000-b.SizeY)>tolerance || Math.Abs(v.SizeZ*1000-b.SizeZ)>tolerance)
+                    throw new Exception("Collision geometry differs from WPF "+i+" "+b+" vs "+v);
             }
-            var corner = robot.Transform.Transform(new Point3D(.187,.213,0));
-            double c = Math.Cos(pose.headingRad), s = Math.Sin(pose.headingRad);
-            if (visuals.Count != 0 || Math.Abs(corner.X*1000-pose.xMm-187*c+213*s) > 1e-6 ||
-                Math.Abs(corner.Y*1000-pose.yMm-187*s-213*c) > 1e-6)
-                throw new Exception("Chassis pose or geometry mismatch");
-            Console.WriteLine("PASS WPF chassis bounds and rotated wheel corner match Java collision geometry");
+            var corner=robot.Transform.Transform(new Point3D(.12,.18,.048));
+            double c=Math.Cos(pose.headingRad),s=Math.Sin(pose.headingRad);
+            if (Math.Abs(corner.X*1000-pose.xMm-120*c+180*s)>1e-6 ||
+                Math.Abs(corner.Y*1000-pose.yMm-120*s-180*c)>1e-6)
+                throw new Exception("Chassis pose mismatch");
+            Console.WriteLine("PASS WPF chassis, markers, four CAD bounds and transformed wheel center vs Java payload");
         }
 
         static async Task Continuity(string folder)

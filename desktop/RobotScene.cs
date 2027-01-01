@@ -54,7 +54,8 @@ namespace Studio
                         m.Freeze(); material=m;
                         materials.Add(key,m);
                     }
-                    if (n.Kind=="Mesh") {
+                    if (n.Kind=="Mecanum") n.Wheel.Cad.Draw(group,material,highlight);
+                    else if (n.Kind=="Mesh") {
                         foreach (var mesh in model.Assets[n.Asset].Batches)
                             group.Children.Add(new GeometryModel3D(mesh,material) { BackMaterial=material });
                     } else {
@@ -154,7 +155,7 @@ namespace Studio
                 if (!node.Visible || !branch.Contains(node.Id) && !wheels.Contains(node.Id)) return original;
                 var group=new Model3DGroup { Transform=original.Transform };
                 if (wheels.Contains(node.Id)) {
-                    var spin=new AxisAngleRotation3D(new Vector3D(0,1,0),0);
+                    var spin=new AxisAngleRotation3D(new Vector3D(0,node.Kind=="Mecanum" ? node.Wheel.Direction : 1,0),0);
                     spins.Add(node.Id,spin);
                     var transforms=new Transform3DGroup();
                     transforms.Children.Add(original.Transform);

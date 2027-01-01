@@ -11,6 +11,8 @@ namespace Studio
     // derive a binding key from a display name, tree position or mesh digest.
     internal sealed class RobotNode
     {
+        public ChassisPhysics Physics;
+        public MecanumSpec Wheel;
         public string Id, Parent, Name, Kind, Asset;
         public double[] Position, Rotation, Scale, Size;
         public bool Visible, Expanded;
@@ -28,6 +30,8 @@ namespace Studio
         internal RobotNode Copy()
         {
             var n = (RobotNode)MemberwiseClone();
+            n.Physics = Physics==null ? null : Physics.Copy();
+            n.Wheel = Wheel==null ? null : Wheel.Copy();
             n.Position = Position.ToArray();
             n.Rotation = Rotation.ToArray();
             n.Scale = Scale.ToArray();
@@ -49,9 +53,14 @@ namespace Studio
 
         internal void Validate()
         {
+            if (Physics!=null) Physics.Validate();
+            if (Kind=="Mecanum") {
+                RobotModel.Require(Wheel!=null,"Missing mecanum specification");
+                Wheel.Validate();
+            }
             Guid guid;
             RobotModel.Require(Guid.TryParseExact(Id,"N",out guid) && !String.IsNullOrWhiteSpace(Name) &&
-                Name.Length <= 256 && new[]{"Root","Group","Mesh","Box","Cylinder","Sphere"}.Contains(Kind) &&
+                Name.Length <= 256 && new[]{"Root","Group","Mesh","Box","Cylinder","Sphere","Mecanum"}.Contains(Kind) &&
                 (Kind == "Mesh" ? Regex.IsMatch(Asset ?? "", @"\A[a-f0-9]{64}\z") : Asset == null) &&
                 Regex.IsMatch(Color ?? "", @"\A#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z"),
                 Ui.Pick("节点、资源标识或颜色无效", "Invalid node, resource key or color"));

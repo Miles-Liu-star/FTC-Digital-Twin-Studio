@@ -160,6 +160,7 @@ namespace Studio
             switch (kind) {
                 case "Group": return T("分组","Group");
                 case "Box": return T("长方体","Box");
+                case "Mecanum": return T("麦克纳姆轮","Mecanum wheel");
                 case "Cylinder": return T("圆柱体","Cylinder");
                 case "Sphere": return T("球体","Sphere");
                 case "Capsule": return T("胶囊体","Capsule");
@@ -436,6 +437,8 @@ namespace Studio
             properties.Children.Add(Caption(T("属性  /  ","Properties  /  ")+KindName(node.Kind)));
             Input(properties,node.Name,v=>node.Name=v,"PartName");
             properties.Children.Add(new TextBlock { Text="ID  "+node.Id, FontSize=11, Foreground=Brushes.SlateGray, TextWrapping=TextWrapping.Wrap });
+            if (node.Kind=="Mecanum") InspectMecanum(node);
+            if (node.Physics!=null) InspectChassis(node.Physics);
             if (node.Parent!=null) {
                 properties.Children.Add(Caption(T("父节点（保持局部变换）","Parent (keep local transform)")));
                 var branch=draft.Branch(node.Id);
@@ -454,7 +457,7 @@ namespace Studio
             properties.Children.Add(visible);
             Triple(T("位置  ·  毫米","Position  ·  mm"),node.Position);
             Triple(T("旋转  ·  度  XYZ","Rotation  ·  degrees XYZ"),node.Rotation);
-            Triple(T("缩放  ·  倍","Scale  ·  factor"),node.Scale);
+            if (node.Kind!="Mecanum") Triple(T("缩放  ·  倍","Scale  ·  factor"),node.Scale);
             if (node.Kind=="Box") Triple(T("尺寸  ·  毫米","Dimensions  ·  mm"),node.Size);
             if (node.Kind=="Cylinder" || node.Kind=="Sphere") {
                 properties.Children.Add(Caption(T("直径  ·  毫米","Diameter  ·  mm")));
@@ -486,7 +489,7 @@ namespace Studio
         void Numeric(Panel panel,double[] values,int index)
         {
             string field=values==Current.Position ? "PartPosition" : values==Current.Rotation ? "PartRotation" :
-                values==Current.Size ? "PartSize" : "PartScale";
+                values==Current.Size ? "PartSize" : values==Current.Scale ? "PartScale" : "MassCenter";
             Input(panel,values[index].ToString("R",CultureInfo.InvariantCulture),v=>
                 values[index]=Double.Parse(v,NumberStyles.Float,CultureInfo.InvariantCulture),field+"XYZ"[index]);
         }

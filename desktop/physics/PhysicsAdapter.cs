@@ -24,6 +24,18 @@ namespace Studio
         public Vector3D Size { get; set; }
     }
 
+    internal sealed class TireFrame
+    {
+        public string Id { get; set; }
+        public double Spin { get; set; }
+        public double Load { get; set; }
+        public double Slip { get; set; }
+        public Point3D Point { get; set; }
+        public Vector3D Normal { get; set; }
+        public Vector3D GripAxis { get; set; }
+        public Vector3D FreeAxis { get; set; }
+    }
+
     internal sealed class PhysicsFrame
     {
         public int Version { get; set; }
@@ -33,6 +45,7 @@ namespace Studio
         public bool Paused { get; set; }
         public BodyFrame[] Bodies { get; set; }
         public ShapeFrame[] Shapes { get; set; }
+        public TireFrame[] Tires { get; set; }
         public DebugFrame Debug { get; set; }
     }
 

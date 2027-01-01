@@ -13,7 +13,9 @@ namespace Studio
             try
             {
                 if (args.Length == 1 && args[0] == "--test") { PhysicsAdapter.Test(host); return 0; }
+                if (args.Length==3 && args[0]=="--model-check") { MecanumCheck.Check(args[1],args[2]); return 0; }
                 var view = new PlaygroundView(host);
+                if (args.Length==2 && args[0]=="--stage2") return view.CaptureRig(args[1]);
                 return args.Length == 2 && args[0] == "--capture" ? view.Capture(args[1]) : view.Run();
             }
             catch (Exception ex)

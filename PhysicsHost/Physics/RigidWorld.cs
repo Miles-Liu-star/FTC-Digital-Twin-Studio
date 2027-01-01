@@ -54,7 +54,7 @@ internal sealed partial class RigidWorld : IDisposable
         simulation = Create();
     }
 
-    private Simulation Create() => Simulation.Create(pool, new Contacts(this), new Integrator(), new SolveDescription(8, 1));
+    private Simulation Create() => Simulation.Create(pool, new Contacts(this), new Integrator(), new SolveDescription(rig == null ? 8 : 24, 1));
     private static bool Finite(Vector3 v) => float.IsFinite(v.LengthSquared());
     private void Ready()
     {
@@ -65,6 +65,8 @@ internal sealed partial class RigidWorld : IDisposable
     public void Add(BodySpec spec)
     {
         Ready();
+        if (rig != null && objects.Count >= rig.Wheels.Length+(rig.Wheels.Length==4 ? 2 : 1))
+            throw new InvalidOperationException("Mecanum test stand supports a single static floor only.");
         if (string.IsNullOrWhiteSpace(spec.Id) || objects.ContainsKey(spec.Id))
             throw new ArgumentException($"Missing or duplicate object ID '{spec.Id}'.");
         if (!Finite(spec.Position) || !(spec.Mass >= 1e-6f && spec.Mass <= 1e8f))
@@ -103,6 +105,7 @@ internal sealed partial class RigidWorld : IDisposable
     public bool Remove(string id)
     {
         Ready();
+        if (rig != null) throw new InvalidOperationException("Replace the complete mecanum assembly.");
         if (!objects.Remove(id, out var entry)) return false;
         Forget(entry);
         if (entry.Spec.Type == Motion.Static) simulation.Statics.Remove(entry.Fixed);
@@ -129,6 +132,7 @@ internal sealed partial class RigidWorld : IDisposable
             events.Clear();
             points.Clear();
             simulation.Timestep(Dt);
+            SolveTires();
             foreach (var entry in objects.Values)
             {
                 if (entry.Spec.Type == Motion.Static) continue;
@@ -156,6 +160,8 @@ internal sealed partial class RigidWorld : IDisposable
         Epoch++;
         Faulted = Paused = false;
         foreach (var spec in specs) Add(spec);
+        tires.Clear();
+        AttachWheels();
     }
 
     public void Dispose()
@@ -197,7 +203,8 @@ internal sealed partial class RigidWorld : IDisposable
             // normal impulse. Convert Coulomb mu to the total normal load.
             float scale = manifold.Convex ? Math.Max(1,manifold.Count) : 1;
             material = new(scale * MathF.Sqrt(a.Friction*b.Friction), 2 + 12*bounce,
-                new SpringSettings(30 - 20*bounce, 1 - .99f*bounce));
+                world.rig != null && (a.Collider.Kind == Geometry.Wheel || b.Collider.Kind == Geometry.Wheel)
+                    ? new SpringSettings(90,1) : new SpringSettings(30 - 20*bounce, 1 - .99f*bounce));
             world.Capture(pair,ref manifold,a.Id,b.Id);
             return true;
         }

@@ -14,14 +14,26 @@ internal static class RenderStream
     {
         Console.WriteLine(JsonSerializer.Serialize(new {
             Version = 1, world.Epoch, world.Steps, world.Dt, world.Paused,
-            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world)
+            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world), world.Tires
         }, Json));
     }
 
-    public static void Run()
+    public static void Run(bool mecanum = false,bool probe = false)
     {
         using var world = new RigidWorld();
-        PlaygroundScene.Install(world);
+        if (mecanum)
+        {
+            var input = Console.ReadLine() ?? throw new EndOfStreamException();
+            var rig = JsonSerializer.Deserialize<MecanumRig>(input,Json) ?? throw new InvalidDataException();
+            world.Install(rig);
+            if (probe)
+            {
+                for (int i=0;i<200;i++) world.Step();
+                Console.WriteLine(JsonSerializer.Serialize(world.Tires.ToDictionary(t=>t.Id,t=>t.Load)));
+                return;
+            }
+        }
+        else PlaygroundScene.Install(world);
         using var clock = new FixedStepClock();
         using var meter = new WorldMeter();
         long next = 0;

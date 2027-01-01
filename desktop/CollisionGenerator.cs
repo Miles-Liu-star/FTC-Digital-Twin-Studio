@@ -79,7 +79,11 @@ namespace Studio
             token.ThrowIfCancellationRequested();
             node.Validate();
             var fit=new CollisionGenerator(node.Id,mode,token);
-            if (node.Kind=="Mesh") {
+            if (node.Kind=="Mecanum") {
+                var wheel=fit.Add("Cylinder",new Vector3D(),true);
+                wheel.Size=new[]{node.Wheel.Radius,1,node.Wheel.Width};
+                wheel.Rotation[0]=-90;
+            } else if (node.Kind=="Mesh") {
                 RobotModel.Require(mesh!=null && mesh.Key==node.Asset,Ui.Pick("节点缺少对应网格","Missing mesh for node"));
                 foreach (var part in fit.Components(mesh)) fit.Fit(part,0);
             } else {

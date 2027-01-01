@@ -33,11 +33,23 @@ try
         case ["scene-run", var input, var steps]:
             PhysicsHost.Physics.SceneFile.Run(input,int.Parse(steps));
             break;
+        case ["contact-probe"]:
+            RenderStream.Run(true,true);
+            break;
+        case ["mecanum"]:
+            RenderStream.Run(true);
+            break;
         case ["playground"]:
             RenderStream.Run();
             break;
         case ["render-sample"]:
             RenderStream.Sample();
+            break;
+        case ["stage2-compare", var directory]:
+            Stage2Tests.Compare(directory);
+            break;
+        case ["stage2-test"]:
+            Stage2Tests.Run();
             break;
         case ["stage1-test"]:
             Stage1Tests.Run();
@@ -50,7 +62,7 @@ try
             break;
         default:
             Console.Error.WriteLine("PhysicsHost test | benchmark [secondsPerGroup] | serve <pipeName> | ipc-test | " +
-                "stage1-test | stage1-benchmark [secondsPerGroup] | playground | render-sample | scene-export <newFile> | scene-run <file> <steps>");
+                "stage1-test | stage2-test | stage2-compare <hullDirectory> | stage1-benchmark [secondsPerGroup] | mecanum | contact-probe | playground | render-sample | scene-export <newFile> | scene-run <file> <steps>");
             return 2;
     }
     return 0;

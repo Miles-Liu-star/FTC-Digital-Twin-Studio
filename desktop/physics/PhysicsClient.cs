@@ -10,12 +10,13 @@ namespace Studio
         internal readonly PhysicsAdapter Adapter = new PhysicsAdapter();
         readonly ConcurrentQueue<string> commands = new ConcurrentQueue<string>();
         readonly AutoResetEvent signal = new AutoResetEvent(false);
-        readonly string host;
+        readonly string host, rig;
         volatile bool closed;
         public volatile string Error;
-        public PhysicsClient(string path)
+        public PhysicsClient(string path,string config=null)
         {
             host = path;
+            rig = config;
             new Thread(Run) { IsBackground = true, Name = "Physics snapshots" }.Start();
         }
 
@@ -29,7 +30,7 @@ namespace Studio
         {
             try
             {
-                using (var process = Process.Start(new ProcessStartInfo(host,"playground") {
+                using (var process = Process.Start(new ProcessStartInfo(host,rig==null ? "playground" : "mecanum") {
                     UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true,
                     RedirectStandardInput=true, RedirectStandardError=true }))
                 {
@@ -37,6 +38,7 @@ namespace Studio
                     process.BeginErrorReadLine();
                     try
                     {
+                        if (rig!=null) process.StandardInput.WriteLine(rig);
                         bool paused = false;
                         while (!closed)
                         {

@@ -15,7 +15,7 @@ namespace Studio
 {
     // One selection for the active profile library, including an empty workspace.
     // Only publish a new ID and visual together after decoding and persistence succeed.
-    internal sealed class RobotModels
+    internal sealed partial class RobotModels
     {
         readonly Window window;
         readonly Grid page;
@@ -160,7 +160,8 @@ namespace Studio
 
         Decoded Decode(ModelEntry entry,CancellationToken token,bool thumbnail=false)
         {
-            if (entry.BuiltIn && !entry.Customized) return new Decoded { Visual=viewport.DefaultRobot };
+            if (entry.BuiltIn && !entry.Customized) return new Decoded { Visual=viewport.DefaultRobot,
+                Geometry=thumbnail ? null : CollisionScene.Runtime(DefaultRobotTemplate.Create(token)) };
             var model=store.Load(entry,token);
             return new Decoded { Visual=RobotScene.Visual(model),Model=model,
                 Geometry=thumbnail ? null : CollisionScene.Runtime(model) };
@@ -342,7 +343,7 @@ namespace Studio
                 }
                 if (action=="RestoreTemplate") {
                     if (current) {
-                        await Install(null,()=>store.RestoreTemplate(entry));
+                        await Install(CollisionScene.Runtime(DefaultRobotTemplate.Create(CancellationToken.None)),()=>store.RestoreTemplate(entry));
                         Publish(store.Default,viewport.DefaultRobot);
                     } else await Task.Run(()=>store.RestoreTemplate(entry));
                 } else if (action=="Delete") {

@@ -5,7 +5,7 @@ using BepuUtilities;
 
 namespace PhysicsHost.Physics;
 
-internal enum Geometry { Box, Sphere, Capsule, Cylinder, ConvexHull, StaticMesh, Compound }
+internal enum Geometry { Box, Sphere, Capsule, Cylinder, ConvexHull, StaticMesh, Compound, Wheel }
 
 internal sealed record ColliderSpec
 {
@@ -96,6 +96,9 @@ internal sealed partial class RigidWorld
                 Geometry.Box => Register(new Box(s.X,s.Y,s.Z)),
                 Geometry.Sphere => Register(new Sphere(s.X/2)),
                 Geometry.Capsule => Register(new Capsule(s.X/2,s.Z-s.X)),
+                // Native cylinder axis Y is already the Studio wheel axle. Keep a single
+                // convex constraint for unambiguous per-wheel normal load extraction.
+                Geometry.Wheel => Register(new Cylinder(s.X/2,s.Y)),
                 Geometry.Cylinder => Register(new Cylinder(s.X/2,s.Z)),
                 Geometry.ConvexHull => Hull(),
                 _ => throw new ArgumentException("Expected convex proxy.")

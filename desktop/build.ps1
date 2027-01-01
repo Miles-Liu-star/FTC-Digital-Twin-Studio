@@ -76,6 +76,7 @@ try {
     $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File)
     $files = @($sources.Name)
     $files += '/resource:assets\REV-31-1595.gz,1595.gz','/resource:assets\REV-31-1153.gz,1153.gz'
+    $files += '/resource:assets\3606-0000-0096.gz,3606-0000-0096.gz','/resource:assets\3606-0100-0096.gz,3606-0100-0096.gz'
     $files += '/resource:ConfigureRobot.xaml,ConfigureRobot.xaml'
     if ($Playground) {
         $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\physics" -Filter '*.cs' -File | ForEach-Object FullName)

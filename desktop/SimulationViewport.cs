@@ -267,26 +267,7 @@ namespace Studio
 
         static Model3DGroup Marker()
         {
-            var model = new Model3DGroup();
-            foreach (var part in DefaultRobotTemplate.Geometry().Nodes) {
-                if (part.Kind!="Box") continue;
-                var p=part.Position;
-                var size=part.Size;
-                Box(model,p[0]/1000,p[1]/1000,p[2]/1000,size[0]/1000,size[1]/1000,size[2]/1000,
-                    (Color)ColorConverter.ConvertFromString(part.Color));
-            }
-            model.Freeze();
-            return model;
-        }
-
-        static void Box(Model3DGroup model, double x, double y, double z, double w, double d, double h, Color color)
-        {
-            var mesh = new MeshGeometry3D();
-            for (int i=0; i<8; i++)
-                mesh.Positions.Add(new Point3D(x+(i%2-.5)*w,y+((i/2)%2-.5)*d,z+(i/4-.5)*h));
-            mesh.TriangleIndices = new Int32Collection(new[]{0,2,3,0,3,1,4,5,7,4,7,6,0,1,5,0,5,4,
-                2,6,7,2,7,3,0,4,6,0,6,2,1,3,7,1,7,5});
-            model.Children.Add(new GeometryModel3D(mesh, new DiffuseMaterial(new SolidColorBrush(color))));
+            return RobotScene.Build(DefaultRobotTemplate.Geometry(),null);
         }
     }
 }

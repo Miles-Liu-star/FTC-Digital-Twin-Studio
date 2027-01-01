@@ -3,7 +3,7 @@ using System.Threading;
 namespace Studio
 {
     // One definition for the pristine viewport and a fresh editor draft.
-    // Dimensions in mm match the seven boxes in the original field solver.
+    // Upgrade the same four mounting nodes as existing editable defaults.
     internal static class DefaultRobotTemplate
     {
         static void Box(RobotModel model,string name,string color,double x,double y,double z,double w,double depth,double height)
@@ -28,6 +28,7 @@ namespace Studio
             }
             Box(model,Ui.Pick("前向标记","Front marker"),"#FFFFFF",146,0,166,50,260,20);
             Box(model,Ui.Pick("中心标记","Center marker"),"#FFFFFF",0,0,166,210,45,20);
+            MecanumInstall.Upgrade(model);
             return model;
         }
 

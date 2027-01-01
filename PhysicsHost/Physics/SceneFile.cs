@@ -63,6 +63,7 @@ internal sealed partial class RigidWorld
     public void Save(Stream stream, bool current = false)
     {
         Ready();
+        if (rig != null) throw new InvalidOperationException("Save the versioned robot model including its axle definitions.");
         BodySpec Snapshot(Entry e)
         {
             if (!current) return e.Spec;

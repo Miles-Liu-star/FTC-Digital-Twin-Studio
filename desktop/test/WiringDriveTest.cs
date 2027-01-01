@@ -89,7 +89,7 @@ namespace Studio
 
         static async Task<Reply> RunGo(SimulationRuntime session,RobotModel model)
         {
-            await session.ChangeCollision(null,null,WiringProtocol.Encode(model));
+            await session.ChangeCollision(CollisionScene.Runtime(model),null,WiringProtocol.Encode(model));
             var r=await session.Send("init",new {cmd="init"},null,go);
             UI.Check(r.state=="INIT","go INIT "+r.error);
             await session.Send("start",new {cmd="start"});
@@ -99,6 +99,43 @@ namespace Studio
             }
             await session.Send("stop",new {cmd="stop"});
             return r;
+        }
+
+        static async Task CheckDefault(SimulationRuntime session,string dir)
+        {
+            var actual=MecanumStand.Library();
+            var model=actual.Load(actual.DefaultEntry(),CancellationToken.None);
+            var run=await RunGo(session,model);
+            UI.Check(model.Drivetrain!=null && !model.Drivetrain.Enabled && run.drivetrain=="DISABLED" &&
+                model.Bindings.All(b=>run.bindingTargets[b.HardwareName]==b.NodeId && Math.Abs(run.outputs[b.NodeId])>0)
+                && run.pose.xMm==0,"preserve disabled drive, CAD binding IDs and outputs");
+            Console.WriteLine("PASS go on current default: {0}, CAD outputs {1}",run.drivetrain,
+                String.Join(", ",model.Bindings.Select(b=>b.HardwareName+" "+run.outputs[b.NodeId].ToString("F3"))));
+            var isolated=new ProfileStore(null,false,dir).Models;
+            model.Selected=model.Drivetrain.Wheels[0].NodeId;
+            var entry=isolated.Save("Stage2",model,null);
+            var editor=UI.Open(isolated,entry);
+            await UI.Until(()=>UI.Field<Button>(editor,"DriveGeometry").IsEnabled,"load CAD wheel");
+            UI.Check(UI.Field<ComboBox>(editor,"WheelVariant").SelectedIndex==0,"CAD variant");
+            UI.Field<ComboBox>(editor,"WheelVariant").SelectedIndex=1;
+            UI.Check(ConfigureTest.Descendants<TextBlock>(editor).Any(t=>t.Text.Contains(Ui.Pick("安装方向错误","Check variant"))),"slant validation");
+            UI.Field<ComboBox>(editor,"WheelVariant").SelectedIndex=0;
+            UI.Field<TextBox>(editor,"WheelMass").Text="0.23";
+            UI.Field<TextBox>(editor,"Grip").Text="0.72";
+            UI.Press(editor,"ProbeContact");
+            await UI.Until(()=>ConfigureTest.Descendants<TextBlock>(editor).Any(t=>t.Text.EndsWith(" N")),"real load sample");
+            editor.UpdateLayout();
+            var view=(FrameworkElement)editor.Content;
+            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,
+                96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (var output=File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"wheel-inspector.png"))) png.Save(output);
+            var reread=isolated.Load(await UI.Save(editor),CancellationToken.None);
+            UI.Check(reread.Find(model.Selected).Wheel.Mass==.23 && reread.Find(model.Selected).Wheel.Grip==.72 &&
+                reread.Bindings.Select(b=>b.Id).SequenceEqual(model.Bindings.Select(b=>b.Id)),"Mecanum field round trip");
+            Console.WriteLine("PASS CAD editor variant warning, load probe, mass and grip persistence");
         }
 
         internal static async Task Run(string[] args)
@@ -132,6 +169,7 @@ namespace Studio
                 Console.WriteLine("PASS B original go, tick {0}, shaft angles {1} deg, pose {2:F6} {3:F6} {4:F6}, encoders {5}",
                     b.tick,String.Join(", ",names.Select(n=>b.outputs[b.bindingTargets[n]].ToString("F4"))),b.pose.xMm,b.pose.yMm,b.pose.headingRad,
                     String.Join(", ",names.Select(n=>b.hardware[n].encoder)));
+                if (Environment.GetEnvironmentVariable("FTC_STAGE2_DEFAULT")=="1") await CheckDefault(session,dir);
                 var partial=model.Copy();
                 partial.Bindings.RemoveAt(3);
                 var c=await RunGo(session,partial);
