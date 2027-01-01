@@ -1,5 +1,5 @@
 param(
-    [switch]$Test, [switch]$InputTest, [switch]$LauncherOnly, [switch]$Incremental,
+    [switch]$Test, [switch]$InputTest, [switch]$LauncherOnly, [switch]$Incremental, [switch]$Playground,
     [ValidatePattern('^Studio(-[0-9]+)?\.exe$')][string]$DesktopName = 'Studio.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -77,6 +77,11 @@ try {
     $files = @($sources.Name)
     $files += '/resource:assets\REV-31-1595.gz,1595.gz','/resource:assets\REV-31-1153.gz,1153.gz'
     $files += '/resource:ConfigureRobot.xaml,ConfigureRobot.xaml'
+    if ($Playground) {
+        $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\physics" -Filter '*.cs' -File | ForEach-Object FullName)
+        Invoke-StudioCompiler @('/target:exe','/main:Studio.Playground',"/out:$output\PhysicsPlayground.exe",'/resource:Main.xaml,Main.xaml','/resource:physics\Playground.xaml,Playground.xaml') $files
+        return
+    }
     if ($InputTest -or $Test) {
         if ($InputTest) {
             $files += @(Get-ChildItem -LiteralPath "$PSScriptRoot\test" -Filter '*.cs' -File |

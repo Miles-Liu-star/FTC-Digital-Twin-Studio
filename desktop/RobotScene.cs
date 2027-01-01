@@ -13,6 +13,16 @@ namespace Studio
     {
         static readonly MeshGeometry3D box=Box(), cylinder=Round(false), sphere=Round(true);
 
+        internal static MeshGeometry3D Primitive(string kind)
+        {
+            switch (kind) {
+                case "Box": return box;
+                case "Sphere": return sphere;
+                case "Cylinder": return cylinder;
+                default: throw new ArgumentException("Unknown primitive " + kind);
+            }
+        }
+
         internal static Model3D Visual(RobotModel model)
         {
             var visual=Build(model,null);

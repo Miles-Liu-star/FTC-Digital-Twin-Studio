@@ -8,3 +8,10 @@
 - Java was linked from the distribution identified in java/release. See java/legal for module notices and license terms and java/LICENSE when present. Oracle JDK builds distributed under the Oracle No-Fee Terms and Conditions are for no-fee distribution only. Review the terms before redistribution.
 
 Studio is an independent desktop project. No endorsement by FIRST or the component authors is implied.
+
+## Standalone PhysicsHost (Stage 0, separate from the Studio installer)
+
+- [BepuPhysics 2.4.0](https://www.nuget.org/packages/BepuPhysics/2.4.0), © Bepu Entertainment LLC, author Ross Nordby. Apache License 2.0, see licenses/Apache-2.0.txt.
+- [BepuUtilities 2.4.0](https://www.nuget.org/packages/BepuUtilities/2.4.0), © Bepu Entertainment LLC, author Ross Nordby. Apache License 2.0, see licenses/Apache-2.0.txt.
+
+Both libraries are distributed unmodified. Include the license text and attribution with PhysicsHost. The Stage 0 build uses the system .NET 10 runtime.

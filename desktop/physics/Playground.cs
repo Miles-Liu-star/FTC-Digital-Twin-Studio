@@ -1,0 +1,26 @@
+using System;
+using System.IO;
+
+namespace Studio
+{
+    internal static class Playground
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            var host = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                @"..\PhysicsHost\bin\Release\net10.0\win-x64\PhysicsHost.exe"));
+            try
+            {
+                if (args.Length == 1 && args[0] == "--test") { PhysicsAdapter.Test(host); return 0; }
+                var view = new PlaygroundView(host);
+                return args.Length == 2 && args[0] == "--capture" ? view.Capture(args[1]) : view.Run();
+            }
+            catch (Exception ex)
+            {
+                for (; ex != null; ex = ex.InnerException) Console.Error.WriteLine(ex.GetType().Name + " " + ex.Message + " " + ex.StackTrace);
+                return 1;
+            }
+        }
+    }
+}
