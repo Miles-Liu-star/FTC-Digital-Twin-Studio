@@ -10,7 +10,9 @@ import java.util.Map;
 /** One link per part and registered actuator. Outputs use shaft degrees,
  * normalized servo position or signed continuous-servo power. */
 public final class PartWiring {
-    public record Spec(Binding[] bindings, WheelDrive.Spec drivetrain) {}
+    public record Spec(Binding[] bindings, WheelDrive.Spec drivetrain, String rig) {
+        public Spec(Binding[] bindings, WheelDrive.Spec drivetrain) { this(bindings,drivetrain,null); }
+    }
     public record Binding(String nodeId, String deviceId, String deviceType, int direction,
                           boolean enabled, String id, String hardwareName, int encoderDirection,
                           boolean wired, Double ticksPerRevolution) {}
@@ -18,6 +20,7 @@ public final class PartWiring {
     record Link(Binding binding, SimDevice device) {
         double output() {
             if (device instanceof VirtualMotor motor) {
+                if (motor.physical()) return binding.direction * Math.toDegrees(motor.angle());
                 Double resolution=binding.ticksPerRevolution;
                 return binding.direction * motor.displacement() * (resolution==null ? 1 : 360/resolution);
             }

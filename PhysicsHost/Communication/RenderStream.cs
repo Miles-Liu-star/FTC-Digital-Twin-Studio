@@ -10,22 +10,29 @@ internal static class RenderStream
 {
     private static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
 
-    private static void Send(RigidWorld world, WorldMeter? meter = null)
+    private static void Send(RigidWorld world, WorldMeter? meter = null, MotorDrive? drive = null)
     {
         Console.WriteLine(JsonSerializer.Serialize(new {
             Version = 1, world.Epoch, world.Steps, world.Dt, world.Paused,
-            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world), world.Tires
+            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world), world.Tires, Motors = drive?.Snapshot(world)
         }, Json));
     }
 
     public static void Run(bool mecanum = false,bool probe = false)
     {
         using var world = new RigidWorld();
+        MotorDrive? drive = null;
         if (mecanum)
         {
             var input = Console.ReadLine() ?? throw new EndOfStreamException();
             var rig = JsonSerializer.Deserialize<MecanumRig>(input,Json) ?? throw new InvalidDataException();
-            world.Install(rig);
+            using var document = JsonDocument.Parse(input);
+            if (document.RootElement.TryGetProperty("Mounts",out var mounts))
+            {
+                world.InstallDrive(rig,mounts.Deserialize<Mount[]>(Json)!,false);
+                drive = world.Powertrain;
+            }
+            else world.Install(rig);
             if (probe)
             {
                 for (int i=0;i<200;i++) world.Step();
@@ -39,7 +46,17 @@ internal static class RenderStream
         long next = 0;
         while (Console.ReadLine() is string command)
         {
-            switch (command)
+            var action = command;
+            if (drive!=null && command.StartsWith("drive "))
+            {
+                double[] powers = command[6..] switch {
+                    "forward"=>[1,1,1,1], "back"=>[-1,-1,-1,-1], "left"=>[-1,1,1,-1], "right"=>[1,-1,-1,1],
+                    "ccw"=>[-1,-1,1,1], "cw"=>[1,1,-1,-1], "brake" or "float"=>[0,0,0,0],
+                    _=>throw new ArgumentException("Unknown direction") };
+                drive.Test(powers,command=="drive brake");
+                action = world.Paused ? "pause" : "run";
+            }
+            switch (action)
             {
                 case "run":
                     world.Paused = false;
@@ -54,7 +71,7 @@ internal static class RenderStream
                 default: throw new ArgumentException("Unknown playground command.");
             }
             if (world.Paused) meter.Pause(command == "reset");
-            Send(world,meter);
+            Send(world,meter,drive);
         }
     }
 

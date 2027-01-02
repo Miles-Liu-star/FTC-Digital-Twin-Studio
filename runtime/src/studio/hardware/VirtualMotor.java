@@ -28,6 +28,49 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     private int target, tolerance, encoderDirection = 1;
     // Encoder zero and physical shaft travel are independent.
     private double displacement;
+    private boolean physical;
+    private double angle, zeroAngle, current, ratedTicksPerSecond;
+    private Double velocityTarget;
+
+    synchronized boolean physical() { return physical; }
+    synchronized double angle() { return angle; }
+    synchronized Double resolution() { return ticksPerRevolution == null ? profileTicks : ticksPerRevolution; }
+
+    synchronized void feedback(double radians, double rpm, double amps, double resolution, double freeRpm) {
+        ratedTicksPerSecond = freeRpm*resolution/60;
+        physical = true;
+        ticksPerRevolution = resolution;
+        angle = radians;
+        displacement = radians * resolution / (2*Math.PI);
+        current = amps;
+        if (mode == RunMode.STOP_AND_RESET_ENCODER) zeroAngle = angle;
+        ticks = (angle-zeroAngle)*resolution/(2*Math.PI);
+        velocity = rpm*resolution/60;
+    }
+
+    synchronized PhysicsDrive.Command command() {
+        boolean active = enabled && mode != RunMode.STOP_AND_RESET_ENCODER;
+        boolean brake = zero == ZeroPowerBehavior.BRAKE;
+        double power = active ? shaftPower : 0;
+        Double speed = null;
+        if (active && mode == RunMode.RUN_TO_POSITION && power != 0) {
+            if (!isBusy()) power = 0;
+            else {
+                double command = (target-ticks)*9;
+                double limit = velocityTarget == null ? power*ratedTicksPerSecond : Math.abs(velocityTarget);
+                speed = clip(command,-limit,limit)*2*Math.PI/ticksPerTurn();
+            }
+        } else if (active && mode == RunMode.RUN_USING_ENCODER) {
+            if (velocityTarget != null && velocityTarget != 0) {
+                speed = velocityTarget*2*Math.PI/ticksPerTurn();
+                return new PhysicsDrive.Command(power,brake,true,speed,true);
+            } else if (power != 0) {
+                // Closed-loop setPower requests a fraction of the motor's rated speed.
+                return new PhysicsDrive.Command(power,brake,true,null,true);
+            }
+        }
+        return new PhysicsDrive.Command(power,brake,active,speed,false);
+    }
 
     synchronized void attach(int encoderDirection) {
         this.encoderDirection = encoderDirection;
@@ -63,6 +106,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     }
 
     @Override public synchronized void advance(double seconds) {
+        if (physical) return;
         double before = ticks;
         if (seconds == 0 || mode == RunMode.STOP_AND_RESET_ENCODER) return;
         double desired = enabled ? shaftPower * bench.maxTicksPerSecond() : 0;
@@ -84,11 +128,20 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
 
     private int sign() { return direction == Direction.REVERSE ? -1 : 1; }
 
-    @Override public synchronized void setDirection(Direction direction) { requireOpen(); this.direction = Objects.requireNonNull(direction); directionSet = true; }
+    @Override public synchronized void setDirection(Direction direction) {
+        requireOpen();
+        if (physical && this.direction != Objects.requireNonNull(direction) && mode != RunMode.RUN_TO_POSITION) {
+            shaftPower = -shaftPower;
+            if (velocityTarget != null) velocityTarget = -velocityTarget;
+        }
+        this.direction = Objects.requireNonNull(direction);
+        directionSet = true;
+    }
     @Override public synchronized Direction getDirection() { return direction; }
 
     @Override public synchronized void setPower(double power) {
         requireOpen();
+        velocityTarget = null;
         power = clip(power, -1, 1);
         shaftPower = switch (mode) {
             case STOP_AND_RESET_ENCODER -> 0;
@@ -103,10 +156,11 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
 
     @Override public synchronized void setVelocity(double ticksPerSecond) {
         requireOpen();
-        double speed = bench.maxTicksPerSecond();
+        double speed = physical ? ratedTicksPerSecond : bench.maxTicksPerSecond();
         double power = clip(ticksPerSecond, -speed, speed) / speed;
         if (mode != RunMode.RUN_TO_POSITION) setMode(RunMode.RUN_USING_ENCODER);
         setPower(power);
+        if (physical) velocityTarget = sign()*ticksPerSecond;
     }
 
     @Override public synchronized double getVelocity() { return encoderDirection * sign() * velocity; }
@@ -128,8 +182,10 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
 
     @Override public synchronized void setMode(RunMode mode) {
         requireOpen();
+        if (this.mode != mode.migrate()) velocityTarget = null;
         this.mode = mode.migrate();
         if (this.mode == RunMode.STOP_AND_RESET_ENCODER) {
+            zeroAngle = angle;
             shaftPower = velocity = ticks = target = 0;
         }
     }
@@ -162,6 +218,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     @Override public synchronized void resetDeviceConfigurationForOpMode() {
         requireOpen();
         mode = RunMode.RUN_WITHOUT_ENCODER;
+        velocityTarget = null;
         directionSet = false;
         direction = wired ? Direction.FORWARD : initialDirection;
         zero = ZeroPowerBehavior.FLOAT;
@@ -180,6 +237,7 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("type", "motor");
         state.put("power", getPower());
+        if (physical) { state.put("current",current); state.put("zero",zero.name()); }
         state.put("velocity", getVelocity());
         state.put("encoder", getCurrentPosition());
         state.put("direction", direction.name());
@@ -200,7 +258,10 @@ final class VirtualMotor extends VirtualDevice implements DcMotorEx {
     @Override public synchronized PIDFCoefficients getPIDFCoefficients(RunMode mode) { throw unsupported("PIDF"); }
     @Override public synchronized void setVelocityPIDFCoefficients(double p, double i, double d, double f) { throw unsupported("PIDF"); }
     @Override public synchronized void setPositionPIDFCoefficients(double p) { throw unsupported("PIDF"); }
-    @Override public synchronized double getCurrent(CurrentUnit unit) { throw unsupported("current"); }
+    @Override public synchronized double getCurrent(CurrentUnit unit) {
+        if (!physical) throw unsupported("current");
+        return unit.convert(current, CurrentUnit.AMPS);
+    }
     @Override public synchronized double getCurrentAlert(CurrentUnit unit) { throw unsupported("current alerts"); }
     @Override public synchronized void setCurrentAlert(double current, CurrentUnit unit) { throw unsupported("current alerts"); }
     @Override public synchronized boolean isOverCurrent() { throw unsupported("current alerts"); }

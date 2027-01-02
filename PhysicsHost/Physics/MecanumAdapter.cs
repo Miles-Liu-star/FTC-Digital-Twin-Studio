@@ -11,8 +11,8 @@ internal sealed partial class RigidWorld
     private readonly List<TireState> tires = new();
     public IReadOnlyList<TireState> Tires => tires;
 
-    // Prototype: split tangential solve after the normal/hinge solve. Only the dedicated rig
-    // can use this path: one static floor, no other possible contacts for each convex wheel.
+    // Prototype: split tangential solve after the normal/hinge solve. Only upward support
+    // constraints contribute to grip. Side impacts cannot inflate the wheel load.
     private void SolveTires()
     {
         if (rig == null) return;
@@ -27,12 +27,12 @@ internal sealed partial class RigidWorld
             int count = 0;
             foreach (var c in points)
             {
-                if (c.A != wheel.Id || c.B != "floor" || c.Depth < -1e-7f) continue;
+                if (c.A != wheel.Id || c.Normal.Z < .99f || c.Depth < -1e-7f) continue;
                 normal += c.Normal;
                 point += c.Point;
                 count++;
             }
-            ContactImpulses load = default;
+            ContactImpulses load = new() { GroundOnly = field };
             if (count != 0)
             {
                 ref var connections = ref body.Constraints;

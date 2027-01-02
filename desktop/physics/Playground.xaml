@@ -41,6 +41,7 @@
           <ComboBoxItem>B · 默认机器人</ComboBoxItem>
           <ComboBoxItem>C · 四轮接触</ComboBoxItem>
           <ComboBoxItem>D · 俯视安装校验</ComboBoxItem>
+          <ComboBoxItem>F · 电机驱动测试</ComboBoxItem>
         </ComboBox>
         <StackPanel x:Name="Inputs" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
           <TextBlock Margin="14,6,6,0" Text="抬高 mm"/>
@@ -66,6 +67,7 @@
           <TextBlock Text="物理状态" FontWeight="Bold" FontSize="17"/>
           <TextBlock x:Name="Metrics" Margin="0,12,0,6" Foreground="#C7D9F0" LineHeight="23"/>
           <Border Height="1" Background="#35475E" Margin="0,10,0,14"/>
+          <TextBlock x:Name="DriveData" FontFamily="Consolas" FontSize="13" LineHeight="18" Foreground="#FBCB78"/>
           <TextBlock Text="调试图层" FontWeight="Bold" FontSize="17" Margin="0,0,0,8"/>
           <StackPanel x:Name="Layers"/>
           <TextBlock x:Name="TireData" FontFamily="Consolas" FontSize="13" LineHeight="20" Margin="0,10,0,0" Foreground="#FBCB78"/>
@@ -77,6 +79,12 @@
         <Button x:Name="Reset" Content="重置"/>
         <Button x:Name="Step" Content="单步  5 ms"/>
         <Button x:Name="Play" Content="暂停" Width="106" Background="#50D8B9" Foreground="#102531" FontWeight="Bold"/>
+      </StackPanel>
+      <StackPanel x:Name="DriveTest" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+        <Button Tag="forward" Content="前进" Padding="9,8"/><Button Tag="back" Content="后退" Padding="9,8"/>
+        <Button Tag="left" Content="左移" Padding="9,8"/><Button Tag="right" Content="右移" Padding="9,8"/>
+        <Button Tag="ccw" Content="左转" Padding="9,8"/><Button Tag="cw" Content="右转" Padding="9,8"/>
+        <Button Tag="brake" Content="制动" Padding="9,8"/><Button Tag="float" Content="滑行" Padding="9,8"/>
       </StackPanel>
       <TextBlock x:Name="Clock" FontFamily="Consolas" FontSize="17" VerticalAlignment="Center"/>
     </DockPanel>

@@ -13,6 +13,8 @@ namespace Studio
     internal sealed class SimulationViewport
     {
         readonly PerspectiveCamera camera = new PerspectiveCamera { FieldOfView = 46, NearPlaneDistance = .02, FarPlaneDistance = 90 };
+        readonly QuaternionRotation3D attitude = new QuaternionRotation3D(Quaternion.Identity);
+        DriveInfo physical;
         readonly TranslateTransform3D offset = new TranslateTransform3D();
         readonly AxisAngleRotation3D heading = new AxisAngleRotation3D(new Vector3D(0,0,1), 0);
         readonly ModelVisual3D field = new ModelVisual3D();
@@ -73,7 +75,7 @@ namespace Studio
             lights.Children.Add(new DirectionalLight(Color.FromRgb(105,115,140), new Vector3D(-1,-.6,-.4)));
             view.Children.Add(new ModelVisual3D { Content = lights });
             var transform = new Transform3DGroup();
-            transform.Children.Add(new RotateTransform3D(heading));
+            transform.Children.Add(new RotateTransform3D(attitude));
             transform.Children.Add(offset);
             robot.Content = marker;
             robot.Transform = transform;
@@ -116,7 +118,7 @@ namespace Studio
             window.Loaded += delegate { if (!started) BeginLoad(); };
         }
 
-        // The Java chassis owns pose and collision. Only swap the visual content,
+        // The runtime supplies the authoritative pose. Only swap the visual content,
         // never the transform, and never attach a stale or partially decoded model.
         internal Model3D DefaultRobot { get { return marker; } }
 
@@ -199,8 +201,9 @@ namespace Studio
             } catch (Exception shutdown) { FieldAsset.Log("Error display: " + shutdown); }
         }
 
-        internal void Update(SensorView.Pose value)
+        internal void Update(SensorView.Pose value,DriveInfo frame=null)
         {
+            physical=frame;
             live=value;
             if (Editor==null || !Editor.Open) SetPose(value);
         }
@@ -210,6 +213,9 @@ namespace Studio
             offset.OffsetX = value == null ? 0 : value.xMm / 1000;
             offset.OffsetY = value == null ? 0 : value.yMm / 1000;
             heading.Angle = value == null ? 0 : value.headingRad * 180 / Math.PI;
+            bool fromHost = physical!=null && value==live;
+            attitude.Quaternion = fromHost ? physical.rotation : new Quaternion(heading.Axis,heading.Angle);
+            offset.OffsetZ = fromHost ? physical.position.Z : 0;
             pose.Text = value == null ? "X  —    Y  —    Heading  —" :
                 String.Format("X  {0:F1} mm    Y  {1:F1} mm    Heading  {2:F1}°", value.xMm, value.yMm, heading.Angle);
         }

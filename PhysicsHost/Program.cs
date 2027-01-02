@@ -8,6 +8,9 @@ try
 {
     switch (args)
     {
+        case ["drive"]:
+            DriveStream.Run();
+            break;
         case ["serve", var pipe]:
             using (var stop = new CancellationTokenSource())
             {
@@ -62,7 +65,7 @@ try
             break;
         default:
             Console.Error.WriteLine("PhysicsHost test | benchmark [secondsPerGroup] | serve <pipeName> | ipc-test | " +
-                "stage1-test | stage2-test | stage2-compare <hullDirectory> | stage1-benchmark [secondsPerGroup] | mecanum | contact-probe | playground | render-sample | scene-export <newFile> | scene-run <file> <steps>");
+                "stage1-test | stage2-test | stage2-compare <hullDirectory> | stage1-benchmark [secondsPerGroup] | drive | mecanum | contact-probe | playground | render-sample | scene-export <newFile> | scene-run <file> <steps>");
             return 2;
     }
     return 0;

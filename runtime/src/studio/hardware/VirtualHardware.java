@@ -48,6 +48,15 @@ public final class VirtualHardware {
     private Registry registry;
     private PartWiring wiring;
     private PlanarDrive drive;
+    private PhysicsDrive physics;
+
+    public void startPhysics(Model model) {
+        if (model.spec == null || model.spec.rig() == null || wiring == null ||
+                !"READY".equals(wiring.drivetrain.status())) return;
+        physics = new PhysicsDrive(model.spec.rig(), wiring.drivetrain.mounts(), drive.pose());
+    }
+
+    private PlanarDrive.Pose currentPose() { return physics == null ? drive.pose() : physics.pose(); }
     private Scene scene;
     private boolean stopped;
     private JsonElement profile;
@@ -204,6 +213,7 @@ public final class VirtualHardware {
         wiring = null;
         scene = nextScene;
         drive = nextDrive;
+        physics = null;
         stopped = false;
         registry = next;
         profile = candidate;
@@ -223,7 +233,7 @@ public final class VirtualHardware {
             if (!(devices.get(item.getKey()) instanceof SensorSpec.Probe probe))
                 throw new IllegalArgumentException(item.getKey() + ": no such sensor input");
             probe.input(item.getValue());
-            probe.sample(scene.observe(drive.pose(), probe.spec()));
+            probe.sample(scene.observe(currentPose(), probe.spec()));
         }
     }
 
@@ -283,7 +293,7 @@ public final class VirtualHardware {
             if (field.overlapsOrigin()) throw new IllegalArgumentException("Collider overlaps the field at the reset pose");
             if (hw == null) return field;
             if (probe) {
-                if (field.overlaps(hw.drive.pose())) throw new IllegalArgumentException("Collider overlaps the field at the current pose");
+                if (field.overlaps(hw.currentPose())) throw new IllegalArgumentException("Collider overlaps the field at the current pose");
             } else {
                 if (!hw.initializeDrive(field, start))
                     throw new IllegalArgumentException("Collider overlaps the field at the current or selected pose");
@@ -294,6 +304,7 @@ public final class VirtualHardware {
     }
 
     public void reportPartWiring(Map<String, Object> frame) {
+        if (physics != null) frame.put("physics", physics.frame());
         if (wiring != null) wiring.report(frame);
         frame.put("drivetrain", wiring == null ? "UNCONFIGURED" : wiring.drivetrain.status());
         var targets = wiring == null ? Map.<String,String>of() : wiring.targets();
@@ -326,11 +337,14 @@ public final class VirtualHardware {
         }
         if (stopped || seconds == 0) return;
         for (var entry : registry.entries()) entry.implementation().advance(seconds);
-        var motion = wiring == null ? drive.stationary() : wiring.drivetrain.advance(drive);
+        if (physics != null && !"READY".equals(wiring.drivetrain.status()))
+            throw new IllegalStateException("Drive binding lost during physics session");
+        var motion = physics != null ? physics.advance(seconds)
+                : wiring == null ? drive.stationary() : wiring.drivetrain.advance(drive);
         for (var entry : registry.entries()) {
             if (entry.implementation() instanceof VirtualImu imu) imu.sample(motion, seconds);
             if (entry.implementation() instanceof SensorSpec.Probe probe)
-                probe.sample(scene.observe(drive.pose(), probe.spec()));
+                probe.sample(scene.observe(currentPose(), probe.spec()));
             if (entry.implementation() instanceof VirtualPinpoint odo)
                 odo.integrate(motion.forward(), motion.left(), motion.turn(), seconds);
         }
@@ -344,13 +358,13 @@ public final class VirtualHardware {
             for (var entry : registry.entries()) {
                 if (entry.implementation() instanceof VirtualImu imu) imu.sample(initial, 0);
                 if (entry.implementation() instanceof SensorSpec.Probe probe)
-                    probe.sample(scene.observe(drive.pose(), probe.spec()));
+                    probe.sample(scene.observe(currentPose(), probe.spec()));
             }
         }
         return true;
     }
 
-    public Object pose() { return drive.pose(); }
+    public Object pose() { return currentPose(); }
 
     /** Static geometry is sent once per registration, never as a source of SDK readings. */
     public Object sceneLayout() {
@@ -366,6 +380,7 @@ public final class VirtualHardware {
     public void stop() {
         if (stopped) return;
         stopped = true;
+        if (physics != null) physics.close();
         if (wiring != null) wiring.detach();
         for (var entry : registry.entries()) entry.implementation().close();
     }

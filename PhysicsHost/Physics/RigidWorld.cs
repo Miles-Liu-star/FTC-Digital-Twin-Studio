@@ -33,6 +33,8 @@ internal sealed partial class RigidWorld : IDisposable
 {
     private sealed record Entry(BodySpec Spec, TypedIndex Shape, BodyHandle Body, StaticHandle Fixed);
     private readonly Dictionary<string, Entry> objects = new(StringComparer.Ordinal);
+    private readonly List<Entry> moving = new();
+    public int ConstraintCount => simulation.Solver.CountConstraints();
     private readonly BufferPool pool = new();
     private Simulation simulation;
     public long Steps { get; private set; }
@@ -65,7 +67,7 @@ internal sealed partial class RigidWorld : IDisposable
     public void Add(BodySpec spec)
     {
         Ready();
-        if (rig != null && objects.Count >= rig.Wheels.Length+(rig.Wheels.Length==4 ? 2 : 1))
+        if (rig != null && !field && objects.Count >= rig.Wheels.Length+(rig.Wheels.Length==4 ? 2 : 1))
             throw new InvalidOperationException("Mecanum test stand supports a single static floor only.");
         if (string.IsNullOrWhiteSpace(spec.Id) || objects.ContainsKey(spec.Id))
             throw new ArgumentException($"Missing or duplicate object ID '{spec.Id}'.");
@@ -98,6 +100,7 @@ internal sealed partial class RigidWorld : IDisposable
                 : BodyDescription.CreateKinematic(pose, velocity, collision, active));
         }
         var entry = new Entry(spec, shape, body, fixedHandle);
+        if (spec.Type != Motion.Static) moving.Add(entry);
         objects.Add(spec.Id, entry);
         owners.Add(Key(entry), spec);
     }
@@ -107,6 +110,7 @@ internal sealed partial class RigidWorld : IDisposable
         Ready();
         if (rig != null) throw new InvalidOperationException("Replace the complete mecanum assembly.");
         if (!objects.Remove(id, out var entry)) return false;
+        moving.Remove(entry);
         Forget(entry);
         if (entry.Spec.Type == Motion.Static) simulation.Statics.Remove(entry.Fixed);
         else simulation.Bodies.Remove(entry.Body);
@@ -120,9 +124,9 @@ internal sealed partial class RigidWorld : IDisposable
         if (Paused) return;
         try
         {
-            foreach (var entry in objects.Values)
+            drive?.Apply(this);
+            foreach (var entry in moving)
             {
-                if (entry.Spec.Type == Motion.Static) continue;
                 var body = simulation.Bodies[entry.Body];
                 if (entry.Spec.Type == Motion.Dynamic && entry.Spec.GravityEnabled)
                     body.ApplyLinearImpulse(Gravity * (Dt * entry.Spec.Mass));
@@ -133,9 +137,9 @@ internal sealed partial class RigidWorld : IDisposable
             points.Clear();
             simulation.Timestep(Dt);
             SolveTires();
-            foreach (var entry in objects.Values)
+            drive?.Measure(this);
+            foreach (var entry in moving)
             {
-                if (entry.Spec.Type == Motion.Static) continue;
                 var body = simulation.Bodies[entry.Body];
                 if (!Finite(body.Pose.Position) || !(Math.Abs(body.Pose.Orientation.LengthSquared()-1) < .01f) ||
                     !Finite(body.Velocity.Linear) || !Finite(body.Velocity.Angular))
@@ -154,6 +158,7 @@ internal sealed partial class RigidWorld : IDisposable
         simulation.Dispose();
         pool.Clear();
         objects.Clear();
+        moving.Clear();
         ClearContacts();
         simulation = Create();
         Steps = 0;
@@ -161,6 +166,7 @@ internal sealed partial class RigidWorld : IDisposable
         Faulted = Paused = false;
         foreach (var spec in specs) Add(spec);
         tires.Clear();
+        drive?.Reset();
         AttachWheels();
     }
 
@@ -171,6 +177,7 @@ internal sealed partial class RigidWorld : IDisposable
         simulation.Dispose();
         pool.Clear();
         objects.Clear();
+        moving.Clear();
         ClearContacts();
     }
 

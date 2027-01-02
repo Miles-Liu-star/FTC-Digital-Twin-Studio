@@ -23,7 +23,7 @@ internal sealed partial class RigidWorld
 {
     private MecanumRig? rig;
 
-    public void Install(MecanumRig config)
+    public void Install(MecanumRig config, bool official = false)
     {
         if (objects.Count != 0 || config.Version != 1 || config.Wheels.Length is not (1 or 4))
             throw new ArgumentException("Expected one wheel or the four default mounts in an empty world.");
@@ -31,7 +31,8 @@ internal sealed partial class RigidWorld
         simulation.Solver.VelocityIterationCount = 24;
         var chassis = config.Chassis;
         var q = chassis.Rotation;
-        Add(new("floor") { Type = Motion.Static, Position = new(0,0,-.05f),
+        if (official) InstallField();
+        else Add(new("floor") { Type = Motion.Static, Position = new(0,0,-.05f),
             Collider = new() { Size = new(32,32,.1f) } });
         if (config.Wheels.Length == 4) Add(chassis.Body());
         foreach (var wheel in config.Wheels)
@@ -67,7 +68,7 @@ internal sealed partial class RigidWorld
             });
     }
 
-    // One physics tick. Future motor commands apply equal and opposite shaft torques.
+    // One physics tick. Motor commands apply equal and opposite shaft torques.
     public void ShaftTorque(string id,float torque)
     {
         var wheel = rig?.Wheels.Single(w=>w.Id==id) ?? throw new InvalidOperationException("No axle");

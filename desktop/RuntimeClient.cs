@@ -96,6 +96,7 @@ namespace Studio
         public Dictionary<string,double> outputs { get; set; }
         public ActuatorInfo[] actuators { get; set; }
         public Dictionary<string,string> bindingTargets { get; set; }
+        public DriveInfo physics { get; set; }
         public string drivetrain { get; set; }
         public string[] unbound { get; set; }
         public string[] wiringWarnings { get; set; }
@@ -163,6 +164,8 @@ namespace Studio
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = utf8, StandardErrorEncoding = utf8
             };
+            options.EnvironmentVariables["FTC_PHYSICS_HOST"] = Path.GetFullPath(Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,@"..\PhysicsHost\bin\Release\net10.0\win-x64\PhysicsHost.exe"));
             process = Process.Start(options);
             process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) {
                 if (args.Data == null) return;

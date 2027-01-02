@@ -1,0 +1,45 @@
+{
+  "seconds": 10.002480600000126,
+  "physicsHz": 199.95040030369813,
+  "controlHz": 49.98760007592453,
+  "hostCpuPercentOfOneCore": 23.27547628535236,
+  "javaCpuPercentOfOneCore": 17.96429377728538,
+  "hostMiB": {
+    "mean": 67.1320234375,
+    "p95": 68.18359375,
+    "peak": 68.18359375
+  },
+  "stepUs": {
+    "mean": 297.691475,
+    "p95": 470.5,
+    "peak": 1386.5
+  },
+  "directRoundTripMs": {
+    "mean": 1.4193547998875147,
+    "p95": 2.169500003219582,
+    "peak": 13.073399997665547
+  },
+  "javaRoundTripMs": {
+    "mean": 3.758629400166683,
+    "p95": 6.423099999665283,
+    "peak": 17.26020000933204
+  },
+  "completionLagMs": {
+    "mean": 4.077670002356172,
+    "p95": 6.910700001753867,
+    "peak": 17.549600001075305
+  },
+  "overPeriod": 0,
+  "constraints": {
+    "mean": 8,
+    "p95": 8,
+    "peak": 8
+  },
+  "contacts": {
+    "mean": 8,
+    "p95": 8,
+    "peak": 8
+  },
+  "disconnect": "java.lang.IllegalStateException: PhysicsHost disconnected at frame 541",
+  "expired": "System.IO.InvalidDataException: Expired or out of order motor command."
+}

@@ -108,6 +108,9 @@ final class Session implements AutoCloseable {
             case "collisions" -> {
                 // A failed swap is a rejected command, never an OpMode failure.
                 var candidate = readModel(request);
+                if (active() && (model.spec()!=null && model.spec().rig()!=null ||
+                        candidate.spec()!=null && candidate.spec().rig()!=null))
+                    throw new Rejected("Stop the OpMode before changing a physical drivetrain");
                 boolean probe = request.has("probe") && request.get("probe").getAsBoolean();
                 try {
                     var geometry = candidate.install(hardware, null, probe);
@@ -349,6 +352,7 @@ final class Session implements AutoCloseable {
         if (!target.supported()) throw new IllegalArgumentException(target.reason());
         OpMode.blackboard.clear();
         registerHardware(config, start);
+        hardware.startPhysics(model);
         threads = new RunThreads();
         threads.invoke(() -> {
             try {

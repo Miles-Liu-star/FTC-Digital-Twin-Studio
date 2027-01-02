@@ -34,6 +34,8 @@ namespace Studio
 
     internal sealed class Dashboard
     {
+        readonly Expander drivePanel;
+        readonly TextBlock driveReadings;
         readonly TextBlock sensors, stationSensors, time, tick, heading, source;
         readonly StackPanel empty, liveInputs;
         readonly SensorView scene;
@@ -48,6 +50,8 @@ namespace Studio
 
         public Dashboard(Window window)
         {
+            drivePanel=(Expander)window.FindName("DrivePanel");
+            driveReadings=(TextBlock)window.FindName("DriveReadings");
             Viewport = new SimulationViewport(window);
             scene = new SensorView(window);
             sensors = (TextBlock)window.FindName("Sensors");
@@ -67,6 +71,7 @@ namespace Studio
 
         public void Clear()
         {
+            drivePanel.Visibility=Visibility.Collapsed;
             hardware.Visibility = Visibility.Collapsed;
             empty.Visibility = Visibility.Visible;
             sensors.Text = stationSensors.Text = "";
@@ -111,7 +116,9 @@ namespace Studio
 
         public void Render(Reply reply)
         {
-            Viewport.Update(reply.pose);
+            drivePanel.Visibility=reply.physics==null ? Visibility.Collapsed : Visibility.Visible;
+            if (reply.physics!=null && drivePanel.IsExpanded) driveReadings.Text=reply.physics.Describe(reply);
+            Viewport.Update(reply.pose,reply.physics);
             time.Text = reply.time.ToString("F2") + " s";
             tick.Text = reply.tick + " ticks";
             if (reply.telemetry != null)

@@ -812,6 +812,33 @@ namespace Studio
                         Math.Abs(original.Bounds.SizeX-6.38302) > .0001 || FieldAsset.Loads != 1)
                         throw new Exception("Startup failed: " + Get<TextBlock>("FieldError").Text);
                     Console.WriteLine("PASS pre-Run WPF construction, HWND rendered, 13 frozen modules, loads=1");
+                    if (args.Length == 7 && args[5] == "--stage3") {
+                        await WaitFor(() => Get<Button>("Action").IsEnabled);
+                        var modes = Get<ComboBox>("Modes");
+                        modes.SelectedItem = modes.Items.Cast<Mode>().Single(m => m.className == "fixture.DriveProbe");
+                        await WaitFor(() => Get<Button>("StationInit").IsEnabled);
+                        Click("Action");
+                        await WaitFor(() => Get<Button>("StationStart").IsEnabled);
+                        Click("Action");
+                        Reply actual=null;
+                        await WaitFor(() => (actual=studio.client.Latest)!=null && actual.physics!=null &&
+                            actual.pose.xMm>80 && actual.physics.contacts>=4 && actual.hardware["lf"].encoder>0);
+                        if (Get<Grid>("Station").Visibility==Visibility.Visible) Click("CloseStation");
+                        Get<Expander>("DrivePanel").IsExpanded=true;
+                        view.Zoom(480);
+                        await WaitFor(()=>Get<TextBlock>("DriveReadings").Text.Contains("Bepu"));
+                        Snapshot(args[6],"official.png");
+                        Console.WriteLine("PASS Java/WPF official tick {0} X {1:F2} mm contacts {2}",
+                            actual.tick,actual.pose.xMm,actual.physics.contacts);
+                        var watch=System.Diagnostics.Stopwatch.StartNew();
+                        var before=studio.client.LastCompletedTick;
+                        await Task.Delay(5000);
+                        var rate=(studio.client.LastCompletedTick-before)/watch.Elapsed.TotalSeconds;
+                        Console.WriteLine("WPF live control {0:F2} Hz / physics {1:F2} Hz",rate,rate*4);
+                        Click("Stop");
+                        await WaitFor(()=>Get<TextBlock>("ModeState").Text=="STOPPED" && studio.CanSaveReplay);
+                        studio.SaveReplay(Path.Combine(Path.GetDirectoryName(args[3]),"drive.jsonl"));
+                    }
                     if (args.Length > 5 && args[5] == "--field-run") {
                         await WaitFor(() => Get<Button>("Action").IsEnabled);
                         var modes = Get<ComboBox>("Modes");

@@ -605,7 +605,7 @@ namespace Studio
                         station.Telemetry(reply);
                         UpdateStation();
                         nextRender = now + 80;
-                    } else dashboard.Viewport.Update(reply.pose);
+                    } else dashboard.Viewport.Update(reply.pose,reply.physics);
                     if (!autoStep && Active && !stopping && !startQueued && !stepQueued) {
                         current.Run(AutoAdvance);
                         timer.Start();

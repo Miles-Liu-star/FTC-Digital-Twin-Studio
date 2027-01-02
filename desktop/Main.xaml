@@ -342,6 +342,14 @@
                         <TextBlock Name="RobotModelStatus" Foreground="#FFD591" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,10" IsHitTestVisible="False"/>
                         <TextBlock Name="FieldError" Foreground="#FFA493" TextWrapping="Wrap" VerticalAlignment="Top" Margin="0,10" IsHitTestVisible="False"/>
                     </Grid>
+                    <Expander Name="DrivePanel" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Background="#F0122035" Foreground="#86EFDA" BorderBrush="#34455A" Padding="10"
+                              Header="Bepu  /  Motor · Chassis · Wheel" Visibility="Collapsed" Margin="4">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="530">
+                            <TextBlock Name="DriveReadings" Foreground="#E3ECF9" Margin="4,6" FontFamily="Consolas"
+                                       FontSize="13" LineHeight="18" MinWidth="214"/>
+                        </ScrollViewer>
+                    </Expander>
                     <StackPanel Name="PosePanel" Grid.Row="2">
                         <StackPanel Name="EditorInfo" Visibility="Collapsed" Margin="0,6,0,0">
                             <DockPanel>

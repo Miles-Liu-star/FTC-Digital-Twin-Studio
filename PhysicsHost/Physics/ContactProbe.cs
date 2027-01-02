@@ -39,6 +39,7 @@ internal struct ContactImpulses : ISolverContactDataExtractor
 {
     public BodyHandle Body;
     public int Count;
+    public bool GroundOnly;
     public float NormalSum;
     public float TangentMagnitude;
 
@@ -46,6 +47,7 @@ internal struct ContactImpulses : ISolverContactDataExtractor
         where T : struct, IConvexContactPrestep<T>
         where U : struct, IConvexContactAccumulatedImpulses<U>
     {
+        if (GroundOnly && prestep.GetNormal(ref prestep).Z[0] < .99f) return;
         Body = body;
         Count = prestep.ContactCount;
         // The accessor offsets the SIMD bundle to this constraint. Only lane zero belongs to it.
@@ -61,7 +63,13 @@ internal struct ContactImpulses : ISolverContactDataExtractor
 
     public void NonconvexOneBody<T, U>(BodyHandle body, ref T prestep, ref U impulses)
         where T : struct, INonconvexContactPrestep<T>
-        where U : struct, INonconvexContactAccumulatedImpulses<U> => throw new NotSupportedException();
+        where U : struct, INonconvexContactAccumulatedImpulses<U>
+    {
+        if (!GroundOnly) throw new NotSupportedException();
+        for (int i=0;i<prestep.ContactCount;i++)
+            if (prestep.GetContact(ref prestep,i).Normal.Z[0]>=.99f)
+                NormalSum += impulses.GetImpulsesForContact(ref impulses,i).Penetration[0];
+    }
 
     public void NonconvexTwoBody<T, U>(BodyHandle a, BodyHandle b, ref T prestep, ref U impulses)
         where T : struct, ITwoBodyNonconvexContactPrestep<T>

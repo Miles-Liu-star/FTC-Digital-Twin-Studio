@@ -63,6 +63,7 @@ public final class WheelDrive {
         if (norm>1e-6) status=spec.enabled ? "READY" : "DISABLED";
     }
 
+    PartWiring.Link[] mounts() { return motors.clone(); }
     String status() { return status; }
     void removed(PartWiring.Link link) {
         for (var motor:motors) if (motor==link) status="INCOMPLETE";

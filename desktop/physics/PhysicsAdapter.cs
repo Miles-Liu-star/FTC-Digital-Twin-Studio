@@ -45,6 +45,7 @@ namespace Studio
         public bool Paused { get; set; }
         public BodyFrame[] Bodies { get; set; }
         public ShapeFrame[] Shapes { get; set; }
+        public ShaftInfo[] Motors { get; set; }
         public TireFrame[] Tires { get; set; }
         public DebugFrame Debug { get; set; }
     }

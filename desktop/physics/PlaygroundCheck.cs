@@ -88,6 +88,34 @@ namespace Studio
             return Run();
         }
 
+        internal int CaptureDrive(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(40) };
+            var elapsed=Stopwatch.StartNew();
+            selector.SelectedIndex=5;
+            bool sent=false, pausing=false;
+            timer.Tick+=delegate {
+                try {
+                    if (client.Error!=null || elapsed.Elapsed.TotalSeconds>45)
+                        throw new Exception(client.Error ?? "Drive timeout");
+                    if (last==null) return;
+                    if (!sent) { client.Post("drive forward"); sent=true; }
+                    var f=last.Current;
+                    if (!pausing && f.Motors.All(m=>Math.Abs(m.Rpm)>125)) { Click("Play"); pausing=true; }
+                    if (!pausing || !f.Paused) return;
+                    VerifyFrame(f);
+                    if (f.Motors.Any(m=>m.Load<=0 || m.Spin<=0)) throw new Exception("Missing powered contact");
+                    Save(Path.Combine(directory,"playground.png"));
+                    timer.Stop();
+                    Console.WriteLine("PASS powered Playground step "+f.Steps);
+                    window.Close();
+                } catch (Exception e) { timer.Stop(); Console.Error.WriteLine(e); Application.Current.Shutdown(1); }
+            };
+            timer.Start();
+            return Run();
+        }
+
         internal int CaptureRig(string directory)
         {
             Directory.CreateDirectory(directory);

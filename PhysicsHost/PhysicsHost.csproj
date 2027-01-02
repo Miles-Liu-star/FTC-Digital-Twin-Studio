@@ -9,6 +9,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../assets/fields/biobuzz_2026_2027/collision/drive.json" LogicalName="biobuzz.json" />
+    <None Update="motors.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="BepuPhysics" Version="[2.4.0]" />
     <PackageReference Include="BepuUtilities" Version="[2.4.0]" />
     <None Include="../installer/windows/licenses/Apache-2.0.txt" Link="licenses/Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" />

@@ -22,6 +22,8 @@ namespace Studio
 
         void InitMecanum(string host)
         {
+            foreach (Button button in Control<StackPanel>("DriveTest").Children)
+                button.Click+=delegate { client.Post("drive "+button.Tag); };
             selector=Control<ComboBox>("Mode");
             selector.SelectionChanged+=delegate {
                 if (selector.SelectedIndex==mode) return;
@@ -45,6 +47,17 @@ namespace Studio
                     var model=store.Load(store.DefaultEntry(),CancellationToken.None);
                     var stand=MecanumStand.Build(model,next==1,lift,spin);
                     json=stand.Json; robot=model; chassis=stand.Body; wheels=stand.Wheels;
+                    if (next==5) {
+                        var mounts=wheels.Select((w,i)=>{
+                            var link=model.Bindings.SingleOrDefault(b=>b.Enabled && b.Motor && b.NodeId==w.Id);
+                            return new { w.Id, Name=link==null ? new[]{"LF","LB","RF","RB"}[i] : link.HardwareName,
+                                Direction=link==null ? 1 : link.Direction, Ticks=link==null ? null : link.TicksPerRevolution };
+                        }).ToArray();
+                        var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+                        var config=serializer.Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
+                        config["Mounts"]=mounts;
+                        json=serializer.Serialize(config);
+                    }
                 }
             } catch (Exception ex) {
                 selector.SelectedIndex=mode;
@@ -58,9 +71,11 @@ namespace Studio
             using (overlay.Open()) { }
             status.Text="连接中"; metrics.Text=readout.Text=clock.Text="";
             Control<TextBlock>("TireData").Text="";
+            Control<TextBlock>("DriveData").Text="";
+            Control<StackPanel>("DriveTest").Visibility=mode==5 ? Visibility.Visible : Visibility.Collapsed;
             Control<StackPanel>("Inputs").Visibility=mode==0 ? Visibility.Collapsed : Visibility.Visible;
             Control<TextBlock>("Heading").Text=new[]{"自由落体   /   斜坡滚动   /   刚体碰撞","单轮 · 左前轮","默认机器人 · 四轮底盘",
-                "轮地作用力 · 方向性摩擦","安装校验通过 · 俯视"}[mode];
+                "轮地作用力 · 方向性摩擦","安装校验通过 · 俯视","电机驱动 · 0.55 功率"}[mode];
             Control<TextBlock>("Subtitle").Text=mode==0 ? "网格间距  0.5 m     ·     Z 轴向上" :
                 mode==4 ? "绿色线段沿顶部滚子轴线" : "MECANUM   /   Prototype     ·     Z 轴向上";
             foreach (var box in layers) box.IsChecked=false;
@@ -114,6 +129,15 @@ namespace Studio
             var data=Control<TextBlock>("TireData");
             data.Text="      N    rad/s   m/s\n"+String.Join("\n",f.Tires.Select((t,i)=>
                 String.Format("{0} {1,6:F2} {2,6:F2} {3,6:F3}",new[]{"LF","LR","RF","RR"}[i],t.Load,t.Spin,t.Slip)));
+            if (mode==5 && f.Motors!=null) {
+                var forward=new Matrix3D();
+                forward.Rotate(b.Rotation);
+                data.Text="";
+                Control<TextBlock>("DriveData").Text=String.Format("X {0:F2} Y {1:F2} m\nYaw {2:F1}°  M {3:F2} kg\n",
+                    b.Position.X,b.Position.Y,Math.Atan2(forward.M12,forward.M11)*180/Math.PI,
+                    chassis.Physics.Mass+wheels.Sum(w=>w.Wheel.Mass))+
+                    String.Join("\n",f.Motors.Select(m=>m.Describe((int)Math.Round(m.Angle*m.Ticks/(2*Math.PI)),m.Command)));
+            }
             if (mode==1) data.Text+="\n"+wheels[0].Wheel.Variant+"\n"+wheels[0].Wheel.Count+" rollers";
         }
 

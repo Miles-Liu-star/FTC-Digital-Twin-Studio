@@ -6,7 +6,7 @@ using System.Windows.Media.Media3D;
 
 namespace Studio
 {
-    // A detached snapshot of the editor draft or saved default. Never feeds Java or WheelVisual.
+    // One SI assembly description shared by Playground and the official Java session.
     internal sealed class MecanumStand
     {
         internal RobotNode Body;

@@ -6,8 +6,8 @@ using System.Threading.Tasks;
 
 namespace Studio
 {
-    // Single owner of the JSONL stream. Java Session remains the only clock,
-    // robot and sensor model. Rendering consumes a lossy mailbox, replay does not.
+    // Single owner of the JSONL stream. Java advances the session clock. PhysicsHost
+    // owns powered CAD chassis dynamics. Rendering consumes a lossy mailbox, replay does not.
     internal sealed class SimulationRuntime : IDisposable
     {
         readonly RuntimeClient transport;

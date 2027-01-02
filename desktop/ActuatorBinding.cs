@@ -43,7 +43,13 @@ namespace Studio
                     return new { nodeId=part==null ? null : part.Id,bindingId=w.BindingId,radiusMm=w.RadiusMm,
                         xMm=center.X*1000,yMm=center.Y*1000 };
                 }).ToArray() };
-            return new { bindings,drivetrain };
+            // The validated Stage 2 assembly travels with INIT and replay recordings.
+            string rig=null;
+            if (config!=null && config.Enabled && config.Kind=="Mecanum" &&
+                config.Wheels.Any(w=>model.Nodes.Any(n=>n.Id==w.NodeId && n.Kind=="Mecanum")) &&
+                model.Nodes.Any(n=>n.Physics!=null))
+                rig=MecanumStand.Build(model,false,0,0).Json;
+            return new { bindings,drivetrain,rig };
         }
     }
 }

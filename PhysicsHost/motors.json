@@ -1,0 +1,10 @@
+{
+  "Note": "Prototype estimates only. Speeds, torques and inertia are motor-side before reduction. No thermal model.",
+  "Voltage": 12,
+  "Default": "estimated-19",
+  "ByName": {},
+  "Types": {
+    "estimated-19": { "NominalVoltage": 12, "FreeRpm": 6000, "StallTorque": 0.115, "StallCurrent": 10, "FreeCurrent": 0.35, "Inertia": 0.0000016, "GearRatio": 19.2, "Ticks": 537.6 },
+    "estimated-13": { "NominalVoltage": 12, "FreeRpm": 6000, "StallTorque": 0.115, "StallCurrent": 10, "FreeCurrent": 0.35, "Inertia": 0.0000016, "GearRatio": 13.7, "Ticks": 383.6 }
+  }
+}

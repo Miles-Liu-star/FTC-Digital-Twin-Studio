@@ -14,7 +14,16 @@ namespace Studio
             {
                 if (args.Length == 1 && args[0] == "--test") { PhysicsAdapter.Test(host); return 0; }
                 if (args.Length==3 && args[0]=="--model-check") { MecanumCheck.Check(args[1],args[2]); return 0; }
+                if (args.Length==2 && args[0]=="--export-drive") {
+                    var library=MecanumStand.Library();
+                    var model=library.Load(library.DefaultEntry(),System.Threading.CancellationToken.None);
+                    model.Drivetrain.Enabled=true; // In-memory acceptance copy only.
+                    var snapshot=new { bodies=CollisionScene.Runtime(model), wiringSpec=WiringProtocol.Encode(model) };
+                    File.WriteAllText(args[1],new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(snapshot));
+                    return 0;
+                }
                 var view = new PlaygroundView(host);
+                if (args.Length==2 && args[0]=="--stage3") return view.CaptureDrive(args[1]);
                 if (args.Length==2 && args[0]=="--stage2") return view.CaptureRig(args[1]);
                 return args.Length == 2 && args[0] == "--capture" ? view.Capture(args[1]) : view.Run();
             }

@@ -244,6 +244,12 @@ try {
     }
     Write-StudioStage 'Checking SDL3 input support...'
     if ($Mode -in 'Desktop','Build','Test','InputTest') { Install-StudioSdl }
+    if ($Mode -eq 'Build') {
+        Write-StudioStage 'Building PhysicsHost and Physics Playground...'
+        & dotnet build PhysicsHost -c Release -p:RestoreLockedMode=true
+        if ($LASTEXITCODE -ne 0) { throw 'PhysicsHost build failed.' }
+        & "$PSScriptRoot\desktop\build.ps1" -Playground
+    }
     if ($Mode -in 'Desktop','Build') {
         Write-StudioStage 'Preparing Studio desktop...'
         $desktopPath = & "$PSScriptRoot\desktop\build.ps1" -Incremental:($Mode -ne 'Build' -and !$Fetch)
