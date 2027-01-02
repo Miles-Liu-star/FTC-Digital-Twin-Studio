@@ -362,7 +362,7 @@ namespace Studio
                 if (kind=="Group" || (saved!=null && collision.Bodies.Count==0)) return;
                 string strategy=modes[mode.SelectedIndex];
                 var shape=CollisionGenerator.Generate(n,null,strategy,CancellationToken.None).Single();
-                if (collision.Bodies.Count>=CollisionModel.MaxBodies ||
+                if (collision.Bodies.Count>=CollisionModel.MaxStored || collision.Bodies.Count(c=>c.Enabled)>=CollisionModel.MaxBodies ||
                     collision.Bodies.Sum(c=>CollisionScene.VertexCount(c))+CollisionScene.VertexCount(shape)>CollisionModel.MaxVertices) {
                     warning=T("已创建外观，碰撞体数量或顶点超过上限。","Visual created. Collider or vertex limit exceeded.");
                     return;
@@ -437,6 +437,20 @@ namespace Studio
             properties.Children.Add(Caption(T("属性  /  ","Properties  /  ")+KindName(node.Kind)));
             Input(properties,node.Name,v=>node.Name=v,"PartName");
             properties.Children.Add(new TextBlock { Text="ID  "+node.Id, FontSize=11, Foreground=Brushes.SlateGray, TextWrapping=TextWrapping.Wrap });
+            if (node.Kind=="Root" && draft.Nodes.Any(n=>n.Part!=null && n.Part.Role=="Intake")) {
+                var feed=new CheckBox { Content=T("初始化时添加一颗测试来球","Add incoming test ball at INIT"), IsChecked=draft.FeedTest };
+                feed.Click+=delegate { draft.FeedTest=feed.IsChecked==true; Edited(node); };
+                properties.Children.Add(feed);
+            }
+            if (node.Part!=null) {
+                var p=node.Part;
+                properties.Children.Add(Caption(p.Source+" · "+p.Accuracy+" · "+p.Confidence));
+                properties.Children.Add(Caption(p.Material+" · "+p.Key));
+                if (p.Role!=null) {
+                    Parameter(p.Role+" · kg","PartMass",p.Mass,x=>p.Mass=x);
+                    Triple(T("局部惯量 kg·m²","Local inertia kg·m²"),p.Inertia);
+                }
+            }
             if (node.Kind=="Mecanum") InspectMecanum(node);
             if (node.Physics!=null) InspectChassis(node.Physics);
             if (node.Parent!=null) {

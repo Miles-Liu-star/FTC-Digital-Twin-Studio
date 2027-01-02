@@ -11,8 +11,8 @@ namespace PhysicsHost.Communication;
 internal static class DriveStream
 {
     private sealed record Init(MecanumRig Rig, Mount[] Mounts, double[] Start);
-    private sealed record Batch(long Seq,long AtMs,Command[] Commands);
-    private static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
+    private sealed record Batch(long Seq,long AtMs,Command[] Commands, Input[]? Inputs=null);
+    private static readonly JsonSerializerOptions Json = new() { IncludeFields = true, DefaultIgnoreCondition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     public static void Run()
     {
@@ -25,7 +25,7 @@ internal static class DriveStream
         var rig = init.Rig with { Chassis = baseSpec with {
             Position = origin + Vector3.Transform(baseSpec.Position,q), Rotation = q } };
         world.InstallDrive(rig,init.Mounts,true);
-        var mass = baseSpec.Mass+rig.Wheels.Sum(w=>w.Mass);
+        var mass = baseSpec.Mass+rig.Wheels.Sum(w=>w.Mass)+(rig.Mechanism?.Parts.Where(p=>p.Role!=null).Sum(p=>p.Mass)??0);
         long seq = 0;
         double[] micros = new double[PhysicsSettings.StepsPerControl];
         var hits = new HashSet<string>();
@@ -43,7 +43,8 @@ internal static class DriveStream
                 contacts = world.ContactsNow.Count(c=>c.Depth>=0), constraints = world.ConstraintCount,
                 hits, position = p, velocity = v, angular = b.AngularVelocity, rotation = b.Rotation,
                 yaw = Math.Atan2(-y.X,y.Y), pitch = Math.Asin(Math.Clamp(y.Z,-1,1)), roll = Math.Atan2(-x.Z,z.Z),
-                motors = world.Powertrain.Snapshot(world), micros
+                axes=rig.Mechanism==null ? null : world.Axes, exits=rig.Mechanism==null ? null : world.Exits,
+                pieces=rig.Mechanism==null ? null : world.Pieces, motors = world.Powertrain.Snapshot(world), micros
             },Json));
         }
         Send();
@@ -53,6 +54,7 @@ internal static class DriveStream
             if (next.Seq!=++seq || next.AtMs!=world.Steps*PhysicsSettings.StepMs)
                 throw new InvalidDataException("Expired or out of order motor command.");
             world.Powertrain.Set(next.Commands);
+            if (next.Inputs!=null) world.SetMechanisms(next.Inputs);
             hits.Clear();
             for (int i=0;i<micros.Length;i++)
             {

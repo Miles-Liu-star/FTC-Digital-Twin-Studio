@@ -42,6 +42,7 @@ namespace Studio
             }
             var config=new {
                 Version=1,
+                Mechanism=single ? null : BioRig.Build(model,center),
                 Chassis=new { body.Id, Size=V(WheelCad.Vector(body.Size)/1000), phys.Mass,
                     Center=V(WheelCad.Vector(phys.Center)/1000),
                     Inertia=phys.Inertia.All(x=>x==0) ? null : V(WheelCad.Vector(phys.Inertia)),

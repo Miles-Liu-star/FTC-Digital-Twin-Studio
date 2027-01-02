@@ -795,6 +795,7 @@
         <Border Background="White" Padding="24,16" BorderBrush="#DCE4EF" BorderThickness="0,0,0,1">
             <DockPanel>
                 <Button Name="ModelsBack" Margin="0,0,18,0"/>
+                <Button Name="BioCopy" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,9"/>
                 <Button Name="HardwareWiring" DockPanel.Dock="Right" Background="#006D79" Foreground="White" Margin="8,0,0,0" FontWeight="SemiBold" Padding="16,9"/>
                 <Button Name="ModelEditor" DockPanel.Dock="Right" Background="#3668E8" Foreground="White" FontWeight="SemiBold" Padding="18,9"/>
                 <TextBlock Name="ModelsTitle" Style="{StaticResource Title}" FontSize="21"/>

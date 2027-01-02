@@ -150,6 +150,10 @@ namespace Studio
             var wheels=new HashSet<string>(config.Wheels.Where(w=>w.BindingId!=null).Select(w=>w.NodeId));
             var branch=new HashSet<string>();
             for (string id=config.ChassisId;id!=null;id=model.Find(id).Parent) branch.Add(id);
+            foreach (var n in model.Nodes.Where(n=>n.Part!=null && n.Part.Role!=null)) {
+                wheels.Add(n.Id);
+                for (string id=n.Parent;id!=null;id=model.Find(id).Parent) branch.Add(id);
+            }
             Func<RobotNode,Model3DGroup,Model3DGroup> visit=null;
             visit=(node,original)=>{
                 if (!node.Visible || !branch.Contains(node.Id) && !wheels.Contains(node.Id)) return original;
@@ -172,9 +176,14 @@ namespace Studio
             Root=visit(model.Root,source);
         }
 
-        internal void Update(Dictionary<string,double> outputs)
+        internal void Update(Dictionary<string,double> outputs,ShaftInfo[] axes=null)
         {
+            if (axes!=null) foreach (var a in axes) {
+                AxisAngleRotation3D rotation;
+                if (spins.TryGetValue(a.Id,out rotation)) rotation.Angle=a.Angle*180/Math.PI%360;
+            }
             foreach (var spin in spins) {
+                if (axes!=null && axes.Any(a=>a.Id==spin.Key)) continue;
                 double value;
                 spin.Value.Angle=outputs!=null && outputs.TryGetValue(spin.Key,out value) ? value%360 : 0;
             }

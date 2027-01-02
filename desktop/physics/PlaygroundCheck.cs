@@ -88,6 +88,38 @@ namespace Studio
             return Run();
         }
 
+        internal int CaptureBio(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(60) };
+            var elapsed=Stopwatch.StartNew();
+            int test=0;
+            Action next=delegate {
+                captureStep=new[]{80,40,120,740,360,376}[test];
+                selector.SelectedIndex=6+test;
+            };
+            next();
+            timer.Tick+=delegate {
+                try {
+                    if (client.Error!=null || elapsed.Elapsed.TotalSeconds>180) throw new Exception(client.Error ?? "Stage 4 timeout");
+                    if (last==null || !last.Current.Paused) return;
+                    var f=last.Current;
+                    VerifyFrame(f);
+                    RobotModel.Require(f.Steps==captureStep && f.Tires.All(t=>t.Load>0),"Stage 4 load/clock "+f.Steps+" "+String.Join(",",f.Tires.Select(t=>t.Load)));
+                    if (test==0) RobotModel.Require(f.Motors.All(m=>m.Spin>0) && f.Bodies.Single(b=>b.Id==chassis.Id).Position.X>.03,"Chassis");
+                    if (test==1) RobotModel.Require(f.Pieces.Single().Position.X<.27,"Intake");
+                    if (test==2) RobotModel.Require(f.Pieces.Length==2 && f.Pieces.Any(p=>p.State=="Stored"),"Transfer");
+                    if (test==3) RobotModel.Require(f.Axes.Single(a=>a.Role=="Flywheel").Rpm>2500,"Flywheel");
+                    if (test>=4) RobotModel.Require(f.Exits.Count==test-3 && f.Exits.Values.All(x=>x>1),"Launch");
+                    Save(Path.Combine(directory,"playground-"+(char)('A'+test)+".png"));
+                    if (++test<6) next();
+                    else { timer.Stop(); Console.WriteLine("PASS BioBuzz Playground A–F"); window.Close(); }
+                } catch (Exception e) { timer.Stop(); Console.Error.WriteLine(e); Application.Current.Shutdown(1); }
+            };
+            timer.Start();
+            return Run();
+        }
+
         internal int CaptureDrive(string directory)
         {
             Directory.CreateDirectory(directory);

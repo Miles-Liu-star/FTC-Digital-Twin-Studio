@@ -17,7 +17,7 @@ internal sealed record ChassisSpec(string Id, Vector3 Size, float Mass, Vector3 
 internal sealed record WheelSpec(string Id, Vector3 Offset, float Radius, float Width, float Mass, float Inertia,
     Vector3 TopAxis, float Grip, float Free, float Resistance, float Spin, int Direction);
 
-internal sealed record MecanumRig(int Version, ChassisSpec Chassis, WheelSpec[] Wheels);
+internal sealed record MecanumRig(int Version, ChassisSpec Chassis, WheelSpec[] Wheels, MechanismSpec? Mechanism=null);
 
 internal sealed partial class RigidWorld
 {
@@ -34,7 +34,7 @@ internal sealed partial class RigidWorld
         if (official) InstallField();
         else Add(new("floor") { Type = Motion.Static, Position = new(0,0,-.05f),
             Collider = new() { Size = new(32,32,.1f) } });
-        if (config.Wheels.Length == 4) Add(chassis.Body());
+        if (config.Wheels.Length == 4) Add(ChassisBody(chassis));
         foreach (var wheel in config.Wheels)
         {
             if (!(wheel.Width > 0 && wheel.Radius > 0 && wheel.Inertia > 0 && wheel.Direction is 1 or -1 &&
@@ -50,11 +50,12 @@ internal sealed partial class RigidWorld
                 Mass = wheel.Mass, Inertia = new(transverse,wheel.Inertia,transverse),
                 LinearVelocity = speed, AngularVelocity = chassis.AngularVelocity +
                     Vector3.Transform(Vector3.UnitY,q)*(wheel.Spin*wheel.Direction),
-                Group = 2, Mask = 1, Friction = 0,
+                Group = 2, Mask = config.Mechanism==null ? 1u : 5u, Friction = 0,
                 Collider = new() { Kind = Geometry.Wheel, Size = new(diameter,wheel.Width,diameter) }
             });
         }
         AttachWheels();
+        InstallMechanisms();
     }
 
     private void AttachWheels()

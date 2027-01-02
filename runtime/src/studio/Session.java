@@ -352,7 +352,7 @@ final class Session implements AutoCloseable {
         if (!target.supported()) throw new IllegalArgumentException(target.reason());
         OpMode.blackboard.clear();
         registerHardware(config, start);
-        hardware.startPhysics(model);
+        hardware.startPhysics(model,request.get("groundPieces"));
         threads = new RunThreads();
         threads.invoke(() -> {
             try {

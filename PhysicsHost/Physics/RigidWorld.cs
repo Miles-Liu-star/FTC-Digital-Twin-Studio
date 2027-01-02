@@ -56,7 +56,7 @@ internal sealed partial class RigidWorld : IDisposable
         simulation = Create();
     }
 
-    private Simulation Create() => Simulation.Create(pool, new Contacts(this), new Integrator(), new SolveDescription(rig == null ? 8 : 24, 1));
+    private Simulation Create() => Simulation.Create(pool, new Contacts(this), new Integrator(), rig?.Mechanism==null ? new SolveDescription(rig == null ? 8 : 24, 1) : new SolveDescription(24,1,32));
     private static bool Finite(Vector3 v) => float.IsFinite(v.LengthSquared());
     private void Ready()
     {
@@ -67,7 +67,7 @@ internal sealed partial class RigidWorld : IDisposable
     public void Add(BodySpec spec)
     {
         Ready();
-        if (rig != null && !field && objects.Count >= rig.Wheels.Length+(rig.Wheels.Length==4 ? 2 : 1))
+        if (rig != null && rig.Mechanism==null && !field && objects.Count >= rig.Wheels.Length+(rig.Wheels.Length==4 ? 2 : 1))
             throw new InvalidOperationException("Mecanum test stand supports a single static floor only.");
         if (string.IsNullOrWhiteSpace(spec.Id) || objects.ContainsKey(spec.Id))
             throw new ArgumentException($"Missing or duplicate object ID '{spec.Id}'.");
@@ -125,6 +125,7 @@ internal sealed partial class RigidWorld : IDisposable
         try
         {
             drive?.Apply(this);
+            ApplyMechanisms();
             foreach (var entry in moving)
             {
                 var body = simulation.Bodies[entry.Body];
@@ -138,6 +139,7 @@ internal sealed partial class RigidWorld : IDisposable
             simulation.Timestep(Dt);
             SolveTires();
             drive?.Measure(this);
+            MeasureMechanisms();
             foreach (var entry in moving)
             {
                 var body = simulation.Bodies[entry.Body];
@@ -168,6 +170,7 @@ internal sealed partial class RigidWorld : IDisposable
         tires.Clear();
         drive?.Reset();
         AttachWheels();
+        AttachMechanisms();
     }
 
     public void Dispose()
@@ -212,6 +215,18 @@ internal sealed partial class RigidWorld : IDisposable
             material = new(scale * MathF.Sqrt(a.Friction*b.Friction), 2 + 12*bounce,
                 world.rig != null && (a.Collider.Kind == Geometry.Wheel || b.Collider.Kind == Geometry.Wheel)
                     ? new SpringSettings(90,1) : new SpringSettings(30 - 20*bounce, 1 - .99f*bounce));
+            if (world.pieces.Length>0 && (a.Group==4 || b.Group==4)) {
+                var other=a.Group==4 ? b : a;
+                if (other.Group==4 || other.Id==world.rig!.Chassis.Id ||
+                    world.rotors.TryGetValue(other.Id,out var rotor) && rotor.Gate)
+                    material=new(other.Group==4 ? .18f : .6f, 6, new SpringSettings(110,1));
+                else if (world.rotors.ContainsKey(other.Id) && manifold.Count>0) {
+                    // Compliant tread at the surface, increasing stiffness toward the hub.
+                    manifold.GetContact(0,out _,out _,out var depth,out _);
+                    var hz=30+Math.Clamp((depth-.007f)*6000,0,70);
+                    material=new(MathF.Sqrt(a.Friction*b.Friction),5,new SpringSettings(hz,1));
+                }
+            }
             world.Capture(pair,ref manifold,a.Id,b.Id);
             return true;
         }

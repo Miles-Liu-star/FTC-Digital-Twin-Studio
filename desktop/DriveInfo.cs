@@ -6,6 +6,8 @@ namespace Studio
 {
     internal sealed class ShaftInfo
     {
+        public string Id { get; set; }
+        public string Role { get; set; }
         public string Name { get; set; }
         public double Angle { get; set; }
         public double Ticks { get; set; }
@@ -28,8 +30,20 @@ namespace Studio
         }
     }
 
+    internal sealed class PieceInfo
+    {
+        public string Id { get; set; }
+        public Quaternion Rotation { get; set; }
+        public string State { get; set; }
+        public Vector3D Position { get; set; }
+        public Vector3D Velocity { get; set; }
+        public double Radius { get; set; }
+    }
+
     internal sealed class DriveInfo
     {
+        public PieceInfo[] pieces { get; set; }
+        public ShaftInfo[] axes { get; set; }
         public long ms { get; set; }
         public int contacts { get; set; }
         public double mass { get; set; }
@@ -45,7 +59,10 @@ namespace Studio
             return String.Format("Bepu · {0} ms · {1:F2} kg · {2} {3}\nXYZ {4:F3} / {5:F3} / {6:F3} m · {7:F1}°\nv {8:F3} m/s · ωz {9:F2} rad/s\n",
                 ms,mass,contacts,Ui.Pick("接触点","contacts"),position.X,position.Y,position.Z,
                 yaw*180/Math.PI,velocity.Length,angular.Z) +
-                String.Join("\n",motors.Select(m=>m.Describe(reply.hardware[m.Name].encoder,m.Command)));
+                String.Join("\n",motors.Select(m=>m.Describe(reply.hardware[m.Name].encoder,m.Command))) +
+                (axes==null ? "" : String.Concat(axes.Where(a=>a.Role!="Follower").Select(a=>
+                    String.Format("\n{0}  {1:F0} rpm  {2:F2} A",a.Role,a.Rpm,Math.Abs(a.Current))))) +
+                (pieces==null ? "" : String.Concat(pieces.Select(p=>String.Format("\n{0}  {1:F2} m/s",p.State,p.Velocity.Length))));
         }
     }
 }

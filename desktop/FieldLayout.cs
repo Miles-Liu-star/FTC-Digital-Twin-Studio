@@ -105,8 +105,19 @@ namespace Studio
             Visual=new ModelVisual3D { Content=piece.Mesh,Transform=transform };
             Move(Original);
         }
+        // Runtime transforms never change the saved/editor center.
+        internal void Display(PieceInfo sample)
+        {
+            if (sample==null) { Visual.Transform=transform; return; }
+            var m=Matrix3D.Identity;
+            m.Translate(-(Vector3D)Original/1000);
+            m.Rotate(sample.Rotation);
+            m.Translate(sample.Position);
+            Visual.Transform=new MatrixTransform3D(m);
+        }
         internal void Move(Point3D p)
         {
+            Visual.Transform=transform;
             Center=p;
             var d=(p-piece.Center)/1000;
             transform.OffsetX=d.X; transform.OffsetY=d.Y; transform.OffsetZ=d.Z;

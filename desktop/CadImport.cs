@@ -151,6 +151,11 @@ namespace Studio
                     var old=next.Branch(target.Id);
                     next.Nodes.RemoveAll(n=>n.Id!=target.Id && old.Contains(n.Id));
                 }
+                if (target.Part!=null) {
+                    target.Part.Source=root.Name;
+                    target.Part.Confidence="unverified";
+                    target.Part.Accuracy="Estimated Model";
+                }
                 target.Kind="Group";
                 target.Asset=null;
             }

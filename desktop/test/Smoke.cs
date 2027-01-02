@@ -96,29 +96,43 @@ namespace Studio
             // Check the actual acknowledged payload, not the legacy seven-box Java fallback.
             var shapes=studio.Models.InstalledGeometry;
             var visuals=((Model3DGroup)robot.Content).Children;
-            if (shapes==null || shapes.Length!=7 || visuals.Count!=7 || shapes.Count(a=>a.Length==144)!=4)
+            var factory=DefaultRobotTemplate.Geometry();
+            var active=factory.Collisions.Bodies.Where(x=>x.Enabled).ToArray();
+            var wheels=((Model3DGroup)visuals[1]).Children;
+            if (shapes==null || shapes.Length!=active.Length || visuals.Count!=7 || wheels.Count!=4 ||
+                active.Count(x=>factory.Find(x.NodeId).Name.StartsWith("REV-41-1762"))!=4)
                 throw new Exception("Default CAD proxies missing");
+            var expected=CollisionScene.Runtime(factory);
+            int mount=0;
             for (int i=0;i<shapes.Length;i++) {
-                var v=visuals[i].Bounds;
+                if (!shapes[i].SequenceEqual(expected[i])) throw new Exception("Changed proxy "+i);
+                if (factory.Find(active[i].NodeId).Wheel==null) continue;
+                var mounted=(Model3DGroup)wheels[mount++];
+                // Compare the three CAD material batches. The inboard adapter is a separate child.
+                var wheelMesh=new Model3DGroup { Transform=mounted.Transform };
+                foreach (var child in mounted.Children.OfType<GeometryModel3D>()) wheelMesh.Children.Add(child);
+                if (wheelMesh.Children.Count!=3 || mounted.Children.OfType<Model3DGroup>().Count()!=3)
+                    throw new Exception("Missing wheel CAD or adapter");
+                var v=wheelMesh.Bounds;
                 var b=Rect3D.Empty;
                 var points=shapes[i];
                 for (int j=0;j<points.Length;j+=3) b.Union(new Point3D(points[j],points[j+1],points[j+2]));
                 bool wheel=points.Length==144;
                 double tolerance=wheel ? .5 : 1e-6; // submillimeter CAD tessellation vs nominal envelope
                 if (wheel && (Math.Abs(b.SizeX-96)>1e-6 || Math.Abs(b.SizeZ-96)>1e-6 ||
-                    Math.Abs(b.SizeY-37.2)>.02 || Math.Abs(b.Z)>1e-6 || Math.Abs(Math.Abs(b.X+48)-120)>1e-6 ||
-                    Math.Abs(Math.Abs(b.Y+b.SizeY/2)-180)>1e-6)) throw new Exception("Wheel dimensions or mount");
+                    Math.Abs(b.SizeY-37.2)>.02 || Math.Abs(b.Z)>1e-6 || Math.Abs(Math.Abs(b.X+48)-144)>1e-6 ||
+                    Math.Abs(Math.Abs(b.Y+b.SizeY/2)-195)>1e-6)) throw new Exception("Wheel dimensions or mount");
                 if (Math.Abs(v.X*1000-b.X)>tolerance || Math.Abs(v.Y*1000-b.Y)>tolerance ||
                     Math.Abs(v.Z*1000-b.Z)>tolerance || Math.Abs(v.SizeX*1000-b.SizeX)>tolerance ||
                     Math.Abs(v.SizeY*1000-b.SizeY)>tolerance || Math.Abs(v.SizeZ*1000-b.SizeZ)>tolerance)
                     throw new Exception("Collision geometry differs from WPF "+i+" "+b+" vs "+v);
             }
-            var corner=robot.Transform.Transform(new Point3D(.12,.18,.048));
+            var corner=robot.Transform.Transform(new Point3D(.144,.195,.048));
             double c=Math.Cos(pose.headingRad),s=Math.Sin(pose.headingRad);
-            if (Math.Abs(corner.X*1000-pose.xMm-120*c+180*s)>1e-6 ||
-                Math.Abs(corner.Y*1000-pose.yMm-120*s-180*c)>1e-6)
+            if (Math.Abs(corner.X*1000-pose.xMm-144*c+195*s)>1e-6 ||
+                Math.Abs(corner.Y*1000-pose.yMm-144*s-195*c)>1e-6)
                 throw new Exception("Chassis pose mismatch");
-            Console.WriteLine("PASS WPF chassis, markers, four CAD bounds and transformed wheel center vs Java payload");
+            Console.WriteLine("PASS WPF REV chassis, all active proxies, four CAD bounds and transformed wheel center vs Java payload");
         }
 
         static async Task Continuity(string folder)
@@ -812,6 +826,47 @@ namespace Studio
                         Math.Abs(original.Bounds.SizeX-6.38302) > .0001 || FieldAsset.Loads != 1)
                         throw new Exception("Startup failed: " + Get<TextBlock>("FieldError").Text);
                     Console.WriteLine("PASS pre-Run WPF construction, HWND rendered, 13 frozen modules, loads=1");
+                    if (args.Length==7 && args[5]=="--stage4") {
+                        await WaitFor(()=>Get<Button>("Action").IsEnabled && Get<Button>("CurrentRobotModel").IsEnabled);
+                        Click("CurrentRobotModel");
+                        var cards=Get<ItemsControl>("ModelsList");
+                        await WaitFor(()=>cards.Items.Count==1 && Get<Button>("BioCopy").IsEnabled);
+                        Click("BioCopy");
+                        await WaitFor(()=>cards.Items.Count==2 || Get<Grid>("ModelsHost").IsEnabled &&
+                            Get<TextBlock>("ModelsNotice").Foreground==Brushes.Firebrick);
+                        if (cards.Items.Count!=2) throw new Exception(Get<TextBlock>("ModelsNotice").Text);
+                        var copy=(RobotModels.Card)cards.Items[1];
+                        await WaitFor(()=>copy.Preview!=null);
+                        ConfigureTest.Descendants<Button>(cards).Single(b=>b.DataContext==copy && Equals(b.Tag,"Select"))
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        await WaitFor(()=>Get<TextBlock>("CurrentModelName").Text==copy.Name);
+                        Click("ModelsBack");
+                        var modes=Get<ComboBox>("Modes");
+                        modes.SelectedItem=modes.Items.Cast<Mode>().Single(m=>m.className=="org.firstinspires.ftc.teamcode.teleop.go");
+                        await WaitFor(()=>Get<Button>("StationInit").IsEnabled);
+                        Click("Action");
+                        await WaitFor(()=>Get<Button>("StationStart").IsEnabled);
+                        Click("Action");
+                        Reply actual=null;
+                        await WaitFor(()=>(actual=studio.client.Latest)!=null && actual.physics!=null && actual.tick>35 &&
+                            actual.physics.axes.Single(a=>a.Role=="Flywheel").Rpm>1000);
+                        var f=actual.physics;
+                        if (f.pieces.All(p=>p.Id!="piece-1") || f.ms!=20*actual.tick) throw new Exception("Stage 4 WPF desync");
+                        if (Get<Grid>("Station").Visibility==Visibility.Visible) Click("CloseStation");
+                        Get<Expander>("DrivePanel").IsExpanded=true;
+                        view.Zoom(800);
+                        await WaitFor(()=>Get<TextBlock>("DriveReadings").Text.Contains("Flywheel"));
+                        Snapshot(args[6],"official.png");
+                        var watch=System.Diagnostics.Stopwatch.StartNew();
+                        var before=studio.client.LastCompletedTick;
+                        await Task.Delay(5000);
+                        var rate=(studio.client.LastCompletedTick-before)/watch.Elapsed.TotalSeconds;
+                        Console.WriteLine("PASS WPF BioBuzz card -> go, {0} pieces, {1} axes, {2:F2} Hz",
+                            f.pieces.Length,f.axes.Length,rate);
+                        Click("Stop");
+                        await WaitFor(()=>Get<TextBlock>("ModeState").Text=="STOPPED" && studio.CanSaveReplay);
+                        studio.SaveReplay(Path.Combine(Path.GetDirectoryName(args[3]),"bio.jsonl"));
+                    }
                     if (args.Length == 7 && args[5] == "--stage3") {
                         await WaitFor(() => Get<Button>("Action").IsEnabled);
                         var modes = Get<ComboBox>("Modes");

@@ -82,7 +82,7 @@ namespace Studio
                     else editor.Close();
                     return;
                 }
-                UI.Check(root.Items.Cast<TreeViewItem>().All(row=>row.Items.Count==1),"expected seven original colliders");
+                UI.Check(root.Items.Cast<TreeViewItem>().All(row=>row.Items.Count>0),"expected seven populated BioBuzz groups");
                 var ids=new string[4];
                 for (int i=0;i<4;i++) {
                     ((TreeViewItem)tree().Items[0]).IsSelected=true;
@@ -99,6 +99,7 @@ namespace Studio
                 Click(ConfigureTest.Descendants<Button>(editor).Single(b=>Equals(b.Content,Ui.Pick("生成碰撞体","Generate Colliders"))));
                 await Wait(()=>UI.Field<Button>(editor,"DriveGeometry").IsEnabled,"wheel fits");
                 UI.Press(editor,"DriveGeometry");
+                UI.Press(editor,"DeleteDrive");
                 UI.Press(editor,"AddDifferential");
                 UI.Field<ComboBox>(editor,"DriveChassis").SelectedIndex=1;
                 for (int i=0;i<2;i++) {
@@ -249,8 +250,8 @@ namespace Studio
                 }
                 var saved=store.Load(store.Resolve(args[3]),CancellationToken.None);
                 UI.Check(saved.Bindings.Count==4 && saved.Drivetrain.Enabled &&
-                    saved.Nodes.Count==12 && saved.Collisions.Bodies.Count==11 && saved.Collisions.Bodies.Count(c=>c.Type=="Box")==3 &&
-                    saved.Nodes.Count(n=>n.Kind=="Mecanum")==4 && saved.Collisions.Bodies.Count(c=>c.Type=="Cylinder")==8,"stored assembly");
+                    saved.Nodes.Count==DefaultRobotTemplate.Geometry().Nodes.Count+4 && saved.Collisions.Bodies.Count==DefaultRobotTemplate.Geometry().Collisions.Bodies.Count+4 &&
+                    saved.Nodes.Count(n=>n.Kind=="Mecanum")==4 && saved.Collisions.Bodies.Count(c=>c.Type=="Cylinder")==DefaultRobotTemplate.Geometry().Collisions.Bodies.Count(c=>c.Type=="Cylinder")+4,"stored assembly");
                 if (restart) {
                     var previous=store.DefaultEntry();
                     var other=store.Save("Separate project",DefaultRobotTemplate.Create(CancellationToken.None),null);
@@ -270,8 +271,8 @@ namespace Studio
                     Click(command("RestoreTemplate"));
                     await Wait(()=>page.IsEnabled && !first().Entry.Customized && !studio.Models.Current.Customized,"restore template");
                     var factory=store.Load(store.DefaultEntry(),CancellationToken.None);
-                    UI.Check(factory.Collisions.Bodies.Count==7 && factory.Nodes.Count==8 && factory.Bindings.Count==0 &&
-                        factory.Drivetrain==null,"factory content");
+                    UI.Check(factory.Nodes.Count(n=>n.Name.StartsWith("REV-41-1762"))==4 && factory.Nodes.Count(n=>n.Wheel!=null)==4 && factory.Bindings.Count==0 &&
+                        !factory.Drivetrain.Enabled,"factory content");
                     UI.Check(store.Entries().Single().Revision==other.Revision,"reset altered other project");
                     bool rejected=false;
                     try { store.Save(previous.Name,saved,previous); } catch (InvalidDataException) { rejected=true; }
@@ -291,7 +292,7 @@ namespace Studio
                         second.Bindings.Select(b=>b.Id).SequenceEqual(saved.Bindings.Select(b=>b.Id)),"repeat save and stable IDs");
                     Click((Button)w.FindName("ModelsBack"));
                     await Drive(studio,external,true,dir);
-                    Console.WriteLine("PASS built-in edit -> 4 new cylinders + bindings + Mecanum, 3 boxes and 4 CAD wheels retained. "+dir);
+                    Console.WriteLine("PASS built-in edit -> 4 new cylinders + bindings + Mecanum, REV frame and 4 CAD wheels retained. "+dir);
                 }
             } finally { w.Close(); }
             if (restart) return;

@@ -32,6 +32,8 @@ namespace Studio
         double[][] installed;
         Reply installedFrame;
         RobotModel activeModel;
+        internal bool UsesGamePieces { get { return activeModel!=null && activeModel.Drivetrain!=null &&
+            activeModel.Drivetrain.Enabled && activeModel.Nodes.Any(n=>n.Part!=null && n.Part.Role!=null); } }
         bool legacyLinks;
         WheelVisual moving;
         Registration[] registered=new Registration[0];
@@ -55,7 +57,7 @@ namespace Studio
 
         internal void Update(Reply reply)
         {
-            if (moving!=null) moving.Update(reply.outputs);
+            if (moving!=null) moving.Update(reply.outputs,reply.physics==null ? null : reply.physics.axes);
             if (reply.wiringWarnings!=null && reply.wiringWarnings.Length>0)
                 reply.telemetry=(reply.telemetry ?? new string[0]).Concat(reply.wiringWarnings).ToArray();
         }
@@ -93,6 +95,19 @@ namespace Studio
                 Refresh();
             };
             Get<Button>("ModelsBack").Click+=delegate { Back(); };
+            Get<Button>("BioCopy").Click+=async delegate {
+                page.IsEnabled=false;
+                CancelPreviews();
+                try {
+                    if (profiles.Active==null || profiles.ActiveChanged || profiles.RegistrationError)
+                        throw new InvalidOperationException(Ui.Pick("请先激活 BioBuzz 配置。","Activate a BioBuzz profile first."));
+                    var profile=WiringProfile(System.IO.File.ReadAllText(profiles.Active));
+                    int i=1;
+                    while (entries.Any(e=>e.Name=="BioBuzz S4 "+i)) i++;
+                    await Task.Run(()=>store.Save("BioBuzz S4 "+i,BioRig.Wired(profile),null));
+                    Refresh();
+                } catch (Exception ex) { page.IsEnabled=true; Error(ex); }
+            };
             Get<Button>("HardwareWiring").Click+=delegate {
                 try {
                     if (profiles.Active==null || profiles.ActiveChanged || profiles.RegistrationError)
@@ -134,6 +149,9 @@ namespace Studio
             Get<TextBlock>("CurrentModelName").Text=Current.Label;
             navigation.ToolTip=Ui.Pick("机器人模型","Robot Models")+" · "+Current.Label;
             Get<TextBlock>("ModelsTitle").Text=Ui.Pick("机器人模型","Robot Models");
+            Get<Button>("BioCopy").Content=Ui.Pick("+ BioBuzz 带球副本","+ BioBuzz test copy");
+            Get<Button>("BioCopy").ToolTip=Ui.Pick("按当前配置连接 7 路，保存后自行选择。初始化时正前方有一颗来球。",
+                "Save a 7-device copy with one incoming ball at INIT. Select it separately.");
             Get<Button>("HardwareWiring").Content=Ui.Pick("硬件接线","Hardware Wiring");
             Get<Button>("ModelEditor").Content=Ui.Pick("模型编辑器 →","Model Editor →");
             Get<Button>("ModelsBack").Content=Ui.Pick("← 返回","← Back");

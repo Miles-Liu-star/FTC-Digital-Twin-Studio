@@ -93,6 +93,8 @@ public final class PartWiring {
                  "DcMotor".equals(b.deviceType) || "DcMotorEx".equals(b.deviceType));
     }
 
+    List<Link> resolved() { return List.copyOf(links); }
+
     void attach() {
         for (var link : links) {
             if (link.device instanceof VirtualMotor motor) {

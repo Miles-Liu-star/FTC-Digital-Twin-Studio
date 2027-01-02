@@ -40,7 +40,7 @@ namespace Studio
             var factory=DefaultRobotTemplate.Create(CancellationToken.None);
             foreach (var m in new[]{model,factory}) {
                 var wheels=m.Nodes.Where(n=>n.Kind=="Mecanum").ToList();
-                RobotModel.Require(wheels.Count==4 && m.Nodes.Count==8 && m.Collisions.Bodies.Count==7,"Unexpected template");
+                RobotModel.Require(wheels.Count==4 && (m==factory ? m.Nodes.Count(n=>n.Name.StartsWith("REV-41-1762"))==4 : m.Nodes.Count==8 && m.Collisions.Bodies.Count==7),"Unexpected template");
                 int wrong=0;
                 foreach (var n in wheels) {
                     var matrix=m.World(n.Id);

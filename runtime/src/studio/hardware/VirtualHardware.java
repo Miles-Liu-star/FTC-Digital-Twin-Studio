@@ -50,10 +50,10 @@ public final class VirtualHardware {
     private PlanarDrive drive;
     private PhysicsDrive physics;
 
-    public void startPhysics(Model model) {
+    public void startPhysics(Model model,com.google.gson.JsonElement groundPieces) {
         if (model.spec == null || model.spec.rig() == null || wiring == null ||
                 !"READY".equals(wiring.drivetrain.status())) return;
-        physics = new PhysicsDrive(model.spec.rig(), wiring.drivetrain.mounts(), drive.pose());
+        physics = new PhysicsDrive(model.spec.rig(), wiring.drivetrain.mounts(), wiring.resolved(), drive.pose(),groundPieces);
     }
 
     private PlanarDrive.Pose currentPose() { return physics == null ? drive.pose() : physics.pose(); }

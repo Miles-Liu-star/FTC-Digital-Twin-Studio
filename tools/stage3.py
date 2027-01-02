@@ -17,6 +17,8 @@ parser.add_argument("profile", type=Path, help="Studio profile wired to the save
 parser.add_argument("--java", required=True)
 parser.add_argument("--android", required=True, help="Path to android.jar")
 parser.add_argument("--out", type=Path, default=Path(".build/stage3-results.json"))
+parser.add_argument("--forward-stick-y", type=int, choices=(-1,1), default=-1,
+                    help="Raw gamepad Y sign consumed as forward by the supplied OpMode")
 args = parser.parse_args()
 model_path = Path(".build/drive3.json")
 subprocess.run([".build/PhysicsPlayground.exe", "--export-drive", model_path], check=True)
@@ -79,7 +81,7 @@ def directions():
             ("frontLeft",1,1,0), ("frontRight",1,-1,0), ("rearLeft",-1,1,0), ("rearRight",-1,-1,0),
             ("ccw",0,0,1), ("cw",0,0,-1), ("mixed",1,0,1)]:
             start(p, go)
-            f = step(p, 21, left_stick_y=-x*.48, left_stick_x=-y*.48, right_stick_x=-turn*.4)
+            f = step(p, 21, left_stick_y=args.forward_stick_y*x*.48, left_stick_x=-y*.48, right_stick_x=-turn*.4)
             result = results[name] = summary(f)
             dx, dy, yaw = (f["pose"][k] for k in ("xMm","yMm","headingRad"))
             print(name, round(dx,2), round(dy,2), round(yaw,4), flush=True)
@@ -90,7 +92,7 @@ def directions():
             assert abs(result["odo"]["x"]-dx)<1 and abs(result["odo"]["y"]-dy)<1
             assert all(w["Load"]>0 for w in result["wheels"])
             request(p,cmd="stop")
-        for name,pose,pad,axis,limit in [("obstacle",[0,0,0],dict(left_stick_y=-.65),"xMm",405),
+        for name,pose,pad,axis,limit in [("obstacle",[0,0,0],dict(left_stick_y=args.forward_stick_y*.65),"xMm",405),
                 ("boundary",[0,1000,0],dict(left_stick_x=-.65),"yMm",1605)]:
             start(p,go,pose=pose)
             hits = set()

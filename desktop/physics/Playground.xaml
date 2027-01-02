@@ -42,7 +42,18 @@
           <ComboBoxItem>C · 四轮接触</ComboBoxItem>
           <ComboBoxItem>D · 俯视安装校验</ComboBoxItem>
           <ComboBoxItem>F · 电机驱动测试</ComboBoxItem>
+          <ComboBoxItem>4A · REV 底盘</ComboBoxItem>
+          <ComboBoxItem>4B · 吸入与反转</ComboBoxItem>
+          <ComboBoxItem>4C · 双球转运</ComboBoxItem>
+          <ComboBoxItem>4D · 飞轮升降速</ComboBoxItem>
+          <ComboBoxItem>4E · 发射速度</ComboBoxItem>
+          <ComboBoxItem>4F · 整车连续发射</ComboBoxItem>
         </ComboBox>
+        <StackPanel x:Name="FlyPower" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+          <TextBlock Margin="12,5" Text="飞轮功率"/>
+          <TextBox x:Name="Power" Width="50" Text="0.55" Padding="4"/>
+          <Button x:Name="Rerun" Content="重新测试" Padding="12,6"/>
+        </StackPanel>
         <StackPanel x:Name="Inputs" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
           <TextBlock Margin="14,6,6,0" Text="抬高 mm"/>
           <TextBox x:Name="Lift" Width="48" Text="0" Padding="4"/>

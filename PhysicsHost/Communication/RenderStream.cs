@@ -14,7 +14,7 @@ internal static class RenderStream
     {
         Console.WriteLine(JsonSerializer.Serialize(new {
             Version = 1, world.Epoch, world.Steps, world.Dt, world.Paused,
-            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world), world.Tires, Motors = drive?.Snapshot(world)
+            Bodies = world.States(), Shapes = world.Describe(), Debug = meter?.Snapshot(world), world.Tires, world.Axes, world.Pieces, world.Exits, Motors = drive?.Snapshot(world)
         }, Json));
     }
 
@@ -22,15 +22,23 @@ internal static class RenderStream
     {
         using var world = new RigidWorld();
         MotorDrive? drive = null;
+        BioBench? bench=null;
+        long stopAt=0;
         if (mecanum)
         {
             var input = Console.ReadLine() ?? throw new EndOfStreamException();
             var rig = JsonSerializer.Deserialize<MecanumRig>(input,Json) ?? throw new InvalidDataException();
             using var document = JsonDocument.Parse(input);
+            if (document.RootElement.TryGetProperty("BioTest",out var test)) {
+                bench=new BioBench(test.GetInt32(),document.RootElement.GetProperty("Power").GetDouble());
+                rig=bench.Prepare(rig);
+                stopAt=document.RootElement.GetProperty("CaptureStep").GetInt64();
+            }
             if (document.RootElement.TryGetProperty("Mounts",out var mounts))
             {
                 world.InstallDrive(rig,mounts.Deserialize<Mount[]>(Json)!,false);
                 drive = world.Powertrain;
+                if (bench!=null) drive.Test([1,1,1,1],false);
             }
             else world.Install(rig);
             if (probe)
@@ -63,11 +71,13 @@ internal static class RenderStream
                     long now = clock.ElapsedTicks * PhysicsSettings.Hz / System.Diagnostics.Stopwatch.Frequency;
                     if (next == 0 || now - next > 20) next = now;
                     clock.WaitForStep(next += PhysicsSettings.StepsPerControl);
+                    bench?.Update(world);
                     meter.Advance(world, PhysicsSettings.StepsPerControl);
+                    if (stopAt>0 && world.Steps>=stopAt) { world.Paused=true; stopAt=0; }
                     break;
                 case "pause": world.Paused = true; next = 0; break;
-                case "step": world.Paused = false; meter.Advance(world, 1); world.Paused = true; next = 0; break;
-                case "reset": world.Reset(); world.Paused = true; next = 0; break;
+                case "step": world.Paused = false; bench?.Update(world); meter.Advance(world, 1); world.Paused = true; next = 0; break;
+                case "reset": world.Reset(); if (bench!=null) drive?.Test([1,1,1,1],false); world.Paused = true; next = 0; break;
                 default: throw new ArgumentException("Unknown playground command.");
             }
             if (world.Paused) meter.Pause(command == "reset");

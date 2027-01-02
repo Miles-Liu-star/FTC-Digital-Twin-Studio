@@ -47,6 +47,14 @@ namespace Studio
         string ModelId { get { return profiles.CurrentModel.Id; } }
         internal double[] SavedStart { get { return Values(saved.Start(ModelId)); } }
         internal bool HasLayout { get { return saved.objectsMm.Count!=0 || saved.starts.ContainsKey(ModelId); } }
+        // Only release grounded pieces. Elevated trays and exterior supply racks have no dynamic supports.
+        internal object[] GroundPieces()
+        {
+            return balls.Where(b=>Math.Abs(b.Center.Z-b.Radius)<1 && Math.Max(Math.Abs(b.Center.X),Math.Abs(b.Center.Y))+b.Radius<=1793)
+                .Select(b=>new { Id=b.Key,World=true,Position=new { X=b.Center.X/1000,Y=b.Center.Y/1000,Z=b.Center.Z/1000 },
+                    Radius=b.Radius/1000,Mass=b.Radius>40 ? .07 : .045,Friction=1.3,Restitution=.08 }).ToArray();
+        }
+
         internal double[][] Bodies() { return balls.Select(b=>b.Body()).ToArray(); }
         static double[] Values(Pose p) { return new[]{p.xMm,p.yMm,p.headingRad}; }
         T Get<T>(string id) { return (T)window.FindName(id); }

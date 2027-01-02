@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using System.Windows;
@@ -18,6 +19,7 @@ namespace Studio
         readonly TranslateTransform3D offset = new TranslateTransform3D();
         readonly AxisAngleRotation3D heading = new AxisAngleRotation3D(new Vector3D(0,0,1), 0);
         readonly ModelVisual3D field = new ModelVisual3D();
+        readonly ModelVisual3D gamePieces = new ModelVisual3D();
         readonly ModelVisual3D robot = new ModelVisual3D();
         readonly Model3D marker = Marker();
         readonly TextBlock modelStatus;
@@ -81,6 +83,7 @@ namespace Studio
             robot.Transform = transform;
             view.Children.Add(robot);
             view.Children.Add(field);
+            view.Children.Add(gamePieces);
             ((Button)window.FindName("CameraHome")).Click += delegate { Home(false); };
             ((Button)window.FindName("CameraTop")).Click += delegate { Home(true); };
             surface.SizeChanged += delegate { Camera(); };
@@ -216,6 +219,23 @@ namespace Studio
             bool fromHost = physical!=null && value==live;
             attitude.Quaternion = fromHost ? physical.rotation : new Quaternion(heading.Axis,heading.Angle);
             offset.OffsetZ = fromHost ? physical.position.Z : 0;
+            var pieces=fromHost ? physical.pieces : null;
+            if (Editor!=null && Editor.Loaded) {
+                foreach (var ball in Editor.Balls) ball.Display(pieces==null ? null : pieces.FirstOrDefault(p=>p.Id==ball.Key));
+                if (pieces!=null) pieces=pieces.Where(p=>!p.Id.StartsWith("node-")).ToArray();
+            }
+            int count=pieces==null ? 0 : pieces.Length;
+            while (gamePieces.Children.Count>count) gamePieces.Children.RemoveAt(count);
+            for (int i=0;i<count;i++) {
+                if (i==gamePieces.Children.Count)
+                    gamePieces.Children.Add(new ModelVisual3D { Content=new GeometryModel3D(RobotScene.Primitive("Sphere"),
+                        new DiffuseMaterial(Brushes.Crimson)),Transform=new MatrixTransform3D() });
+                var m=Matrix3D.Identity;
+                var diameter=2*pieces[i].Radius;
+                m.Scale(new Vector3D(diameter,diameter,diameter));
+                m.Translate(pieces[i].Position);
+                ((MatrixTransform3D)gamePieces.Children[i].Transform).Matrix=m;
+            }
             pose.Text = value == null ? "X  —    Y  —    Heading  —" :
                 String.Format("X  {0:F1} mm    Y  {1:F1} mm    Heading  {2:F1}°", value.xMm, value.yMm, heading.Angle);
         }

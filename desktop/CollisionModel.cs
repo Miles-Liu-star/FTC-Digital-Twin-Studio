@@ -58,7 +58,7 @@ namespace Studio
 
     internal sealed class CollisionModel
     {
-        internal const int MaxBodies=512, MaxVertices=32768;
+        internal const int MaxStored=1024, MaxBodies=512, MaxVertices=32768;
         public int Version=1;
         public string Mode="Balanced", Parameters;
         public List<Collider> Bodies=new List<Collider>();
@@ -72,7 +72,8 @@ namespace Studio
         {
             var ids=new HashSet<string>(nodes.Keys);
             RobotModel.Require(Version==1 && (Mode=="Fast" || Mode=="Balanced" || Mode=="Accurate") &&
-                Bodies!=null && Bodies.Count<=MaxBodies,Ui.Pick("碰撞版本、模式无效或超过 512 个碰撞体","Invalid collision version, mode or more than 512 colliders"));
+                Bodies!=null && Bodies.Count<=MaxStored && Bodies.Count(b=>b!=null && b.Enabled)<=MaxBodies,
+                Ui.Pick("碰撞配置无效，最多保存 1024 个碰撞体、启用 512 个","Invalid collision settings. Maximum 1024 proxies, 512 active"));
             int count=0;
             foreach (var c in Bodies) {
                 RobotModel.Require(c!=null && c.NodeId!=null && nodes.ContainsKey(c.NodeId) && ids.Add(c.Id),
@@ -191,6 +192,8 @@ namespace Studio
                 // A hand-fitted member of a compound may no longer correspond
                 // to the same partition in another mode. Keep that set intact.
                 if (!replaceEdited && previous.Any(c=>c.Method=="Auto" && c.Edited)) continue;
+                // Preserve factory hand-fitted proxies, including explicitly disabled details.
+                if (n.Part!=null && !replaceEdited && previous.Any(c=>c.Method=="Manual")) continue;
                 var candidates=Fit(next,n,mode,token);
                 RobotModel.Require(candidates.Count>0,Ui.Pick("无法拟合节点 ","Cannot fit node ")+n.Name);
                 collision.Bodies.RemoveAll(c=>c.NodeId==n.Id && c.Method=="Auto");
@@ -205,7 +208,7 @@ namespace Studio
                     if (previous.Any(p=>p.Method=="Manual" && p.SameShape(c))) continue;
                     collision.Bodies.Add(c);
                 }
-                RobotModel.Require(collision.Bodies.Count<=MaxBodies,Ui.Pick("超过 512 个碰撞体，请分组简化","More than 512 colliders. Simplify the assembly."));
+                RobotModel.Require(collision.Bodies.Count<=MaxStored && collision.Bodies.Count(c=>c.Enabled)<=MaxBodies,Ui.Pick("最多保存 1024 个碰撞体、启用 512 个，请分组简化","Maximum 1024 stored and 512 active colliders. Simplify the assembly."));
             }
             token.ThrowIfCancellationRequested();
             next.Validate();

@@ -11,6 +11,7 @@ namespace Studio
     // derive a binding key from a display name, tree position or mesh digest.
     internal sealed class RobotNode
     {
+        public ComponentSpec Part;
         public ChassisPhysics Physics;
         public MecanumSpec Wheel;
         public string Id, Parent, Name, Kind, Asset;
@@ -30,6 +31,7 @@ namespace Studio
         internal RobotNode Copy()
         {
             var n = (RobotNode)MemberwiseClone();
+            n.Part = Part==null ? null : Part.Copy();
             n.Physics = Physics==null ? null : Physics.Copy();
             n.Wheel = Wheel==null ? null : Wheel.Copy();
             n.Position = Position.ToArray();
@@ -53,6 +55,8 @@ namespace Studio
 
         internal void Validate()
         {
+            if (Part!=null) RobotModel.Require(Part.Mass>0 && Part.Mass<100 && Part.Inertia!=null &&
+                Part.Inertia.Length==3 && Part.Inertia.All(x=>x>0 && x<100),"Invalid component mass/inertia");
             if (Physics!=null) Physics.Validate();
             if (Kind=="Mecanum") {
                 RobotModel.Require(Wheel!=null,"Missing mecanum specification");
@@ -81,7 +85,7 @@ namespace Studio
         public int Version;
         public string Units, Selected;
         public string ModelId, DisplayName;
-        public bool Imported;
+        public bool Imported, FeedTest;
         public List<RobotNode> Nodes;
         public DrivetrainConfig Drivetrain;
         public List<ActuatorBinding> Bindings=new List<ActuatorBinding>();
@@ -107,7 +111,7 @@ namespace Studio
         internal RobotModel Copy()
         {
             var copy = new RobotModel { Version=Version, Units=Units, Selected=Selected, Revision=Revision,
-                ModelId=ModelId, DisplayName=DisplayName, Imported=Imported, Nodes=Nodes.Select(n=>n.Copy()).ToList(),
+                ModelId=ModelId, DisplayName=DisplayName, Imported=Imported, FeedTest=FeedTest, Nodes=Nodes.Select(n=>n.Copy()).ToList(),
                 Drivetrain=Drivetrain==null ? null : Drivetrain.Copy(),
                 Bindings=Bindings.Select(b=>b.Copy()).ToList(), Collisions=Collisions.Copy() };
             foreach (var pair in Assets) copy.Assets.Add(pair.Key,pair.Value);

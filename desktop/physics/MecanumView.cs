@@ -11,7 +11,7 @@ namespace Studio
 {
     internal sealed partial class PlaygroundView
     {
-        int mode;
+        int mode,captureStep;
         string configuration;
         ComboBox selector;
         RobotModel robot;
@@ -31,6 +31,7 @@ namespace Studio
                 Control<TextBox>("Spin").Text=selector.SelectedIndex==1 ? "5" : "0";
                 LoadScene(host);
             };
+            Control<Button>("Rerun").Click+=delegate { LoadScene(host); };
             Control<Button>("Apply").Click+=delegate { LoadScene(host); };
         }
 
@@ -44,10 +45,10 @@ namespace Studio
                     double spin=Double.Parse(Control<TextBox>("Spin").Text,NumberStyles.Float,CultureInfo.InvariantCulture);
                     RobotModel.Require(lift>=0 && lift<=200 && Math.Abs(spin)<=100,"抬高 0–200 mm，初速 ±100 rad/s");
                     var store=MecanumStand.Library();
-                    var model=store.Load(store.DefaultEntry(),CancellationToken.None);
+                    var model=next>=6 ? DefaultRobotTemplate.Create(CancellationToken.None) : store.Load(store.DefaultEntry(),CancellationToken.None);
                     var stand=MecanumStand.Build(model,next==1,lift,spin);
                     json=stand.Json; robot=model; chassis=stand.Body; wheels=stand.Wheels;
-                    if (next==5) {
+                    if (next>=5) {
                         var mounts=wheels.Select((w,i)=>{
                             var link=model.Bindings.SingleOrDefault(b=>b.Enabled && b.Motor && b.NodeId==w.Id);
                             return new { w.Id, Name=link==null ? new[]{"LF","LB","RF","RB"}[i] : link.HardwareName,
@@ -55,7 +56,14 @@ namespace Studio
                         }).ToArray();
                         var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
                         var config=serializer.Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
-                        config["Mounts"]=mounts;
+                        if (next<=6) config["Mounts"]=mounts;
+                        if (next>=6) {
+                            double power=Double.Parse(Control<TextBox>("Power").Text,NumberStyles.Float,CultureInfo.InvariantCulture);
+                            RobotModel.Require(power>=0 && power<=1,"0 ≤ Power ≤ 1");
+                            config["BioTest"]=next-5;
+                            config["Power"]=power;
+                            config["CaptureStep"]=captureStep;
+                        }
                         json=serializer.Serialize(config);
                     }
                 }
@@ -72,17 +80,23 @@ namespace Studio
             status.Text="连接中"; metrics.Text=readout.Text=clock.Text="";
             Control<TextBlock>("TireData").Text="";
             Control<TextBlock>("DriveData").Text="";
-            Control<StackPanel>("DriveTest").Visibility=mode==5 ? Visibility.Visible : Visibility.Collapsed;
-            Control<StackPanel>("Inputs").Visibility=mode==0 ? Visibility.Collapsed : Visibility.Visible;
+            Control<StackPanel>("DriveTest").Visibility=mode==5 || mode==6 ? Visibility.Visible : Visibility.Collapsed;
+            Control<StackPanel>("FlyPower").Visibility=mode>=9 ? Visibility.Visible : Visibility.Collapsed;
+            Control<StackPanel>("Inputs").Visibility=mode==0 || mode>=6 ? Visibility.Collapsed : Visibility.Visible;
             Control<TextBlock>("Heading").Text=new[]{"自由落体   /   斜坡滚动   /   刚体碰撞","单轮 · 左前轮","默认机器人 · 四轮底盘",
-                "轮地作用力 · 方向性摩擦","安装校验通过 · 俯视","电机驱动 · 0.55 功率"}[mode];
+                "轮地作用力 · 方向性摩擦","安装校验通过 · 俯视","电机驱动 · 0.55 功率",
+                "REV Channel · 四轮独立驱动","Intake · 吸入后反转","Transfer · 双球暂存与反转","Flywheel · 4 秒后制动",
+                "Shooter · 1.6 秒开闸","BioBuzz · 双球连续发射"}[mode];
             Control<TextBlock>("Subtitle").Text=mode==0 ? "网格间距  0.5 m     ·     Z 轴向上" :
-                mode==4 ? "绿色线段沿顶部滚子轴线" : "MECANUM   /   Prototype     ·     Z 轴向上";
+                mode==7 || mode==8 ? "剖视 · 隐藏近侧导板外观，保留碰撞" : mode>=6 ? "BioBuzz   /   机构尺寸与传动参数为估算值" : mode==4 ? "绿色线段沿顶部滚子轴线" : "MECANUM   /   Prototype     ·     Z 轴向上";
             foreach (var box in layers) box.IsChecked=false;
             if (mode==1 || mode==3) layers[0].IsChecked=layers[2].IsChecked=layers[3].IsChecked=true;
             world.Camera=mode==0 ? new OrthographicCamera(new Point3D(6,-16,10),new Vector3D(-6,16,-9),up,12.6) :
                 mode==4 ? new OrthographicCamera(new Point3D(0,0,2),-up,new Vector3D(1,0,0),.81) :
                 new OrthographicCamera(new Point3D(.74,-1,.64),new Vector3D(-.74,1,-.55),up,mode==1 ? .23 : .8);
+            if (mode==7 || mode==8) world.Camera=new OrthographicCamera(new Point3D(0,-1,.18),new Vector3D(0,1,0),up,.87);
+            else if (mode>=6) world.Camera=new OrthographicCamera(new Point3D(.52,-1,.57),
+                new Vector3D(-.52,1,-.39),up,mode>=10 ? 1.38 : 1.03);
             client=new PhysicsClient(host,json);
         }
 
@@ -101,14 +115,32 @@ namespace Studio
                     }
                 } else if (s.Id==chassis.Id) {
                     var model=robot.Copy();
-                    foreach (var n in wheels) model.Find(n.Id).Visible=false;
+                    foreach (var part in shapes.Where(x=>x.Id!=chassis.Id && x.Id!="floor" && x.Kind!="Sphere"))
+                        model.Find(part.Id).Visible=false;
+                    // Cut away the near guide in the feed tests, leaving the physical proxy intact.
+                    if (mode==7 || mode==8)
+                        foreach (var n in model.Nodes.Where(n=>n.Part!=null && n.Part.Key=="R guide")) n.Visible=false;
                     var inverse=model.World(chassis.Id);
                     inverse.Invert();
                     var local=new Model3DGroup { Transform=new MatrixTransform3D(inverse) };
                     local.Children.Add(RobotScene.Visual(model));
                     group.Children.Add(local);
+                } else if (s.Kind=="Sphere") {
+                    group.Children.Add(Solid("Sphere",s.Id=="piece-1" ? "#FF4162" : "#398BFF",s.Size,new Vector3D()));
                 } else {
                     var n=robot.Find(s.Id);
+                    if (n.Part!=null) {
+                        var copy=robot.Copy();
+                        var ids=copy.Branch(n.Id);
+                        var root=copy.Root;
+                        copy.Nodes.RemoveAll(x=>x!=root && !ids.Contains(x.Id));
+                        var part=copy.Find(n.Id);
+                        part.Parent=root.Id;
+                        part.Position=new double[3];
+                        group.Children.Add(RobotScene.Visual(copy));
+                        scene.Children.Add(group);
+                        continue;
+                    }
                     var rotation=robot.World(n.Id);
                     rotation.OffsetX=rotation.OffsetY=rotation.OffsetZ=0;
                     var local=new Model3DGroup { Transform=new MatrixTransform3D(rotation) };
@@ -123,13 +155,14 @@ namespace Studio
         {
             var b=f.Bodies.Single(x=>x.Id==(mode==1 ? wheels[0].Id : chassis.Id));
             var camera=(OrthographicCamera)world.Camera;
-            camera.Position=new Point3D(b.Position.X,b.Position.Y,mode==1 ? .052 : .09)-camera.LookDirection;
+            camera.Position=new Point3D(b.Position.X-(mode>=10 ? .17 : 0),b.Position.Y,
+                mode==1 ? .052 : mode>=10 ? .28 : mode>=6 ? .18 : .09)-camera.LookDirection;
             readout.Text=String.Format("{0}   z {1:F2} mm    v {2:F3} m/s    ω {3:F2} rad/s",
                 mode==1 ? "LF" : "CHASSIS",1000*b.Position.Z,b.LinearVelocity.Length,b.AngularVelocity.Length);
             var data=Control<TextBlock>("TireData");
             data.Text="      N    rad/s   m/s\n"+String.Join("\n",f.Tires.Select((t,i)=>
                 String.Format("{0} {1,6:F2} {2,6:F2} {3,6:F3}",new[]{"LF","LR","RF","RR"}[i],t.Load,t.Spin,t.Slip)));
-            if (mode==5 && f.Motors!=null) {
+            if ((mode==5 || mode==6) && f.Motors!=null) {
                 var forward=new Matrix3D();
                 forward.Rotate(b.Rotation);
                 data.Text="";
@@ -137,6 +170,12 @@ namespace Studio
                     b.Position.X,b.Position.Y,Math.Atan2(forward.M12,forward.M11)*180/Math.PI,
                     chassis.Physics.Mass+wheels.Sum(w=>w.Wheel.Mass))+
                     String.Join("\n",f.Motors.Select(m=>m.Describe((int)Math.Round(m.Angle*m.Ticks/(2*Math.PI)),m.Command)));
+            }
+            if (mode>=7) {
+                Control<TextBlock>("DriveData").Text=String.Join("\n",f.Axes.Where(a=>a.Role!="Follower").Select(a=>
+                    String.Format("{0}  {1:F0} rpm\n{2:F2} A   {3:F3} Nm",a.Role,a.Rpm,Math.Abs(a.Current),a.Load)))+
+                    "\n"+String.Join("\n",f.Pieces.Select(p=>p.Id+"  "+p.State+"\n"+p.Velocity.Length.ToString("F2")+" m/s"))+
+                    String.Concat(f.Exits.Select(p=>"\nExit "+p.Key+" "+p.Value.ToString("F2")+" m/s"));
             }
             if (mode==1) data.Text+="\n"+wheels[0].Wheel.Variant+"\n"+wheels[0].Wheel.Count+" rollers";
         }

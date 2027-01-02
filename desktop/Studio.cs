@@ -514,6 +514,12 @@ namespace Studio
                 dashboard.Clear();
                 dashboard.Display(Ui.Pick("正在编译并初始化 ", "Compiling and initializing ") + Selected.name + "…");
                 body = pads.Frame(command);
+                if (Models.UsesGamePieces && Editor.Loaded) {
+                    var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                    var init=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(json.Serialize(body));
+                    init["groundPieces"]=Editor.GroundPieces();
+                    body=init;
+                }
             } else if (command=="reset") {
                 body = new { cmd=command, startPose=Editor.SavedStart };
             } else if (!autoStep && (command == "start" || command == "step")) body = pads.Frame(command);
